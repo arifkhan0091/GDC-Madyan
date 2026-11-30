@@ -1,0 +1,179 @@
+@model List<Course>
+@{
+    Layout = "~/Views/Shared/_AdminLayout.cshtml";
+    ViewData["Title"] = "Program Management";
+    var depts = ViewBag.Departments as List<Department> ?? new();
+    var levels = ViewBag.Levels as List<string> ?? new();
+    var stuCounts = ViewBag.StudentCounts as Dictionary<int, int> ?? new();
+    var subCounts = ViewBag.SubjectCounts as Dictionary<int, int> ?? new();
+    var appCounts = ViewBag.AppCounts as Dictionary<int, int> ?? new();
+    var seatMap = ViewBag.SeatMap as Dictionary<int, DepartmentProgramSeatSummaryVm> ?? new();
+    string? q = ViewBag.Q;
+    string? status = ViewBag.Status;
+    int? deptId = ViewBag.DepartmentId;
+    string? level = ViewBag.Level;
+}
+
+<div class="page-head">
+    <div>
+        <h1><i class="bi bi-mortarboard-fill text-primary me-2"></i>Program Management</h1>
+        <div class="text-muted small">Manage college degree programs dynamically. Active programs automatically appear in Admissions, Seat Allocation, Merit Lists, and Website Catalog.</div>
+    </div>
+    <div class="d-flex flex-wrap gap-2">
+        <a class="btn btn-sm btn-primary" asp-area="Admin" asp-controller="Courses" asp-action="Create"><i class="bi bi-plus-circle me-1"></i>Add New Program</a>
+        <a class="btn btn-sm btn-outline-primary" asp-area="Admin" asp-controller="Departments" asp-action="Create"><i class="bi bi-building-add me-1"></i>Add Department</a>
+        <a class="btn btn-sm btn-outline-secondary" asp-area="Admin" asp-controller="SeatManagement" asp-action="Index"><i class="bi bi-grid-3x3-gap me-1"></i>Configure Seats</a>
+    </div>
+</div>
+
+<div class="card mb-3">
+    <div class="card-body py-2">
+        <form method="get" class="row g-2 align-items-end">
+            <div class="col-md-4">
+                <label class="form-label small mb-1">Search</label>
+                <input type="search" name="q" value="@q" class="form-control form-control-sm" placeholder="Program name, code, or department..." />
+            </div>
+            <div class="col-md-3">
+                <label class="form-label small mb-1">Department</label>
+                <select name="DepartmentId" class="form-select form-select-sm">
+                    <option value="">All Departments</option>
+                    @foreach (var d in depts)
+                    {
+                        <option value="@d.Id" selected="@(deptId == d.Id)">@d.Name (@d.Code)</option>
+                    }
+                </select>
+            </div>
+            <div class="col-md-2">
+                <label class="form-label small mb-1">Degree Level</label>
+                <select name="level" class="form-select form-select-sm">
+                    <option value="">All Levels</option>
+                    @foreach (var l in levels)
+                    {
+                        <option value="@l" selected="@(level == l)">@l</option>
+                    }
+                </select>
+            </div>
+            <div class="col-md-2">
+                <label class="form-label small mb-1">Status</label>
+                <select name="status" class="form-select form-select-sm">
+                    <option value="">All</option>
+                    <option value="active" selected="@(status == "active")">Active Only</option>
+                    <option value="inactive" selected="@(status == "inactive")">Inactive Only</option>
+                    <option value="archived" selected="@(status == "archived")">Archived Only</option>
+                </select>
+            </div>
+            <div class="col-md-1 d-grid">
+                <button type="submit" class="btn btn-sm btn-primary"><i class="bi bi-funnel"></i></button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<div class="card">
+    <div class="table-responsive">
+        <table class="table table-hover align-middle mb-0">
+            <thead class="table-light">
+                <tr>
+                    <th>Program</th>
+                    <th>Department</th>
+                    <th>Level / Structure</th>
+                    <th>Admissions</th>
+                    <th>Seats (Open Cycle)</th>
+                    <th>Academic Usage</th>
+                    <th>Status</th>
+                    <th class="text-end">Actions</th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var c in Model)
+                {
+                    seatMap.TryGetValue(c.Id, out var seat);
+                    var stuN = stuCounts.GetValueOrDefault(c.Id);
+                    var subN = subCounts.GetValueOrDefault(c.Id);
+                    var appN = appCounts.GetValueOrDefault(c.Id);
+                    <tr class="@(c.IsArchived ? "table-secondary text-muted" : "")">
+                        <td>
+                            <div class="fw-bold">@c.Name</div>
+                            <span class="badge bg-light text-dark border">@c.Code</span>
+                        </td>
+                        <td>@c.Department?.Name</td>
+                        <td class="small">
+                            <div><strong>@c.DegreeLevel</strong> &bull; @c.DurationYears yrs</div>
+                            <div class="text-muted">@c.TotalSemesters sems &bull; @c.TotalCreditHours Cr.Hrs</div>
+                        </td>
+                        <td>
+                            @if (c.IsArchived)
+                            {
+                                <span class="badge text-bg-secondary">Archived</span>
+                            }
+                            else
+                            {
+                                <form method="post" asp-area="Admin" asp-controller="Courses" asp-action="ToggleAdmissionOpen" asp-route-id="@c.Id" class="d-inline">
+                                    @Html.AntiForgeryToken()
+                                    <button type="submit" class="btn btn-xs @(c.IsAdmissionOpen ? "btn-outline-success" : "btn-outline-warning")" title="Click to toggle Admissions Open/Closed">
+                                        <i class="bi @(c.IsAdmissionOpen ? "bi-door-open" : "bi-door-closed") me-1"></i>@(c.IsAdmissionOpen ? "Open" : "Closed")
+                                    </button>
+                                </form>
+                            }
+                        </td>
+                        <td class="small">
+                            @if (seat != null)
+                            {
+                                <div>Total: <strong>@seat.TotalSeats</strong></div>
+                                <div>Remaining: <strong class="@(seat.RemainingSeats > 0 ? "text-success" : "text-danger")">@seat.RemainingSeats</strong></div>
+                            }
+                            else
+                            {
+                                <span class="text-muted">Not configured</span>
+                            }
+                        </td>
+                        <td class="small">
+                            <div><span class="badge bg-primary-subtle text-primary">@stuN Students</span></div>
+                            <div class="mt-1"><span class="badge bg-info-subtle text-info">@subN Subjects</span> <span class="badge bg-warning-subtle text-dark">@appN Apps</span></div>
+                        </td>
+                        <td>
+                            @if (c.IsArchived)
+                            {
+                                <span class="badge bg-secondary-subtle text-secondary-emphasis border">Archived</span>
+                            }
+                            else if (c.IsActive)
+                            {
+                                <span class="badge text-bg-success">Active</span>
+                            }
+                            else
+                            {
+                                <span class="badge text-bg-danger">Inactive</span>
+                            }
+                        </td>
+                        <td class="text-end text-nowrap">
+                            <a class="btn btn-sm btn-outline-primary" asp-area="Admin" asp-controller="Courses" asp-action="Details" asp-route-id="@c.Id" title="Details"><i class="bi bi-eye"></i></a>
+                            <a class="btn btn-sm btn-outline-secondary" asp-area="Admin" asp-controller="Courses" asp-action="Edit" asp-route-id="@c.Id" title="Edit"><i class="bi bi-pencil"></i></a>
+                            <a class="btn btn-sm btn-outline-info" asp-area="Admin" asp-controller="Subjects" asp-action="Index" asp-route-CourseId="@c.Id" title="Subjects"><i class="bi bi-book"></i></a>
+                            @if (!c.IsArchived)
+                            {
+                                <form method="post" asp-area="Admin" asp-controller="Courses" asp-action="ToggleActive" asp-route-id="@c.Id" class="d-inline">
+                                    @Html.AntiForgeryToken()
+                                    <button type="submit" class="btn btn-sm @(c.IsActive ? "btn-outline-warning" : "btn-outline-success")" title="@(c.IsActive ? "Deactivate" : "Activate")">
+                                        <i class="bi @(c.IsActive ? "bi-pause-circle" : "bi-play-circle")"></i>
+                                    </button>
+                                </form>
+                            }
+                            <form method="post" asp-area="Admin" asp-controller="Courses" asp-action="ToggleArchive" asp-route-id="@c.Id" class="d-inline">
+                                @Html.AntiForgeryToken()
+                                <button type="submit" class="btn btn-sm btn-outline-dark" title="@(c.IsArchived ? "Unarchive" : "Archive Program")">
+                                    <i class="bi @(c.IsArchived ? "bi-arrow-counterclockwise" : "bi-archive")"></i>
+                                </button>
+                            </form>
+                            <form method="post" asp-area="Admin" asp-controller="Courses" asp-action="Delete" asp-route-id="@c.Id" class="d-inline" onsubmit="return confirm('Attempt Safe Delete on @c.Name? Referenced programs are protected.');">
+                                @Html.AntiForgeryToken()
+                                <button type="submit" class="btn btn-sm btn-outline-danger" title="Safe Delete (blocked if linked to records)">
+                                    <i class="bi bi-trash"></i>
+                                </button>
+                            </form>
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+</div>

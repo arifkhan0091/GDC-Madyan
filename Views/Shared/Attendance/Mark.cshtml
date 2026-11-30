@@ -1,0 +1,165 @@
+@model AttendanceSheetVm
+@{
+    Layout = "~/Views/Shared/_AdminLayout.cshtml";
+    ViewData["Title"] = "Mark Attendance";
+}
+<div class="page-head">
+    <div>
+        <div class="eyebrow text-muted"><i class="bi bi-calendar-check me-1"></i>Daily classroom record</div>
+        <h1 class="mb-1">Mark Attendance</h1>
+        <p class="text-muted mb-0">Select a subject and date, choose one status for every student, then save the attendance.</p>
+    </div>
+    <a class="btn btn-sm btn-outline-secondary" asp-area="@Model.Area" asp-controller="@Model.Controller" asp-action="Index"><i class="bi bi-list me-1"></i>Attendance records</a>
+</div>
+
+<div class="card attendance-setup mb-3">
+    <div class="card-body">
+        <div class="d-flex align-items-center gap-2 mb-3">
+            <span class="step-number">1</span>
+            <div><h5 class="mb-0">Choose class and date</h5><small class="text-muted">Attendance is saved for the selected subject only.</small></div>
+        </div>
+        <form method="get" class="row g-3 align-items-end" asp-area="@Model.Area" asp-controller="@Model.Controller" asp-action="Mark">
+            @if (Model.ShowDepartmentFilter)
+            {
+                <div class="col-sm-6 col-lg-3">
+                    <label class="form-label fw-semibold" for="attendanceDept">Department</label>
+                    <select id="attendanceDept" class="form-select" name="departmentId" onchange="this.form.submit()">
+                        <option value="">All My Departments</option>
+                        @foreach (var d in Model.Departments)
+                        {
+                            <option value="@d.Id" selected="@(d.Id == Model.DepartmentId)">@d.Name</option>
+                        }
+                    </select>
+                </div>
+            }
+            @if (Model.Semesters.Count > 0)
+            {
+                <div class="col-sm-6 col-lg-2">
+                    <label class="form-label fw-semibold" for="attendanceSem">Semester</label>
+                    <select id="attendanceSem" class="form-select" name="semesterId" onchange="this.form.submit()">
+                        <option value="">All Semesters</option>
+                        @foreach (var sem in Model.Semesters)
+                        {
+                            <option value="@sem.Id" selected="@(sem.Id == Model.SemesterId)">@sem.Name</option>
+                        }
+                    </select>
+                </div>
+            }
+            <div class="@(Model.ShowDepartmentFilter ? "col-lg-3" : "col-lg-5")">
+                <label class="form-label fw-semibold" for="attendanceSubject">Subject / Class</label>
+                <select id="attendanceSubject" class="form-select" name="subjectId" required>
+                    <option value="">-- Select subject --</option>
+                    @foreach (var s in Model.Subjects)
+                    {
+                        <option value="@s.Id" selected="@(s.Id == Model.SubjectId)">@s.Code - @s.Name (@s.Course?.Code)</option>
+                    }
+                </select>
+            </div>
+            <div class="col-sm-6 col-lg-2">
+                <label class="form-label fw-semibold" for="attendanceDate">Date</label>
+                <input id="attendanceDate" type="date" class="form-control" name="date" value="@Model.Date.ToString("yyyy-MM-dd")" max="@DateTime.Today.ToString("yyyy-MM-dd")" required />
+            </div>
+            <div class="col-sm-6 col-lg-2">
+                <button class="btn btn-primary w-100" data-keep><i class="bi bi-people me-1"></i>Load students</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+@if (Model.SubjectId != null)
+{
+    <div class="card attendance-sheet">
+        <div class="card-header attendance-sheet-header">
+            <div class="d-flex flex-wrap align-items-center gap-3">
+                <div class="attendance-subject-icon"><i class="bi bi-book"></i></div>
+                <div>
+                    <h4 class="mb-1">@Model.SubjectName</h4>
+                    <div class="text-muted small"><i class="bi bi-calendar3 me-1"></i>@Model.Date.ToString("dddd, dd MMMM yyyy") <span class="mx-2">·</span> <i class="bi bi-people me-1"></i>@Model.Rows.Count students</div>
+                </div>
+            </div>
+            <div class="attendance-legend mt-3 mt-lg-0" aria-label="Attendance status legend">
+                <span><b class="attendance-mini present">P</b> Present</span>
+                <span><b class="attendance-mini absent">A</b> Absent</span>
+                <span><b class="attendance-mini leave">L</b> Leave</span>
+            </div>
+        </div>
+
+        @if (Model.Rows.Count == 0)
+        {
+            <div class="card-body text-muted text-center py-5"><i class="bi bi-people fs-2 d-block mb-2"></i>No active students found for this subject. Please check the program, semester, or enrollments.</div>
+        }
+        else
+        {
+            <form method="post" asp-area="@Model.Area" asp-controller="@Model.Controller" asp-action="SaveMark">
+                <input type="hidden" name="subjectId" value="@Model.SubjectId" />
+                <input type="hidden" name="date" value="@Model.Date.ToString("yyyy-MM-dd")" />
+                <div class="attendance-toolbar">
+                    <div class="input-group input-group-sm attendance-search">
+                        <span class="input-group-text"><i class="bi bi-search"></i></span>
+                        <input type="text" class="form-control" data-table-filter="#attTable" placeholder="Search roll no, registration no, or name..." autocomplete="off" />
+                    </div>
+                    <div class="d-flex flex-wrap align-items-center gap-2">
+                        <span class="small text-muted">Quick set:</span>
+                        <button type="button" class="btn btn-sm btn-outline-success" data-mark-all="Present"><i class="bi bi-check-lg me-1"></i>All present</button>
+                        <button type="button" class="btn btn-sm btn-outline-danger" data-mark-all="Absent"><i class="bi bi-x-lg me-1"></i>All absent</button>
+                        <button type="button" class="btn btn-sm btn-outline-warning" data-mark-all="Leave"><i class="bi bi-clock me-1"></i>All leave</button>
+                    </div>
+                </div>
+                <div class="attendance-summary" aria-live="polite">
+                    <div class="attendance-summary-item"><span class="summary-dot bg-primary"></span><strong data-att-count="total">@Model.Rows.Count</strong><small>Total</small></div>
+                    <div class="attendance-summary-item"><span class="summary-dot bg-success"></span><strong data-att-count="Present">0</strong><small>Present</small></div>
+                    <div class="attendance-summary-item"><span class="summary-dot bg-danger"></span><strong data-att-count="Absent">0</strong><small>Absent</small></div>
+                    <div class="attendance-summary-item"><span class="summary-dot bg-warning"></span><strong data-att-count="Leave">0</strong><small>Leave</small></div>
+                    <div class="attendance-summary-item"><span class="summary-dot bg-secondary"></span><strong>@Model.Rows.Count(r => r.PersonStatus == PersonStatus.StruckOff)</strong><small>Struck off</small></div>
+                </div>
+                <div class="table-responsive">
+                    <table class="table table-hover align-middle attendance-table" id="attTable">
+                        <thead><tr><th class="col-number">#</th><th>Student</th><th>Previous absences</th><th>Student status</th><th>Today's attendance</th><th class="text-end no-print">Action</th></tr></thead>
+                        <tbody>
+                        @{ int i = 0; }
+                        @foreach (var r in Model.Rows)
+                        {
+                            i++;
+                            bool isStruck = r.PersonStatus == PersonStatus.StruckOff;
+                            <tr class="@(isStruck ? "table-danger" : "") attendance-row">
+                                <td class="text-muted">@i</td>
+                                <td><div class="fw-semibold">@r.Name</div><div class="small text-muted"><i class="bi bi-person-vcard me-1"></i>@r.Reg</div></td>
+                                <td><span class="absence-count @(r.AbsentCount >= 10 ? "danger" : r.AbsentCount >= 5 ? "warning" : "")"><strong>@r.AbsentCount</strong> <span>days</span></span></td>
+                                <td>
+                                    @if (isStruck) { <span class="badge text-bg-danger"><i class="bi bi-exclamation-octagon me-1"></i>Struck off</span> }
+                                    else { <span class="badge text-bg-success"><i class="bi bi-person-check me-1"></i>Active</span> }
+                                </td>
+                                <td class="att-radio">
+                                    <div class="attendance-choice" role="group" aria-label="Attendance status for @r.Name">
+                                    @foreach (var st in Enum.GetValues<AttendanceStatus>())
+                                    {
+                                        var cls = st == AttendanceStatus.Present ? "success" : st == AttendanceStatus.Absent ? "danger" : "warning";
+                                        var letter = st == AttendanceStatus.Present ? "P" : st == AttendanceStatus.Absent ? "A" : "L";
+                                        <input type="radio" class="btn-check attendance-status-input" name="status[@r.StudentId]" id="s@(r.StudentId)_@st" value="@st" checked="@(r.Status == st)" />
+                                        <label class="attendance-circle @cls" for="s@(r.StudentId)_@st" title="Mark @r.Name as @st" aria-label="@st">@letter</label>
+                                    }
+                                    </div>
+                                </td>
+                                <td class="text-end no-print">
+                                    @if (!isStruck)
+                                    {
+                                        <button type="submit" class="btn btn-sm btn-outline-danger" formaction="@Url.Action("StruckOff", Model.Controller, new { area = Model.Area, id = r.StudentId, subjectId = Model.SubjectId, date = Model.Date.ToString("yyyy-MM-dd") })" formnovalidate onclick="return confirm('Mark @r.Name as Struck Off (10+ days absent)? This will show on Student, Teacher, HOD and Admin portals.');"><i class="bi bi-person-slash me-1"></i>Struck off</button>
+                                    }
+                                    else
+                                    {
+                                        <button type="submit" class="btn btn-sm btn-outline-success" formaction="@Url.Action("ReAdmit", Model.Controller, new { area = Model.Area, id = r.StudentId, subjectId = Model.SubjectId, date = Model.Date.ToString("yyyy-MM-dd") })" formnovalidate onclick="return confirm('Re-Admit / Restore @r.Name to Active status?');"><i class="bi bi-person-check me-1"></i>Re-admit</button>
+                                    }
+                                </td>
+                            </tr>
+                        }
+                        </tbody>
+                    </table>
+                </div>
+                <div class="card-footer attendance-footer d-flex flex-wrap justify-content-between align-items-center gap-3">
+                    <div class="small text-muted"><i class="bi bi-info-circle me-1"></i>Choose one status per student. Leave is not counted as an absence.</div>
+                    <button class="btn btn-primary px-4"><i class="bi bi-check2-circle me-1"></i>Save attendance</button>
+                </div>
+            </form>
+        }
+    </div>
+}

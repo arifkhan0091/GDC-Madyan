@@ -1,0 +1,664 @@
+@using System.Security.Claims
+@using CollegeMS.Data
+@using Microsoft.EntityFrameworkCore
+@inject SiteService Site
+@inject AppDbContext Db
+@{
+    var area = (string?)ViewContext.RouteData.Values["area"] ?? "";
+    var ctrl = (string?)ViewContext.RouteData.Values["controller"] ?? "";
+    var uid = User.FindFirstValue(ClaimTypes.NameIdentifier);
+    var userRoles = User.FindAll(ClaimTypes.Role).Select(c => c.Value).ToList();
+    string resolvedArea = area;
+    if (string.IsNullOrEmpty(resolvedArea))
+    {
+        if (userRoles.Contains(Roles.Admin)) resolvedArea = "Admin";
+        else if (userRoles.Contains(Roles.HOD)) resolvedArea = "HOD";
+        else if (userRoles.Contains(Roles.Teacher)) resolvedArea = "Teacher";
+        else if (userRoles.Contains(Roles.Accountant)) resolvedArea = "Accountant";
+        else if (userRoles.Contains(Roles.Student)) resolvedArea = "Student";
+    }
+    // A dual-role HOD stays in the selected mode: Teacher routes get the
+    // complete Teacher menu, while HOD routes get the complete HOD menu.
+    var navArea = !userRoles.Contains(Roles.Admin) && userRoles.Contains(Roles.HOD) && resolvedArea != "Teacher" ? "HOD" : resolvedArea;
+    var unread = await Db.Notifications.CountAsync(n => !n.IsDeleted && !n.IsRead && (n.UserId == uid || (n.Role != null && userRoles.Contains(n.Role))));
+    var pendingAdmissionsBadge = navArea == "Admin" ? await Db.Admissions.CountAsync(a => a.Status == AdmissionStatus.Pending) : 0;
+    var pendingPromotionsBadge = navArea == "Admin" ? await Db.SemesterPromotionRequests.CountAsync(r => r.Status == PromotionRequestStatus.Pending) : 0;
+    var collegeName = Site.Get("CollegeName", "College");
+    var logo = Site.Get("Logo");
+    var primary = Site.Get("PrimaryColor", "#1d3557");
+    var secondary = Site.Get("SecondaryColor", "#457b9d");
+    var rawCookie = Context.Request.Cookies["theme"]
+                 ?? Context.Request.Cookies["cms_theme"]
+                 ?? Context.Request.Cookies["admin_theme"]
+                 ?? Context.Request.Cookies["pub_theme"]
+                 ?? Context.Request.Cookies["gdc_theme"];
+    string serverTheme;
+    if (!string.IsNullOrEmpty(rawCookie))
+    {
+        var rc = rawCookie.Trim().ToLowerInvariant();
+        serverTheme = (rc == "black" || rc == "dark") ? "black" : "white";
+    }
+    else
+    {
+        var dbTheme = Site.Get("Theme", "white").Trim().ToLowerInvariant();
+        serverTheme = (dbTheme == "black" || dbTheme == "dark") ? "black" : "white";
+    }
+    var bsTheme = serverTheme == "black" ? "dark" : "light";
+
+    // (controller, action, text, icon, extra route values)
+    (string C, string A, string T, string I, object? R)[] Section(params (string, string, string, string, object?)[] items) => items;
+    var groups = new List<(string Title, (string C, string A, string T, string I, object? R)[] Items)>();
+    switch (navArea)
+    {
+        case "Admin":
+            // Overview (Dashboard) is rendered directly at the top of the sidebar, followed by ADMISSION MANAGEMENT.
+            groups.Add(("People", Section(("Students", "Index", "Students", "bi-mortarboard", null), ("Teachers", "Index", "Teachers", "bi-person-workspace", null), ("Enrollments", "Index", "Enrollments", "bi-journal-plus", null))));
+            groups.Add(("Academics", Section(("Departments", "Index", "Departments", "bi-building", null), ("Courses", "Index", "Program Management", "bi-mortarboard-fill", null), ("Subjects", "Index", "Subjects", "bi-book", null), ("AcademicSessions", "Index", "Academic Sessions", "bi-calendar3", null), ("Semesters", "Index", "Semesters", "bi-layers", null), ("PromotionRequests", "Index", "Promotion Requests", "bi-arrow-up-circle-fill", null), ("Classrooms", "Index", "Classrooms", "bi-door-open", null), ("Timetables", "Index", "Timetable", "bi-clock", null))));
+            groups.Add(("Attendance & Exams", Section(("Attendance", "Index", "Attendance Records", "bi-calendar-check", null), ("Examinations", "Index", "Examinations", "bi-journal-text", null), ("ExamSchedules", "Index", "Exam Schedules", "bi-calendar-event", null), ("Examinations", "Marks", "Enter Marks", "bi-pencil-square", null), ("Marks", "Index", "Marks", "bi-123", null), ("Results", "Index", "Results", "bi-award", null))));
+            groups.Add(("Finance", Section(("FeeStructures", "Index", "Fee Structures", "bi-cash-stack", null), ("StudentFees", "Index", "Invoices", "bi-receipt", null), ("Payments", "Index", "Payments", "bi-cash-coin", null), ("Scholarships", "Index", "Scholarships", "bi-gift", null))));
+            groups.Add(("Library", Section(("Books", "Index", "Books", "bi-book-half", null), ("BookCategories", "Index", "Categories", "bi-tags", null), ("BookIssues", "Index", "Issue / Return", "bi-arrow-left-right", null))));
+            groups.Add(("Communication", Section(("ContactMessages", "Index", "Contact Messages", "bi-envelope-paper", null), ("Notices", "Index", "Notices", "bi-megaphone", null), ("Events", "Index", "Events", "bi-calendar-event", null), ("Complaints", "Index", "Complaint Box", "bi-chat-left-dots", null))));
+            groups.Add(("Website CMS", Section(("Settings", "Index", "Branding & Design", "bi-palette", new { scope = "website" }), ("WebsiteSections", "Index", "Homepage Sections", "bi-layout-text-window", null), ("WebsitePages", "Index", "Pages", "bi-file-earmark-richtext", null), ("WebsiteMenus", "Index", "Menus", "bi-list-nested", null), ("Media", "Index", "Gallery Management", "bi-images", null))));
+            groups.Add(("System", Section(("Reports", "Index", "Reports", "bi-bar-chart-line", null), ("Users", "Index", "Users & Roles", "bi-people", null), ("AuditLogs", "Index", "Audit Logs", "bi-shield-check", null), ("AiSettings", "Index", "AI Engine & KB", "bi-robot", null), ("Settings", "Index", "System Settings", "bi-gear", new { scope = "system" }))));
+            break;
+        case "Teacher":
+            groups.Add(("Overview", Section(("Dashboard", "Index", "Dashboard", "bi-speedometer2", null), ("Profile", "Index", "My Profile & Photo", "bi-person-bounding-box", null))));
+            groups.Add(("Teaching", Section(("Subjects", "Index", "My Classes", "bi-book", null), ("Students", "Index", "My Students", "bi-mortarboard", null), ("Attendance", "Mark", "Mark Attendance", "bi-check2-square", null), ("Attendance", "Index", "Attendance Records", "bi-calendar-check", null), ("ExamSchedules", "Index", "Exam Schedules", "bi-calendar-event", null), ("Examinations", "Marks", "Enter Marks", "bi-pencil-square", null), ("Marks", "Index", "Marks Overview", "bi-123", null), ("Results", "Index", "Results", "bi-award", null), ("Timetables", "Index", "My Timetable", "bi-clock", null), ("Notices", "Index", "Notices", "bi-megaphone", null), ("Complaints", "Index", "Complaint Box", "bi-chat-left-dots", null))));
+            break;
+        case "HOD":
+            groups.Add(("Overview", Section(("Dashboard", "Index", "Dashboard", "bi-speedometer2", null))));
+            groups.Add(("Department", Section(("Teachers", "Index", "Department Faculty", "bi-person-workspace", null), ("Subjects", "Index", "Subjects (Assign Teacher)", "bi-book", null), ("SemesterPromotion", "Index", "Semester Promotion", "bi-arrow-up-circle", null), ("Timetables", "Index", "Timetable", "bi-clock", null), ("Examinations", "Index", "Examinations", "bi-journal-text", null), ("ExamSchedules", "Index", "Exam Schedules", "bi-calendar-event", null), ("Examinations", "Marks", "Enter Marks", "bi-pencil-square", null), ("Marks", "Index", "Marks", "bi-123", null), ("Students", "Index", "Students", "bi-mortarboard", null), ("Attendance", "Index", "Attendance", "bi-calendar-check", null), ("Results", "Index", "Results", "bi-award", null), ("Reports", "Index", "Reports", "bi-bar-chart-line", null), ("Notices", "Index", "Notices", "bi-megaphone", null), ("Complaints", "Index", "Complaint Box", "bi-chat-left-dots", null))));
+            break;
+        case "Accountant":
+            groups.Add(("Overview", Section(("Dashboard", "Index", "Dashboard", "bi-speedometer2", null))));
+            groups.Add(("Finance", Section(("FeeStructures", "Index", "Fee Structures", "bi-cash-stack", null), ("StudentFees", "Index", "Invoices", "bi-receipt", null), ("Payments", "Index", "Payments", "bi-cash-coin", null), ("Scholarships", "Index", "Scholarships", "bi-gift", null), ("Students", "Index", "Students", "bi-mortarboard", null), ("Reports", "Index", "Financial Reports", "bi-bar-chart-line", null), ("Notices", "Index", "Notices", "bi-megaphone", null), ("Complaints", "Index", "Complaint Box", "bi-chat-left-dots", null))));
+            break;
+        case "Student":
+            groups.Add(("Overview", Section(("Dashboard", "Index", "Dashboard", "bi-speedometer2", null))));
+            groups.Add(("My Academics", Section(("Profile", "Index", "My Profile", "bi-person-badge", null), ("ExamSchedules", "Index", "Exam Date Sheet", "bi-calendar-event", null), ("Attendance", "Index", "Attendance", "bi-calendar-check", null), ("Results", "Index", "Results", "bi-award", null), ("Timetables", "Index", "Timetable", "bi-clock", null), ("Fees", "Index", "Fee Status", "bi-cash-stack", null), ("Library", "Index", "Library", "bi-book-half", null), ("Notices", "Index", "Notices", "bi-megaphone", null), ("Complaints", "Index", "Complaint Box", "bi-chat-left-dots", null))));
+            break;
+    }
+    var title = ViewData["Title"] as string ?? ctrl;
+    var activeRole = userRoles.FirstOrDefault() ?? resolvedArea;
+}
+<!DOCTYPE html>
+<html lang="en" data-theme="@serverTheme" data-pub-theme="@serverTheme" data-bs-theme="@bsTheme" class="theme-@serverTheme theme-@bsTheme">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=5, viewport-fit=cover" />
+    <script>
+        (function () {
+            function norm(v) {
+                if (!v) return null;
+                v = String(v).trim().toLowerCase();
+                if (v === 'white' || v === 'light') return 'white';
+                if (v === 'black' || v === 'dark') return 'black';
+                return null;
+            }
+            function getCookie(name) {
+                var m = document.cookie.match(new RegExp('(^|; )' + name + '=([^;]+)'));
+                return m ? decodeURIComponent(m[2]) : null;
+            }
+            // Check if user has explicitly chosen a theme under the updated persistent system (v3)
+            var hasUserSelection = localStorage.getItem('theme-v3');
+            var saved = null;
+            if (hasUserSelection) {
+                saved = norm(localStorage.getItem('theme')) || norm(getCookie('theme'));
+            } else {
+                // First time or migrating from stale legacy storage:
+                // Clean up any old zombie keys that were polluting localStorage
+                try {
+                    localStorage.removeItem('theme');
+                    localStorage.removeItem('theme-v2');
+                    localStorage.removeItem('cms-theme');
+                    localStorage.removeItem('admin-theme');
+                    localStorage.removeItem('pub-theme');
+                    localStorage.removeItem('gdc_theme');
+                    localStorage.removeItem('selected-theme');
+                } catch (_) {}
+            }
+
+            var srv = norm('@serverTheme') || 'white';
+            var t = saved || srv || 'white';
+            var bs = t === 'black' ? 'dark' : 'light';
+
+            // Apply immediately to root before paint to prevent any theme flicker or reset
+            document.documentElement.setAttribute('data-theme', t);
+            document.documentElement.setAttribute('data-pub-theme', t);
+            document.documentElement.setAttribute('data-bs-theme', bs);
+            document.documentElement.classList.remove('theme-white', 'theme-light', 'theme-black', 'theme-dark');
+            document.documentElement.classList.add('theme-' + t, 'theme-' + bs);
+
+            // Keep storage & cookie synchronized
+            try {
+                localStorage.setItem('theme', t);
+                localStorage.setItem('theme-v3', '1');
+            } catch (_) {}
+
+            var cVal = t + ";path=/;max-age=31536000;SameSite=Lax";
+            document.cookie = "theme=" + cVal;
+            document.cookie = "cms_theme=" + cVal;
+            document.cookie = "admin_theme=" + cVal;
+            document.cookie = "pub_theme=" + cVal;
+            document.cookie = "gdc_theme=" + cVal;
+
+            if (sessionStorage.getItem('sidebar-hovering') === 'true' && window.innerWidth >= 992) {
+                document.documentElement.classList.add('sidebar-hovering');
+            }
+        })();
+    </script>
+    <title>@title - @collegeName</title>
+    @if (!string.IsNullOrEmpty(Site.Get("Favicon"))) { <link rel="icon" href="@Site.Get("Favicon")" /> }
+    <link rel="stylesheet" href="~/lib/bootstrap/dist/css/bootstrap.min.css" />
+    <link rel="stylesheet" href="~/lib/bootstrap-icons/bootstrap-icons.min.css" />
+    <link rel="stylesheet" href="~/css/site.css" asp-append-version="true" />
+    <link rel="stylesheet" href="~/css/admin.css" asp-append-version="true" />
+    <style>
+        html:not([data-theme=dark]):not([data-theme=black]):not(.theme-dark):not(.theme-black) {
+            --brand: var(--gdc-emerald-primary, #0B6623);
+            --brand2: var(--gdc-emerald-dark, #063B13);
+        }
+    </style>
+</head>
+<body class="admin-body theme-@serverTheme theme-@bsTheme">
+<div class="admin-shell">
+    <aside class="sidebar" id="sidebar">
+        <a class="sidebar-brand" asp-controller="Home" asp-action="Index" asp-area="" target="_blank">
+            @if (!string.IsNullOrEmpty(logo)) { <img src="@logo" alt="logo" /> } else { <i class="bi bi-bank2"></i> }
+            <span>@collegeName</span>
+        </a>
+        <nav class="sidebar-nav">
+            @{
+                var curCtrlNav = (navArea == "Student" && string.Equals(ctrl, "Marks", StringComparison.OrdinalIgnoreCase)) ? "Results" : ctrl;
+                var curActNav = (string?)ViewContext.RouteData.Values["action"] ?? "Index";
+                var curScopeNav = Context.Request.Query["scope"].ToString();
+                if (string.IsNullOrEmpty(curScopeNav)) curScopeNav = "website";
+                // helpers
+                bool NavActive(string c, string a, object? r = null) {
+                    if (c == "Settings") {
+                        var want = r == null ? "website" : (r.GetType().GetProperty("scope")?.GetValue(r)?.ToString() ?? "website");
+                        return string.Equals(curCtrlNav, "Settings", StringComparison.OrdinalIgnoreCase) && curScopeNav == want;
+                    }
+                    if (string.Equals(c, "Admissions", StringComparison.OrdinalIgnoreCase) && string.Equals(a, "Index", StringComparison.OrdinalIgnoreCase)) {
+                        return string.Equals(curCtrlNav, "Admissions", StringComparison.OrdinalIgnoreCase)
+                            && (string.Equals(curActNav, "Index", StringComparison.OrdinalIgnoreCase)
+                                || string.Equals(curActNav, "Details", StringComparison.OrdinalIgnoreCase)
+                                || string.Equals(curActNav, "Create", StringComparison.OrdinalIgnoreCase));
+                    }
+                    return string.Equals(curCtrlNav, c, StringComparison.OrdinalIgnoreCase)
+                        && (string.Equals(curActNav, a, StringComparison.OrdinalIgnoreCase)
+                            || (string.Equals(a, "Index", StringComparison.OrdinalIgnoreCase)
+                                && !string.Equals(curActNav, "Mark", StringComparison.OrdinalIgnoreCase)
+                                && !string.Equals(curActNav, "Marks", StringComparison.OrdinalIgnoreCase)));
+                }
+                bool MeritActive = string.Equals(curCtrlNav, "MeritManagement", StringComparison.OrdinalIgnoreCase)
+                                || string.Equals(curCtrlNav, "AdmissionCategories", StringComparison.OrdinalIgnoreCase);
+            }
+
+            @* ── Admission Management Hierarchical Section (Admin only) ── *@
+            @if (navArea == "Admin")
+            {
+                <div class="nav-group">OVERVIEW</div>
+                <a class="nav-link-item @(NavActive("Dashboard","Index") ? "active" : "")"
+                   data-nav-ctrl="Dashboard" data-nav-act="Index"
+                   asp-area="Admin" asp-controller="Dashboard" asp-action="Index">
+                    <i class="bi bi-speedometer2"></i><span>Dashboard</span>
+                </a>
+
+                <div class="nav-group">ADMISSION MANAGEMENT</div>
+
+                @* 1. Admission Dashboard *@
+                <a class="nav-link-item @(NavActive("AdmissionDashboard","Index") ? "active" : "")"
+                   data-nav-ctrl="AdmissionDashboard" data-nav-act="Index"
+                   asp-area="Admin" asp-controller="AdmissionDashboard" asp-action="Index">
+                    <i class="bi bi-graph-up-arrow"></i><span>Admission Dashboard</span>
+                </a>
+
+                @* 2. Applications — direct tab without sub-tabs *@
+                <a class="nav-link-item @(NavActive("Admissions","Index") ? "active" : "")"
+                   data-nav-ctrl="Admissions" data-nav-act="Index"
+                   asp-area="Admin" asp-controller="Admissions" asp-action="Index">
+                    <i class="bi bi-folder2-open"></i><span>Applications</span>
+                    @if (pendingAdmissionsBadge > 0) { <span class="badge rounded-pill bg-danger ms-auto">@pendingAdmissionsBadge</span> }
+                </a>
+
+                @* 3. Admission Sessions *@
+                <a class="nav-link-item @(NavActive("AdmissionSessions","Index") ? "active" : "")"
+                   data-nav-ctrl="AdmissionSessions" data-nav-act="Index"
+                   asp-area="Admin" asp-controller="AdmissionSessions" asp-action="Index">
+                    <i class="bi bi-calendar2-week"></i><span>Admission Sessions</span>
+                </a>
+
+                @* 4. Merit Management (single item) *@
+                <a class="nav-link-item @(MeritActive ? "active" : "")"
+                   data-nav-ctrl="MeritManagement" data-nav-act="Generate"
+                   asp-area="Admin" asp-controller="MeritManagement" asp-action="Generate">
+                    <i class="bi bi-award"></i><span>Merit Management</span>
+                </a>
+
+                @* 5. Seat Management *@
+                <a class="nav-link-item @(NavActive("SeatManagement","Index") ? "active" : "")"
+                   data-nav-ctrl="SeatManagement" data-nav-act="Index"
+                   asp-area="Admin" asp-controller="SeatManagement" asp-action="Index">
+                    <i class="bi bi-grid-3x3-gap"></i><span>Seat Management</span>
+                </a>
+
+                @* 6. Admission Settings *@
+                <a class="nav-link-item @(NavActive("AdmissionSettings","Index") ? "active" : "")"
+                   data-nav-ctrl="AdmissionSettings" data-nav-act="Index"
+                   asp-area="Admin" asp-controller="AdmissionSettings" asp-action="Index">
+                    <i class="bi bi-sliders"></i><span>Admission Settings</span>
+                </a>
+            }
+
+            @* ── Remaining groups (People, Academics, etc.) ── *@
+            @foreach (var g in groups)
+            {
+                <div class="nav-group">@g.Title</div>
+                @foreach (var it in g.Items)
+                {
+                    var active2 = NavActive(it.C, it.A, it.R);
+                    var linkArea = navArea == "HOD" && it.C == "Users" ? "Admin" : navArea;
+                    <a class="nav-link-item @(active2 ? "active" : "")" data-nav-ctrl="@it.C" data-nav-act="@it.A" asp-area="@linkArea" asp-controller="@it.C" asp-action="@it.A" asp-all-route-data="@(it.R == null ? null : it.R.GetType().GetProperties().ToDictionary(p => p.Name, p => p.GetValue(it.R)?.ToString()))">
+                        <i class="bi @it.I"></i><span>@it.T</span>
+                        @if (it.C == "PromotionRequests" && pendingPromotionsBadge > 0)
+                        {
+                            <span class="badge rounded-pill bg-danger ms-auto">@pendingPromotionsBadge</span>
+                        }
+                    </a>
+                }
+            }
+        </nav>
+    </aside>
+    <script>
+        (function () {
+            var sb = document.getElementById('sidebar');
+            if (!sb) return;
+            var curCtrl = '@(navArea == "Student" && string.Equals(ctrl, "Marks", StringComparison.OrdinalIgnoreCase) ? "Results" : ctrl)'.toLowerCase();
+            var curAct = '@((string?)ViewContext.RouteData.Values["action"] ?? "Index")'.toLowerCase();
+            var curScope = '@(Context.Request.Query["scope"].ToString())'.toLowerCase() || 'website';
+            var curQuery = window.location.search.toLowerCase();
+            function syncSidebarActive() {
+                var items = sb.querySelectorAll('.nav-link-item[data-nav-ctrl]');
+                var activeEl = sb.querySelector('.nav-link-item.active:not(.nav-dropdown-toggle)');
+                items.forEach(function (el) {
+                    var c = (el.getAttribute('data-nav-ctrl') || '').toLowerCase();
+                    var a = (el.getAttribute('data-nav-act') || 'index').toLowerCase();
+                    var href = (el.getAttribute('href') || '').toLowerCase();
+                    var isMatch = false;
+                    if (c === 'settings') {
+                        var wantScope = href.indexOf('scope=system') >= 0 ? 'system' : 'website';
+                        isMatch = (curCtrl === 'settings' && curScope === wantScope);
+                    } else if (c === 'meritmanagement' && a === 'round') {
+                        var roundParam = href.indexOf('round=') >= 0 ? href.split('round=')[1].split('&')[0] : '';
+                        isMatch = (curCtrl === 'meritmanagement' && curAct === 'round' && curQuery.indexOf('round=' + roundParam) >= 0);
+                    } else if (c === 'admissions' && curCtrl === 'admissions') {
+                        isMatch = (a === curAct) || (a === 'index' && (curAct === 'details' || curAct === 'create'));
+                    } else if (c === 'admissionfinance' && curCtrl === 'admissionfinance') {
+                        isMatch = (a === curAct);
+                    } else if (c === curCtrl) {
+                        isMatch = (a === curAct) || (a === 'index' && curAct !== 'mark' && curAct !== 'marks' && curAct !== 'online' && curAct !== 'walkin' && curAct !== 'verification' && curAct !== 'invoices' && curAct !== 'payments');
+                    }
+                    el.classList.toggle('active', isMatch);
+                    if (!isMatch && document.activeElement === el) el.blur();
+                    if (isMatch) activeEl = el;
+                });
+                var saved = sessionStorage.getItem('sidebar-scroll');
+                if (saved !== null) sb.scrollTop = parseInt(saved, 10) || 0;
+                if (activeEl) {
+                    var r = activeEl.getBoundingClientRect(), sr = sb.getBoundingClientRect();
+                    if (r.top < sr.top || r.bottom > sr.bottom) activeEl.scrollIntoView({ block: 'nearest' });
+                }
+            }
+            sb.querySelectorAll('.nav-dropdown-toggle').forEach(function (btn) {
+                btn.addEventListener('click', function () {
+                    var wrap = btn.closest('.nav-dropdown');
+                    if (!wrap) return;
+                    var sub = wrap.querySelector('.nav-sub');
+                    var isOpen = wrap.classList.toggle('open');
+                    if (sub) sub.classList.toggle('show', isOpen);
+                    btn.setAttribute('aria-expanded', isOpen ? 'true' : 'false');
+                });
+            });
+            syncSidebarActive();
+            window.addEventListener('pageshow', syncSidebarActive);
+            sb.addEventListener('scroll', function () { sessionStorage.setItem('sidebar-scroll', sb.scrollTop); }, { passive: true });
+        })();
+    </script>
+    <div class="sidebar-backdrop" id="backdrop"></div>
+    <div class="main-col">
+        <header class="topbar">
+            <button class="btn btn-icon me-1" id="sidebarToggle" aria-label="Toggle Sidebar" title="Toggle / Pin Sidebar"><i class="bi bi-list fs-4"></i></button>
+            <div class="topbar-title text-truncate me-2">@title</div>
+            <div class="ms-auto d-flex align-items-center gap-2">
+                <button class="btn btn-icon" id="portalSearchModalBtn" type="button" title="Search features &amp; settings (Ctrl + K)" aria-label="Search features and settings">
+                    <i class="bi bi-search"></i>
+                </button>
+                <a class="btn btn-sm btn-outline-secondary d-none d-md-inline-flex" href="/" target="_blank"><i class="bi bi-globe me-1"></i> Website</a>
+                <button class="btn btn-icon" id="themeToggle" title="@(serverTheme == "black" ? "Switch to White (Light) Theme" : "Switch to Black (Dark) Theme")" aria-label="Toggle Theme"><i class="bi @(serverTheme == "black" ? "bi-sun-fill text-warning" : "bi-moon-stars")"></i></button>
+                <a class="btn btn-icon position-relative" asp-area="" asp-controller="Account" asp-action="Notifications" title="Notifications">
+                    <i class="bi bi-bell"></i>
+                    @if (unread > 0) { <span class="badge rounded-pill bg-danger notif-badge">@unread</span> }
+                </a>
+                <div class="dropdown">
+                    <button class="btn btn-sm user-chip dropdown-toggle" data-bs-toggle="dropdown">
+                        <i class="bi bi-person-circle me-1"></i><span class="user-name-text">@User.Identity?.Name</span>
+                        <span class="badge text-bg-primary ms-1">@activeRole</span>
+                    </button>
+                    <ul class="dropdown-menu dropdown-menu-end">
+                        <li><span class="dropdown-item-text small text-muted">Role: <strong>@activeRole</strong></span></li>
+                        <li><a class="dropdown-item" asp-area="" asp-controller="Account" asp-action="ChangePassword"><i class="bi bi-key me-2"></i>Change password</a></li>
+                        <li><hr class="dropdown-divider" /></li>
+                        <li>
+                            <form asp-area="" asp-controller="Account" asp-action="Logout" method="post"><button class="dropdown-item text-danger"><i class="bi bi-box-arrow-right me-2"></i>Sign out</button></form>
+                        </li>
+                    </ul>
+                </div>
+                <form asp-area="" asp-controller="Account" asp-action="Logout" method="post" class="d-inline">
+                    <button class="btn btn-sm btn-outline-danger" title="Sign out"><i class="bi bi-box-arrow-right me-1"></i><span class="d-none d-sm-inline">Sign out</span></button>
+                </form>
+            </div>
+        </header>
+        <main class="content">
+            @if (TempData["Success"] is string ok) { <div class="alert alert-success alert-dismissible fade show"><i class="bi bi-check-circle me-2"></i>@ok<button type="button" class="btn-close" data-bs-dismiss="alert"></button></div> }
+            @if (TempData["Error"] is string err) { <div class="alert alert-danger alert-dismissible fade show"><i class="bi bi-exclamation-triangle me-2"></i>@err<button type="button" class="btn-close" data-bs-dismiss="alert"></button></div> }
+            @if (TempData["Info"] is string info) { <div class="alert alert-info alert-dismissible fade show"><i class="bi bi-info-circle me-2"></i>@info<button type="button" class="btn-close" data-bs-dismiss="alert"></button></div> }
+            @if (TempData["Warning"] is string warn) { <div class="alert alert-warning alert-dismissible fade show"><i class="bi bi-exclamation-circle me-2"></i>@warn<button type="button" class="btn-close" data-bs-dismiss="alert"></button></div> }
+            @RenderBody()
+        </main>
+        <footer class="admin-footer">&copy; @DateTime.Now.Year @collegeName &middot; College Management System</footer>
+    </div>
+</div>
+
+<div class="modal fade" id="confirmModal" tabindex="-1">
+    <div class="modal-dialog modal-dialog-centered"><div class="modal-content">
+        <div class="modal-header"><h5 class="modal-title">Please confirm</h5><button type="button" class="btn-close" data-bs-dismiss="modal"></button></div>
+        <div class="modal-body" id="confirmText">Are you sure?</div>
+        <div class="modal-footer"><button class="btn btn-light" data-bs-dismiss="modal">Cancel</button><button class="btn btn-danger" id="confirmOk">Yes, continue</button></div>
+    </div></div>
+</div>
+
+<div class="modal fade" id="portalSearchModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered" style="max-width: 620px;">
+        <div class="modal-content border-0 shadow-lg" style="border-radius: 16px; overflow: hidden; background: var(--card);">
+            <div class="modal-header border-bottom py-2.5 px-3 px-md-4" style="background: var(--card);">
+                <div class="d-flex align-items-center gap-2 w-100">
+                    <i class="bi bi-search text-muted fs-5"></i>
+                    <input type="text" id="portalFeatureSearch" class="form-control form-control-lg border-0 shadow-none px-2" placeholder="Search features, tabs &amp; settings... (e.g. Directory, Marks, Fees)" autocomplete="off" style="font-size: 0.95rem; background: transparent; color: var(--text);" />
+                    <span class="badge bg-secondary-subtle text-secondary-emphasis border px-2 py-1 small d-none d-sm-inline" style="font-size: 0.7rem;">ESC</span>
+                    <button type="button" class="btn-close ms-1" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+            </div>
+            <div class="modal-body p-0" style="max-height: 420px; overflow-y: auto; background: var(--card);">
+                <div id="portalSearchResults" class="portal-modal-results"></div>
+            </div>
+            <div class="modal-footer py-2 px-3 justify-content-between border-top small" style="background: color-mix(in srgb, var(--card) 94%, var(--border)); font-size: 0.75rem; color: var(--muted);">
+                <div class="d-flex align-items-center gap-2">
+                    <span><kbd class="border px-1 py-0.5 rounded" style="font-size:0.68rem;">&uarr;&darr;</kbd> Navigate</span>
+                    <span><kbd class="border px-1 py-0.5 rounded" style="font-size:0.68rem;">&crarr;</kbd> Jump</span>
+                    <span><kbd class="border px-1 py-0.5 rounded" style="font-size:0.68rem;">Esc</kbd> Close</span>
+                </div>
+                <div>Role: <span class="badge text-bg-primary">@activeRole</span></div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script src="~/lib/jquery/dist/jquery.min.js"></script>
+<script src="~/lib/bootstrap/dist/js/bootstrap.bundle.min.js"></script>
+<script src="~/js/admin.js" asp-append-version="true"></script>
+<script>
+    (function () {
+        var searchInput = document.getElementById('portalFeatureSearch');
+        var resultsBox = document.getElementById('portalSearchResults');
+        if (!searchInput || !resultsBox) return;
+
+        var currentRole = '@activeRole';
+        var navArea = '@navArea';
+
+        var items = [];
+        document.querySelectorAll('.sidebar-nav .nav-link-item, .sidebar-nav .nav-sub a').forEach(function (el) {
+            var href = el.getAttribute('href');
+            var text = el.innerText.trim();
+            if (!href || href === '#' || !text) return;
+            var iconEl = el.querySelector('i');
+            var iconClass = iconEl ? iconEl.className : 'bi bi-arrow-right-short';
+
+            var groupHeader = '';
+            var prev = el.previousElementSibling;
+            while (prev) {
+                if (prev.classList.contains('nav-group')) {
+                    groupHeader = prev.innerText.trim();
+                    break;
+                }
+                prev = prev.previousElementSibling;
+            }
+
+            items.push({
+                title: text,
+                href: href,
+                icon: iconClass,
+                category: groupHeader || 'Navigation Tabs',
+                keywords: text.toLowerCase()
+            });
+        });
+
+        if (navArea === 'Admin') {
+            var adminExtras = [
+                { title: 'Institutional Directory (Address, Phone, Email)', href: '/Admin/Settings?scope=website&tab=Institutional_Directory', icon: 'bi bi-building-gear', category: 'Settings & Configurations', keywords: 'institutional directory contact phone email address office hours map accreditation' },
+                { title: 'Campus Address & Map Location', href: '/Admin/Settings?scope=website&tab=Institutional_Directory', icon: 'bi bi-geo-alt', category: 'Settings & Configurations', keywords: 'address location campus postal code map embed' },
+                { title: 'General & Principal Email Addresses', href: '/Admin/Settings?scope=website&tab=Institutional_Directory', icon: 'bi bi-envelope-at', category: 'Settings & Configurations', keywords: 'email inquiries principal exams address' },
+                { title: 'College Branding, Name & Logo', href: '/Admin/Settings?scope=website&tab=Branding', icon: 'bi bi-image', category: 'Settings & Configurations', keywords: 'branding logo college name tagline favicon site title description' },
+                { title: 'Website Theme & Colors (Light/Dark/Gold)', href: '/Admin/Settings?scope=website&tab=Design', icon: 'bi bi-palette', category: 'Settings & Configurations', keywords: 'theme design colors primary accent font dark light' },
+                { title: 'Online Admissions Enable/Disable', href: '/Admin/AdmissionSettings', icon: 'bi bi-sliders', category: 'Settings & Configurations', keywords: 'admission settings online open close portal applications' },
+                { title: 'SMTP Email Server Configuration', href: '/Admin/Settings?scope=system&tab=Academic', icon: 'bi bi-envelope-gear', category: 'Settings & Configurations', keywords: 'smtp host port user password email notifications' },
+                { title: 'WhatsApp OTP & SMS Gateway Settings', href: '/Admin/Settings?scope=system&tab=Academic', icon: 'bi bi-whatsapp', category: 'Settings & Configurations', keywords: 'whatsapp otp sms api access token phone number' },
+                { title: 'Merit List Generation & Rounds', href: '/Admin/MeritManagement/Generate', icon: 'bi bi-award', category: 'Admission Features', keywords: 'merit list calculate generate quota round open' },
+                { title: 'Seat Quota Management by Department', href: '/Admin/SeatManagement', icon: 'bi bi-grid-3x3-gap', category: 'Admission Features', keywords: 'seats quota total reserved department program' },
+                { title: 'Add Program / Course (e.g. BS Urdu)', href: '/Admin/Courses/Create', icon: 'bi bi-plus-circle', category: 'Quick Actions', keywords: 'add course program degree bs intermediate fsc ics fa' },
+                { title: 'Add New Department', href: '/Admin/Departments/Create', icon: 'bi bi-building-add', category: 'Quick Actions', keywords: 'add new department faculty hod' },
+                { title: 'Register / Add Student', href: '/Admin/Students/Create', icon: 'bi bi-person-plus', category: 'Quick Actions', keywords: 'add student register admission enroll' },
+                { title: 'Register / Add Faculty Teacher', href: '/Admin/Teachers/Create', icon: 'bi bi-person-workspace', category: 'Quick Actions', keywords: 'add teacher faculty professor lecturer' },
+                { title: 'User Roles & System Permissions', href: '/Admin/Users', icon: 'bi bi-people', category: 'System Management', keywords: 'users roles admin hod faculty student accountant permissions password reset' },
+                { title: 'System Audit Logs', href: '/Admin/AuditLogs', icon: 'bi bi-shield-check', category: 'System Management', keywords: 'audit logs tracking history security actions' },
+                { title: 'Fee Structures & Invoicing', href: '/Admin/FeeStructures', icon: 'bi bi-cash-stack', category: 'Finance', keywords: 'fee structures dues challans amounts terms' }
+            ];
+            items = items.concat(adminExtras);
+        } else if (navArea === 'Teacher') {
+            var teacherExtras = [
+                { title: 'My Exam Schedule & Duties', href: '/Teacher/ExamSchedules', icon: 'bi bi-calendar-event', category: 'Academic', keywords: 'exam schedule date sheet invigilation duties timetable papers' },
+                { title: 'Mark Daily Attendance', href: '/Teacher/Attendance/Mark', icon: 'bi bi-check2-square', category: 'Quick Actions', keywords: 'mark attendance present absent class lecture' },
+                { title: 'Enter Examination Marks', href: '/Teacher/Examinations/Marks', icon: 'bi bi-pencil-square', category: 'Quick Actions', keywords: 'enter marks grading score exam mid final terminal' },
+                { title: 'My Teaching Schedule & Timetable', href: '/Teacher/Timetables', icon: 'bi bi-clock', category: 'Academic', keywords: 'timetable schedule class periods weekly slots' },
+                { title: 'My Enrolled Students List', href: '/Teacher/Students', icon: 'bi bi-mortarboard', category: 'Academic', keywords: 'my students enrollments class list rolls' },
+                { title: 'My Profile, Bio & Photograph', href: '/Teacher/Profile', icon: 'bi bi-person-badge', category: 'Account Settings', keywords: 'profile photo picture bio details contact' },
+                { title: 'Change Account Password', href: '/Account/ChangePassword', icon: 'bi bi-key', category: 'Account Settings', keywords: 'change password security credentials' }
+            ];
+            items = items.concat(teacherExtras);
+        } else if (navArea === 'HOD') {
+            var hodExtras = [
+                { title: 'Assign Subjects to Faculty', href: '/HOD/Subjects', icon: 'bi bi-book', category: 'Department Operations', keywords: 'assign subjects teachers courses workload classes' },
+                { title: 'Semester Promotion Requests', href: '/HOD/SemesterPromotion', icon: 'bi bi-arrow-up-circle', category: 'Department Operations', keywords: 'semester promotion promote next term cgpa' },
+                { title: 'Department Timetable & Period Allocation', href: '/HOD/Timetables', icon: 'bi bi-clock', category: 'Department Operations', keywords: 'timetable schedule room period slots' },
+                { title: 'Enter / Verify Exam Marks', href: '/HOD/Examinations/Marks', icon: 'bi bi-pencil-square', category: 'Exams & Results', keywords: 'enter marks review verify grades' },
+                { title: 'Department Analytics & Reports', href: '/HOD/Reports', icon: 'bi bi-bar-chart-line', category: 'Analytics', keywords: 'reports attendance pass rate analytics results' },
+                { title: 'Change Account Password', href: '/Account/ChangePassword', icon: 'bi bi-key', category: 'Account Settings', keywords: 'change password credentials' }
+            ];
+            items = items.concat(hodExtras);
+        } else if (navArea === 'Accountant') {
+            var accExtras = [
+                { title: 'Student Fee Invoices & Challans', href: '/Accountant/StudentFees', icon: 'bi bi-receipt', category: 'Finance', keywords: 'fee invoices challan bills dues unpaid' },
+                { title: 'Record Fee Payment', href: '/Accountant/Payments', icon: 'bi bi-cash-coin', category: 'Finance', keywords: 'payments receipt bank cash transaction' },
+                { title: 'Scholarships & Fee Concessions', href: '/Accountant/Scholarships', icon: 'bi bi-gift', category: 'Finance', keywords: 'scholarships discount concession financial aid' },
+                { title: 'Fee Structures Management', href: '/Accountant/FeeStructures', icon: 'bi bi-cash-stack', category: 'Finance', keywords: 'fee structures program semester fee breakdown' },
+                { title: 'Financial Audit & Collection Reports', href: '/Accountant/Reports', icon: 'bi bi-bar-chart-line', category: 'Reports', keywords: 'reports financial revenue collection balance' },
+                { title: 'Change Account Password', href: '/Account/ChangePassword', icon: 'bi bi-key', category: 'Account Settings', keywords: 'change password credentials' }
+            ];
+            items = items.concat(accExtras);
+        } else if (navArea === 'Student') {
+            var studentExtras = [
+                { title: 'My Exam Date Sheet & Schedule', href: '/Student/ExamSchedules', icon: 'bi bi-calendar-event', category: 'Academic', keywords: 'exam date sheet schedule timetable roll no slip papers' },
+                { title: 'My Exam Results & Transcript / GPA', href: '/Student/Results', icon: 'bi bi-award', category: 'Academic', keywords: 'results marks grades gpa cgpa marksheet transcript' },
+                { title: 'My Class Attendance Percentage', href: '/Student/Attendance', icon: 'bi bi-calendar-check', category: 'Academic', keywords: 'attendance percentage present absent records' },
+                { title: 'My Class Timetable & Schedule', href: '/Student/Timetables', icon: 'bi bi-clock', category: 'Academic', keywords: 'timetable periods slots rooms schedule' },
+                { title: 'Fee Invoices & Bank Challans', href: '/Student/Fees', icon: 'bi bi-receipt', category: 'Finance', keywords: 'fees invoices challan dues paid receipt' },
+                { title: 'Library Books & Issued History', href: '/Student/Library', icon: 'bi bi-book', category: 'Library', keywords: 'books library issues borrowed return' },
+                { title: 'College Notices & Circulars', href: '/Student/Notices', icon: 'bi bi-megaphone', category: 'Communication', keywords: 'notices news announcements circulars holidays' },
+                { title: 'Submit Grievance / Complaint Box', href: '/Student/Complaints', icon: 'bi bi-chat-left-dots', category: 'Help & Support', keywords: 'complaint feedback grievance issue principal' },
+                { title: 'My Student Profile & Registration Details', href: '/Student/Profile', icon: 'bi bi-person-vcard', category: 'Account Settings', keywords: 'profile roll number registration email cnic phone' },
+                { title: 'Change Account Password', href: '/Account/ChangePassword', icon: 'bi bi-key', category: 'Account Settings', keywords: 'change password security credentials' }
+            ];
+            items = items.concat(studentExtras);
+        }
+
+        var seen = {};
+        items = items.filter(function (it) {
+            if (!it.href) return false;
+            var key = it.href.toLowerCase();
+            if (seen[key]) return false;
+            seen[key] = true;
+            return true;
+        });
+
+        var selectedIndex = -1;
+        var modalEl = document.getElementById('portalSearchModal');
+        var bsModal = null;
+        function getModal() {
+            if (!bsModal && modalEl && window.bootstrap && window.bootstrap.Modal) {
+                bsModal = bootstrap.Modal.getOrCreateInstance(modalEl);
+            }
+            return bsModal;
+        }
+
+        var triggerBtn = document.getElementById('portalSearchModalBtn');
+        if (triggerBtn) {
+            triggerBtn.addEventListener('click', function () {
+                var m = getModal();
+                if (m) m.show();
+            });
+        }
+
+        if (modalEl) {
+            modalEl.addEventListener('shown.bs.modal', function () {
+                searchInput.focus();
+                searchInput.select();
+                renderResults(searchInput.value || '');
+            });
+            modalEl.addEventListener('hidden.bs.modal', function () {
+                searchInput.value = '';
+                resultsBox.innerHTML = '';
+            });
+        }
+
+        function renderResults(q) {
+            var query = (q || '').trim().toLowerCase();
+            var matches;
+            if (!query) {
+                matches = items.slice(0, 10);
+            } else {
+                matches = items.filter(function (it) {
+                    return it.title.toLowerCase().indexOf(query) >= 0 ||
+                           it.category.toLowerCase().indexOf(query) >= 0 ||
+                           (it.keywords && it.keywords.indexOf(query) >= 0);
+                });
+            }
+
+            if (matches.length === 0) {
+                resultsBox.innerHTML = '<div class="p-4 text-center text-muted small"><i class="bi bi-search fs-4 d-block mb-2 opacity-50"></i>No matching tabs, features, or settings found for <strong>"' + escapeHtml(query) + '"</strong>.</div>';
+                selectedIndex = -1;
+                return;
+            }
+
+            var groups = {};
+            matches.forEach(function (m) {
+                var cat = (!query ? 'Quick Links & Features' : m.category) || 'General';
+                if (!groups[cat]) groups[cat] = [];
+                groups[cat].push(m);
+            });
+
+            var html = '';
+            var flatIndex = 0;
+            for (var cat in groups) {
+                html += '<div class="search-group-header">' + escapeHtml(cat) + '</div>';
+                groups[cat].forEach(function (m) {
+                    html += '<a href="' + m.href + '" class="search-result-item" data-idx="' + flatIndex + '">';
+                    html += '<div class="search-result-icon"><i class="' + m.icon + '"></i></div>';
+                    html += '<div class="flex-grow-1 min-w-0"><div class="fw-semibold text-truncate">' + highlightMatch(m.title, query) + '</div>';
+                    if (m.category && !query) {
+                        html += '<div class="small text-muted" style="font-size:0.72rem;">' + escapeHtml(m.category) + '</div>';
+                    }
+                    html += '</div>';
+                    html += '<span class="search-result-badge"><i class="bi bi-arrow-return-left me-1"></i>Jump</span>';
+                    html += '</a>';
+                    flatIndex++;
+                });
+            }
+
+            resultsBox.innerHTML = html;
+            selectedIndex = 0;
+            updateHighlight();
+        }
+
+        function updateHighlight() {
+            var allLinks = resultsBox.querySelectorAll('.search-result-item');
+            allLinks.forEach(function (el, idx) {
+                el.classList.toggle('selected', idx === selectedIndex);
+                if (idx === selectedIndex) {
+                    el.scrollIntoView({ block: 'nearest' });
+                }
+            });
+        }
+
+        function escapeHtml(s) {
+            return (s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+        }
+
+        function highlightMatch(text, query) {
+            if (!query) return escapeHtml(text);
+            var idx = text.toLowerCase().indexOf(query);
+            if (idx < 0) return escapeHtml(text);
+            return escapeHtml(text.substring(0, idx)) + '<mark class="bg-warning text-dark px-1 rounded">' + escapeHtml(text.substring(idx, idx + query.length)) + '</mark>' + escapeHtml(text.substring(idx + query.length));
+        }
+
+        searchInput.addEventListener('input', function () {
+            renderResults(this.value);
+        });
+
+        searchInput.addEventListener('keydown', function (e) {
+            var allLinks = resultsBox.querySelectorAll('.search-result-item');
+            if (e.key === 'ArrowDown') {
+                e.preventDefault();
+                if (allLinks.length > 0) {
+                    selectedIndex = (selectedIndex + 1) % allLinks.length;
+                    updateHighlight();
+                }
+            } else if (e.key === 'ArrowUp') {
+                e.preventDefault();
+                if (allLinks.length > 0) {
+                    selectedIndex = (selectedIndex - 1 + allLinks.length) % allLinks.length;
+                    updateHighlight();
+                }
+            } else if (e.key === 'Enter') {
+                if (selectedIndex >= 0 && selectedIndex < allLinks.length) {
+                    e.preventDefault();
+                    allLinks[selectedIndex].click();
+                }
+            } else if (e.key === 'Escape') {
+                var m = getModal();
+                if (m) m.hide();
+            }
+        });
+
+        document.addEventListener('keydown', function (e) {
+            if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
+                e.preventDefault();
+                var m = getModal();
+                if (m) m.show();
+            }
+        });
+    })();
+</script>
+@await Html.PartialAsync("_AiAssistant")
+@await RenderSectionAsync("Scripts", required: false)
+</body>
+</html>

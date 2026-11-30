@@ -1,0 +1,205 @@
+@model StudentResultDirectoryVm
+@{
+    Layout = "~/Views/Shared/_AdminLayout.cshtml";
+    ViewData["Title"] = Model.Title;
+}
+
+<div class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">
+    <div>
+        <h4 class="mb-0"><i class="bi bi-award me-2 text-primary"></i>@Model.Title</h4>
+    </div>
+    <div class="d-flex gap-2 flex-wrap">
+        <a class="btn btn-outline-primary btn-sm" asp-area="@Model.Area" asp-controller="Marks" asp-action="Index"
+           asp-route-DepartmentId="@Model.DepartmentId" asp-route-SemesterId="@Model.SemesterId">
+            <i class="bi bi-table me-1"></i>Subject-wise Marks Breakdown
+        </a>
+        <a class="btn btn-outline-success btn-sm" asp-area="@Model.Area" asp-controller="Results" asp-action="Index"
+           asp-route-DepartmentId="@Model.DepartmentId" asp-route-AcademicSessionId="@Model.AcademicSessionId"
+           asp-route-SemesterId="@Model.SemesterId" asp-route-q="@Model.Q" asp-route-export="xlsx">
+            <i class="bi bi-file-earmark-excel me-1"></i>Excel
+        </a>
+        <a class="btn btn-outline-danger btn-sm" asp-area="@Model.Area" asp-controller="Results" asp-action="Index"
+           asp-route-DepartmentId="@Model.DepartmentId" asp-route-AcademicSessionId="@Model.AcademicSessionId"
+           asp-route-SemesterId="@Model.SemesterId" asp-route-q="@Model.Q" asp-route-export="pdf">
+            <i class="bi bi-file-earmark-pdf me-1"></i>PDF
+        </a>
+    </div>
+</div>
+
+<div class="card mb-3 shadow-sm">
+    <div class="card-body py-3">
+        <form method="get" asp-area="@Model.Area" asp-controller="Results" asp-action="Index" class="row g-2 align-items-end">
+            <div class="col-md-4 position-relative">
+                <label class="form-label small fw-semibold mb-1"><i class="bi bi-person-search me-1"></i>Search Student</label>
+                <div class="input-group input-group-sm">
+                    <span class="input-group-text"><i class="bi bi-search"></i></span>
+                    <input type="text" name="q" value="@Model.Q" class="form-control"
+                           data-student-autocomplete="true"
+                           data-dept-id="@Model.DepartmentId"
+                           data-sem-id="@Model.SemesterId"
+                           placeholder="Type student name (A, Ab, Abd) or Roll/Registration No..."
+                           autocomplete="off" />
+                </div>
+            </div>
+            @if (Model.ShowDepartmentFilter)
+            {
+                <div class="col-md-2">
+                    <label class="form-label small fw-semibold mb-1"><i class="bi bi-building me-1"></i>Department</label>
+                    @if (Model.Area == "Teacher")
+                    {
+                        <partial name="_SearchSelect" model="@(new CollegeMS.Services.SearchSelectVm { Name = "DepartmentId", Id = "resDeptSelect", AllLabel = "All My Departments", Selected = Model.DepartmentId?.ToString(), Options = Model.Departments.Select(x => (x.Id.ToString(), x.Name)).ToList() })" />
+                    }
+                    else
+                    {
+                    <select name="DepartmentId" class="form-select form-select-sm" onchange="this.form.submit()">
+                        <option value="">All Departments</option>
+                        @foreach (var d in Model.Departments)
+                        {
+                            <option value="@d.Id" selected="@(Model.DepartmentId == d.Id)">@d.Name</option>
+                        }
+                    </select>
+                    }
+                </div>
+            }
+            <div class="col-md-2">
+                <label class="form-label small fw-semibold mb-1"><i class="bi bi-calendar-range me-1"></i>Session</label>
+                <select name="AcademicSessionId" class="form-select form-select-sm" onchange="this.form.submit()">
+                    <option value="">All Sessions</option>
+                    @foreach (var s in Model.Sessions)
+                    {
+                        <option value="@s.Id" selected="@(Model.AcademicSessionId == s.Id)">@s.Name</option>
+                    }
+                </select>
+            </div>
+            <div class="col-md-2">
+                <label class="form-label small fw-semibold mb-1"><i class="bi bi-layers me-1"></i>Semester</label>
+                <select name="SemesterId" class="form-select form-select-sm" onchange="this.form.submit()">
+                    <option value="">All Semesters</option>
+                    @foreach (var sem in Model.Semesters)
+                    {
+                        <option value="@sem.Id" selected="@(Model.SemesterId == sem.Id)">@sem.Name</option>
+                    }
+                </select>
+            </div>
+            <div class="col-md-2 d-flex gap-1">
+                <button type="submit" class="btn btn-primary btn-sm flex-fill"><i class="bi bi-funnel me-1"></i>Filter</button>
+                <a class="btn btn-outline-secondary btn-sm" asp-area="@Model.Area" asp-controller="Results" asp-action="Index">Reset</a>
+            </div>
+        </form>
+    </div>
+</div>
+
+<div class="card shadow-sm">
+    <div class="card-header d-flex justify-content-between align-items-center flex-wrap gap-2">
+        <span><i class="bi bi-people me-2"></i>Students with Examination Results (@Model.TotalStudents unique students)</span>
+    </div>
+    <div class="table-responsive">
+        <table class="table table-hover align-middle mb-0">
+            <thead class="table-light">
+                <tr>
+                    <th>Roll No</th>
+                    <th>Registration No</th>
+                    <th>Student Name</th>
+                    <th>Father Name</th>
+                    <th>Department / Session</th>
+                    <th>Semester GPA Progression</th>
+                    <th class="text-center">Latest GPA</th>
+                    <th class="text-center">Overall CGPA</th>
+                    <th class="text-center">Grade</th>
+                    <th class="text-end">Action</th>
+                </tr>
+            </thead>
+            <tbody>
+                @if (Model.Students.Count == 0)
+                {
+                    <tr>
+                        <td colspan="10" class="text-center text-muted py-5">
+                            <i class="bi bi-journal-x fs-3 d-block mb-2"></i>
+                            No student result records match the selected filters.
+                        </td>
+                    </tr>
+                }
+                @foreach (var s in Model.Students)
+                {
+                    var isTeacher = string.Equals(Model.Area, "Teacher", StringComparison.OrdinalIgnoreCase);
+                    <tr>
+                        <td class="fw-bold">@s.RollNo</td>
+                        <td class="text-muted small">@s.RegistrationNo</td>
+                        <td>
+                            @if (isTeacher)
+                            {
+                                <a class="fw-bold text-decoration-none" asp-area="Teacher" asp-controller="Marks" asp-action="Index" asp-route-q="@s.RollNo">
+                                    @s.FullName
+                                </a>
+                            }
+                            else
+                            {
+                                <a class="fw-bold text-decoration-none" asp-area="@Model.Area" asp-controller="Students" asp-action="Transcript" asp-route-id="@s.StudentId">
+                                    @s.FullName
+                                </a>
+                            }
+                        </td>
+                        <td>@s.FatherName</td>
+                        <td class="small">
+                            <div class="fw-semibold">@s.DepartmentName (@s.CourseCode)</div>
+                            <div class="text-muted">Session @s.SessionName · @s.CurrentSemesterName</div>
+                        </td>
+                        <td class="small">
+                            <div class="d-flex flex-wrap gap-1 align-items-center">
+                                @foreach (var chip in s.SemestersSummary.Split('·', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+                                {
+                                    <span class="badge bg-primary-subtle text-primary-emphasis border border-primary-subtle">@chip</span>
+                                }
+                            </div>
+                        </td>
+                        <td class="text-center fw-semibold">@s.LatestGpa.ToString("0.00")</td>
+                        <td class="text-center">
+                            <span class="badge fs-6 @(s.Cgpa >= 3.00m ? "bg-success" : s.Cgpa >= 2.00m ? "bg-primary" : "bg-danger")">
+                                @s.Cgpa.ToString("0.00")
+                            </span>
+                        </td>
+                        <td class="text-center">
+                            <span class="badge @(s.IsPass ? "text-bg-success" : "text-bg-danger")">@s.Grade</span>
+                        </td>
+                        <td class="text-end text-nowrap">
+                            @if (isTeacher)
+                            {
+                                <a class="btn btn-sm btn-primary" asp-area="Teacher" asp-controller="Marks" asp-action="Index" asp-route-q="@s.RollNo">
+                                    <i class="bi bi-table me-1"></i>View Subject Marks
+                                </a>
+                            }
+                            else
+                            {
+                                <a class="btn btn-sm btn-primary" asp-area="@Model.Area" asp-controller="Students" asp-action="Transcript" asp-route-id="@s.StudentId">
+                                    <i class="bi bi-file-earmark-medical me-1"></i>View Complete Record
+                                </a>
+                            }
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+    @if (Model.Pages > 1)
+    {
+        <div class="card-footer d-flex justify-content-between align-items-center flex-wrap gap-2">
+            <span class="small text-muted">Page @Model.Page of @Model.Pages (@Model.TotalStudents students)</span>
+            <nav>
+                <ul class="pagination pagination-sm mb-0">
+                    @for (int i = Math.Max(1, Model.Page - 3); i <= Math.Min(Model.Pages, Model.Page + 3); i++)
+                    {
+                        <li class="page-item @(i == Model.Page ? "active" : "")">
+                            <a class="page-link" asp-action="Index"
+                               asp-route-DepartmentId="@Model.DepartmentId"
+                               asp-route-AcademicSessionId="@Model.AcademicSessionId"
+                               asp-route-SemesterId="@Model.SemesterId"
+                               asp-route-ExaminationId="@Model.ExaminationId"
+                               asp-route-q="@Model.Q"
+                               asp-route-page="@i">@i</a>
+                        </li>
+                    }
+                </ul>
+            </nav>
+        </div>
+    }
+</div>

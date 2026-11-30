@@ -1,0 +1,391 @@
+@model MarkSheetVm
+@{
+    Layout = "~/Views/Shared/_AdminLayout.cshtml";
+    ViewData["Title"] = "Enter Marks";
+    var inv = System.Globalization.CultureInfo.InvariantCulture;
+}
+<style>
+    .marks-unified-card {
+        border-radius: 12px;
+        overflow: hidden;
+        border: 1px solid var(--bs-border-color);
+    }
+    #marksTable {
+        min-width: 1120px;
+        font-size: 0.875rem;
+        color: var(--bs-body-color);
+        margin-bottom: 0;
+    }
+    #marksTable thead th {
+        font-size: 0.78rem;
+        font-weight: 700;
+        letter-spacing: 0.015em;
+        vertical-align: middle;
+        padding: 0.65rem 0.6rem;
+        color: var(--bs-body-color);
+        border-color: var(--bs-border-color);
+        white-space: nowrap;
+    }
+    #marksTable thead th .th-sub {
+        display: block;
+        font-size: 0.72rem;
+        font-weight: 500;
+        opacity: 0.78;
+        margin-top: 2px;
+    }
+    #marksTable thead th.mth-meta { background-color: rgba(71, 85, 105, 0.13) !important; }
+    #marksTable thead th.mth-int  { background-color: rgba(14, 165, 233, 0.18) !important; }
+    #marksTable thead th.mth-mid  { background-color: rgba(245, 158, 11, 0.20) !important; }
+    #marksTable thead th.mth-fin  { background-color: rgba(16, 185, 129, 0.19) !important; }
+    #marksTable thead th.mth-sum  { background-color: rgba(99, 102, 241, 0.18) !important; }
+    :is([data-bs-theme="dark"], [data-theme="dark"], [data-theme="black"], .theme-dark, .theme-black) #marksTable thead th.mth-meta { background-color: rgba(148, 163, 184, 0.18) !important; }
+    :is([data-bs-theme="dark"], [data-theme="dark"], [data-theme="black"], .theme-dark, .theme-black) #marksTable thead th.mth-int  { background-color: rgba(56, 189, 248, 0.22) !important; }
+    :is([data-bs-theme="dark"], [data-theme="dark"], [data-theme="black"], .theme-dark, .theme-black) #marksTable thead th.mth-mid  { background-color: rgba(251, 191, 36, 0.22) !important; }
+    :is([data-bs-theme="dark"], [data-theme="dark"], [data-theme="black"], .theme-dark, .theme-black) #marksTable thead th.mth-fin  { background-color: rgba(52, 211, 153, 0.22) !important; }
+    :is([data-bs-theme="dark"], [data-theme="dark"], [data-theme="black"], .theme-dark, .theme-black) #marksTable thead th.mth-sum  { background-color: rgba(129, 140, 248, 0.24) !important; }
+
+    #marksTable tbody td {
+        font-size: 0.875rem;
+        color: var(--bs-body-color);
+        padding: 0.55rem 0.65rem;
+        vertical-align: middle;
+        font-variant-numeric: tabular-nums;
+    }
+    #marksTable input.mark-comp,
+    #marksTable input.mark-total {
+        min-width: 94px;
+        width: 100%;
+        font-weight: 600;
+        font-size: 0.875rem;
+        color: var(--bs-body-color);
+        padding: 0.36rem 0.5rem;
+        -moz-appearance: textfield;
+    }
+    #marksTable input.mark-comp::-webkit-outer-spin-button,
+    #marksTable input.mark-comp::-webkit-inner-spin-button,
+    #marksTable input.mark-total::-webkit-outer-spin-button,
+    #marksTable input.mark-total::-webkit-inner-spin-button {
+        -webkit-appearance: none;
+        margin: 0;
+    }
+    .mark-limit-msg {
+        font-size: 0.72rem;
+        line-height: 1.15;
+        margin-top: 3px;
+        display: none;
+    }
+    .mark-limit-msg.show {
+        display: block;
+    }
+    .marks-legend-chip {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.35rem;
+        padding: 0.3rem 0.65rem;
+        border-radius: 999px;
+        font-size: 0.78rem;
+        font-weight: 600;
+        color: var(--bs-body-color);
+        border: 1px solid var(--bs-border-color);
+    }
+    .marks-legend-chip.chip-int { background-color: rgba(14, 165, 233, 0.14); }
+    .marks-legend-chip.chip-mid { background-color: rgba(245, 158, 11, 0.16); }
+    .marks-legend-chip.chip-fin { background-color: rgba(16, 185, 129, 0.15); }
+    .marks-legend-chip.chip-sum { background-color: rgba(99, 102, 241, 0.14); }
+</style>
+
+<div class="page-head">
+    <div>
+        <h1 class="mb-1"><i class="bi bi-pencil-square text-primary me-2"></i>Enter Examination Marks</h1>
+        <div class="text-muted small">Standard 100-Mark Breakdown: <strong>Internal 20</strong> (Presentation 10 + Quiz 5 + Assignment 5) + <strong>Mid Term 20</strong> + <strong>Final Term 60</strong></div>
+    </div>
+    <div>
+        <a class="btn btn-sm btn-outline-primary" asp-area="@Model.Area" asp-controller="Marks" asp-action="Index">
+            <i class="bi bi-table me-1"></i>View All Marks
+        </a>
+    </div>
+</div>
+
+<div class="card mb-3 shadow-sm marks-unified-card"><div class="card-body py-3">
+    <form method="get" class="row g-2 align-items-end" asp-area="@Model.Area" asp-controller="@Model.Controller" asp-action="Marks" id="marksFilterForm">
+        @if (Model.ShowDepartmentFilter)
+        {
+            <div class="col-12 col-md-3">
+                <label class="form-label small fw-semibold text-muted mb-1"><i class="bi bi-building me-1"></i>Department</label>
+                <select class="form-select" name="departmentId" onchange="this.form.submit()">
+                    <option value="">All Departments</option>
+                    @foreach (var d in Model.Departments) { <option value="@d.Id" selected="@(d.Id == Model.DepartmentId)">@d.Name</option> }
+                </select>
+            </div>
+        }
+        else if (!string.IsNullOrEmpty(Model.SingleDepartmentName))
+        {
+            <input type="hidden" name="departmentId" value="@Model.DepartmentId" />
+            <div class="col-12 col-md-3" style="min-width:195px;">
+                <label class="form-label small fw-semibold text-muted mb-1"><i class="bi bi-building me-1"></i>Department</label>
+                <div class="form-control bg-body-tertiary fw-semibold d-flex align-items-center justify-content-between" style="white-space:normal;" title="@Model.SingleDepartmentName">
+                    <span>@Model.SingleDepartmentName</span>
+                    <i class="bi bi-lock-fill text-muted small ms-1"></i>
+                </div>
+            </div>
+        }
+        <div class="col-6 col-md-2">
+            <label class="form-label small fw-semibold text-muted mb-1"><i class="bi bi-layers me-1"></i>Semester</label>
+            <select class="form-select" name="semesterId" onchange="this.form.submit()">
+                <option value="">All Semesters</option>
+                @foreach (var sem in Model.Semesters) { <option value="@sem.Id" selected="@(sem.Id == Model.SemesterId)">@sem.Name</option> }
+            </select>
+        </div>
+        <div class="col-12 col-md-3">
+            <label class="form-label small fw-semibold text-muted mb-1"><i class="bi bi-journal-text me-1"></i>Examination</label>
+            <select class="form-select" name="examinationId" onchange="this.form.submit()">
+                <option value="">-- Select examination --</option>
+                @foreach (var e in Model.Exams) { <option value="@e.Id" selected="@(e.Id == Model.ExaminationId)">@e.Name @(e.Course != null ? $"({e.Course.Code})" : "") @(e.IsPublished ? "- Published" : "")</option> }
+            </select>
+        </div>
+        <div class="col-12 col-md-3">
+            <label class="form-label small fw-semibold text-muted mb-1"><i class="bi bi-book me-1"></i>Subject</label>
+            <select class="form-select" name="subjectId">
+                <option value="">-- Select subject --</option>
+                @foreach (var s in Model.Subjects) { <option value="@s.Id" selected="@(s.Id == Model.SubjectId)">@s.Code - @s.Name @(s.Semester != null ? $"({s.Semester.Name})" : "")</option> }
+            </select>
+        </div>
+        <div class="col-12 col-md-4 mt-2 position-relative">
+            <label class="form-label small fw-semibold text-muted mb-1"><i class="bi bi-search me-1"></i>Filter Student (Name, Roll No, or Reg No)</label>
+            <input type="text" class="form-control" name="q" value="@Model.StudentQuery"
+                   data-student-autocomplete="true"
+                   data-dept-id="@Model.DepartmentId"
+                   data-sem-id="@Model.SemesterId"
+                   autocomplete="off"
+                   placeholder="Type Name (A, Ab, Abd), Roll No, or Registration No..." />
+        </div>
+        <div class="col-auto mt-2 d-flex gap-2">
+            <button class="btn btn-primary" data-keep><i class="bi bi-funnel me-1"></i>Load Sheet</button>
+            <a class="btn btn-outline-secondary" asp-area="@Model.Area" asp-controller="@Model.Controller" asp-action="Marks">Reset</a>
+        </div>
+    </form>
+</div></div>
+
+@if (Model.SubjectId != null)
+{
+    <div class="card shadow-sm marks-unified-card">
+    @if (Model.IsPublished) { <div class="alert alert-info m-3 mb-0 small"><i class="bi bi-info-circle me-1"></i>Saving marks automatically updates student results and subject breakdowns.</div> }
+    <form method="post" asp-area="@Model.Area" asp-controller="@Model.Controller" asp-action="SaveMarks" id="marksEntryForm">
+        <input type="hidden" name="examinationId" value="@Model.ExaminationId" />
+        <input type="hidden" name="subjectId" value="@Model.SubjectId" />
+        <input type="hidden" name="totalMarks" value="100" />
+        <div class="card-header py-3">
+            <div class="row g-2 align-items-center justify-content-between">
+                <div class="col-lg-8">
+                    <div class="d-flex flex-wrap gap-2 align-items-center">
+                        <span class="marks-legend-chip chip-int">Presentation: 10</span>
+                        <span class="marks-legend-chip chip-int">Quiz: 5</span>
+                        <span class="marks-legend-chip chip-int">Assignment: 5</span>
+                        <span class="marks-legend-chip chip-int">Internal: 20</span>
+                        <span class="marks-legend-chip chip-mid">Mid Term: 20</span>
+                        <span class="marks-legend-chip chip-fin">Final Term: 60</span>
+                        <span class="marks-legend-chip chip-sum">Total: 100</span>
+                    </div>
+                </div>
+                <div class="col-lg-4">
+                    <div class="input-group input-group-sm">
+                        <span class="input-group-text"><i class="bi bi-search"></i></span>
+                        <input type="text" class="form-control" id="sheetQuickFilter" placeholder="Quick filter by Name, Roll No, or Reg No..." autocomplete="off" />
+                    </div>
+                </div>
+            </div>
+        </div>
+        @if (Model.Rows.Count == 0) { <div class="card-body text-muted text-center py-5"><i class="bi bi-people fs-3 d-block mb-1"></i>No active students found for this subject's semester.</div> }
+        else
+        {
+            <div class="table-responsive">
+                <table class="table table-hover table-bordered align-middle" id="marksTable">
+                    <thead>
+                        <tr class="text-center">
+                            <th rowspan="2" class="mth-meta" style="width:44px">#</th>
+                            <th rowspan="2" class="text-start mth-meta" style="min-width:120px">Roll No</th>
+                            <th rowspan="2" class="text-start mth-meta" style="min-width:185px">Student Name</th>
+                            <th colspan="4" class="mth-int">Internal Assessment (20 Marks)</th>
+                            <th rowspan="2" class="mth-mid" style="min-width:118px">Mid Term<span class="th-sub">(0 &ndash; 20)</span></th>
+                            <th rowspan="2" class="mth-fin" style="min-width:118px">Final Term<span class="th-sub">(0 &ndash; 60)</span></th>
+                            <th rowspan="2" class="mth-sum" style="min-width:118px">Total Obtained<span class="th-sub">(/ 100)</span></th>
+                            <th rowspan="2" class="mth-sum" style="width:74px">Grade</th>
+                        </tr>
+                        <tr class="text-center">
+                            <th class="mth-int" style="min-width:112px">Presentation<span class="th-sub">(0 &ndash; 10)</span></th>
+                            <th class="mth-int" style="min-width:108px">Quiz<span class="th-sub">(0 &ndash; 5)</span></th>
+                            <th class="mth-int" style="min-width:112px">Assignment<span class="th-sub">(0 &ndash; 5)</span></th>
+                            <th class="mth-int" style="min-width:92px">Internal<span class="th-sub">(/ 20)</span></th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                    @{ int i = 0; }
+                    @foreach (var r in Model.Rows)
+                    {
+                        i++;
+                        <tr data-student-row="@r.StudentId" data-search="@($"{r.Name} {r.Reg} {r.RegistrationNo}".ToLowerInvariant())">
+                            <td class="text-center text-muted fw-semibold">@i</td>
+                            <td class="fw-semibold">@r.Reg</td>
+                            <td class="fw-semibold">@r.Name</td>
+                            <td>
+                                <input type="number" step="0.5" min="0" max="10" data-max="10" data-label="Presentation"
+                                       class="form-control form-control-sm text-center mark-comp mark-pres"
+                                       name="presentation[@r.StudentId]" value="@r.Presentation?.ToString(inv)" placeholder="0 - 10" />
+                                <div class="text-danger fw-semibold mark-limit-msg">Max 10 allowed</div>
+                            </td>
+                            <td>
+                                <input type="number" step="0.5" min="0" max="5" data-max="5" data-label="Quiz"
+                                       class="form-control form-control-sm text-center mark-comp mark-quiz"
+                                       name="quiz[@r.StudentId]" value="@r.Quiz?.ToString(inv)" placeholder="0 - 5" />
+                                <div class="text-danger fw-semibold mark-limit-msg">Max 5 allowed</div>
+                            </td>
+                            <td>
+                                <input type="number" step="0.5" min="0" max="5" data-max="5" data-label="Assignment"
+                                       class="form-control form-control-sm text-center mark-comp mark-asgn"
+                                       name="assignment[@r.StudentId]" value="@r.Assignment?.ToString(inv)" placeholder="0 - 5" />
+                                <div class="text-danger fw-semibold mark-limit-msg">Max 5 allowed</div>
+                            </td>
+                            <td class="text-center fw-bold mark-internal-badge">
+                                @(r.Obtained != null ? $"{r.InternalTotal.ToString("0.##", inv)} / 20" : "-")
+                            </td>
+                            <td>
+                                <input type="number" step="0.5" min="0" max="20" data-max="20" data-label="Mid Term"
+                                       class="form-control form-control-sm text-center mark-comp mark-mid"
+                                       name="midterm[@r.StudentId]" value="@r.Midterm?.ToString(inv)" placeholder="0 - 20" />
+                                <div class="text-danger fw-semibold mark-limit-msg">Max 20 allowed</div>
+                            </td>
+                            <td>
+                                <input type="number" step="0.5" min="0" max="60" data-max="60" data-label="Final Term"
+                                       class="form-control form-control-sm text-center mark-comp mark-final"
+                                       name="finalTerm[@r.StudentId]" value="@r.Final?.ToString(inv)" placeholder="0 - 60" />
+                                <div class="text-danger fw-semibold mark-limit-msg">Max 60 allowed</div>
+                            </td>
+                            <td>
+                                <input type="number" step="0.5" min="0" max="100" class="form-control form-control-sm text-center fw-bold mark-total"
+                                       name="obtained[@r.StudentId]" value="@r.Obtained?.ToString(inv)" readonly tabindex="-1" placeholder="0 / 100" />
+                            </td>
+                            <td class="text-center">
+                                <span class="badge @(r.Obtained == null ? "text-bg-secondary" : r.Obtained >= 50 ? "text-bg-success" : "text-bg-danger") mark-grade-badge">@r.Grade</span>
+                            </td>
+                        </tr>
+                    }
+                    </tbody>
+                </table>
+            </div>
+            <div class="card-footer d-flex flex-wrap justify-content-between align-items-center gap-2">
+                <span class="small text-muted"><i class="bi bi-shield-check text-success me-1"></i>Each field is strictly restricted to its max limit: Presentation (10), Quiz (5), Assignment (5), Mid Term (20), Final Term (60) = Total 100.</span>
+                <button class="btn btn-primary px-4"><i class="bi bi-check-lg me-1"></i>Save Marks</button>
+            </div>
+        }
+    </form></div>
+}
+
+<script>
+(function () {
+    function gradeFor(pct) {
+        if (pct >= 85) return 'A+';
+        if (pct >= 80) return 'A';
+        if (pct >= 75) return 'B+';
+        if (pct >= 70) return 'B';
+        if (pct >= 65) return 'C+';
+        if (pct >= 60) return 'C';
+        if (pct >= 55) return 'D+';
+        if (pct >= 50) return 'D';
+        return 'F';
+    }
+    function enforceLimit(inp) {
+        var raw = inp.value;
+        var msg = inp.parentElement?.querySelector('.mark-limit-msg');
+        if (raw === '' || raw === null) {
+            inp.classList.remove('is-invalid');
+            if (msg) msg.classList.remove('show');
+            return;
+        }
+        var max = parseFloat(inp.getAttribute('data-max') || inp.getAttribute('max') || '100');
+        var val = parseFloat(raw);
+        if (isNaN(val)) {
+            inp.value = '';
+            return;
+        }
+        if (val < 0) {
+            inp.value = '0';
+            val = 0;
+        }
+        if (val > max) {
+            inp.value = String(max);
+            inp.classList.add('is-invalid');
+            if (msg) {
+                msg.textContent = 'Max ' + max + ' marks allowed!';
+                msg.classList.add('show');
+            }
+            clearTimeout(inp._limitTimer);
+            inp._limitTimer = setTimeout(function () {
+                inp.classList.remove('is-invalid');
+                if (msg) msg.classList.remove('show');
+            }, 2500);
+        } else {
+            inp.classList.remove('is-invalid');
+            if (msg) msg.classList.remove('show');
+        }
+    }
+    function recalcRow(tr) {
+        var inputs = tr.querySelectorAll('.mark-comp');
+        var anyFilled = false;
+        inputs.forEach(function (inp) {
+            if (inp.value !== '') anyFilled = true;
+        });
+        var pres = parseFloat(tr.querySelector('.mark-pres')?.value) || 0;
+        var quiz = parseFloat(tr.querySelector('.mark-quiz')?.value) || 0;
+        var asgn = parseFloat(tr.querySelector('.mark-asgn')?.value) || 0;
+        var mid = parseFloat(tr.querySelector('.mark-mid')?.value) || 0;
+        var fin = parseFloat(tr.querySelector('.mark-final')?.value) || 0;
+
+        var intCell = tr.querySelector('.mark-internal-badge');
+        var totInput = tr.querySelector('.mark-total');
+        var grdBadge = tr.querySelector('.mark-grade-badge');
+
+        if (!anyFilled) {
+            if (intCell) intCell.textContent = '-';
+            if (totInput) totInput.value = '';
+            if (grdBadge) { grdBadge.textContent = '-'; grdBadge.className = 'badge text-bg-secondary mark-grade-badge'; }
+            return;
+        }
+        var internal = Math.round((pres + quiz + asgn) * 100) / 100;
+        var total = Math.round((internal + mid + fin) * 100) / 100;
+        if (intCell) intCell.textContent = internal + ' / 20';
+        if (totInput) totInput.value = total;
+        if (grdBadge) {
+            var g = gradeFor(total);
+            grdBadge.textContent = g;
+            grdBadge.className = 'badge ' + (total >= 50 ? 'text-bg-success' : 'text-bg-danger') + ' mark-grade-badge';
+        }
+    }
+    document.querySelectorAll('#marksTable tbody tr').forEach(function (tr) {
+        tr.querySelectorAll('.mark-comp').forEach(function (inp) {
+            inp.addEventListener('keydown', function (e) {
+                if (e.key === '-' || e.key === 'e' || e.key === 'E' || e.key === '+') {
+                    e.preventDefault();
+                }
+            });
+            inp.addEventListener('input', function () {
+                enforceLimit(inp);
+                recalcRow(tr);
+            });
+            inp.addEventListener('change', function () {
+                enforceLimit(inp);
+                recalcRow(tr);
+            });
+        });
+    });
+    var qFilter = document.getElementById('sheetQuickFilter');
+    if (qFilter) {
+        qFilter.addEventListener('input', function () {
+            var term = (qFilter.value || '').trim().toLowerCase();
+            document.querySelectorAll('#marksTable tbody tr').forEach(function (tr) {
+                var hay = (tr.getAttribute('data-search') || tr.textContent || '').toLowerCase();
+                tr.style.display = (!term || hay.indexOf(term) >= 0) ? '' : 'none';
+            });
+        });
+    }
+})();
+</script>

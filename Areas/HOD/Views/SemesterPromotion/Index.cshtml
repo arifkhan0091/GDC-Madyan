@@ -1,0 +1,496 @@
+@using CollegeMS.HodArea
+@using CollegeMS.Models
+@model HodPromotionVm
+@{
+    ViewData["Title"] = "Semester Promotion";
+    Layout = "~/Views/Shared/_AdminLayout.cshtml";
+    var curSem = Model.Semesters.FirstOrDefault(s => s.Id == Model.SelectedSemesterId);
+    var tgtSem = Model.TargetSemester;
+    var hasTarget = tgtSem != null;
+    var curSession = Model.Sessions.FirstOrDefault(s => s.Id == Model.SelectedSessionId);
+}
+
+<div class="container-fluid px-0">
+    <div class="d-flex flex-wrap align-items-center justify-content-between gap-3 mb-4">
+        <div>
+            <nav aria-label="breadcrumb">
+                <ol class="breadcrumb mb-1 small">
+                    <li class="breadcrumb-item"><a asp-area="HOD" asp-controller="Dashboard" asp-action="Index">Dashboard</a></li>
+                    <li class="breadcrumb-item">Academic Management</li>
+                    <li class="breadcrumb-item active" aria-current="page">Semester Promotion</li>
+                </ol>
+            </nav>
+            <h3 class="fw-bold mb-0 text-body">
+                <i class="bi bi-arrow-up-circle me-2 text-primary"></i>Semester Promotion Initiation
+            </h3>
+            <p class="text-muted small mb-0">Evaluate student semester progression eligibility and submit batch promotion requests to Admin.</p>
+        </div>
+        <div class="d-flex align-items-center gap-2">
+            <a asp-area="HOD" asp-controller="SemesterPromotion" asp-action="History" class="btn btn-outline-secondary">
+                <i class="bi bi-clock-history me-1"></i> Promotion History
+            </a>
+        </div>
+    </div>
+
+    <!-- Department & Filter Card -->
+    <div class="card border-0 shadow-sm rounded-3 mb-4">
+        <div class="card-body p-3 p-md-4">
+            <form method="get" asp-action="Index" class="row g-3 align-items-end">
+                <div class="col-md-3">
+                    <label class="form-label small fw-semibold text-muted">Assigned Department</label>
+                    <div class="input-group">
+                        <span class="input-group-text bg-body-tertiary"><i class="bi bi-building"></i></span>
+                        <input type="text" class="form-control bg-body-tertiary fw-semibold" value="@Model.Department.Name (@Model.Department.Code)" readonly />
+                    </div>
+                </div>
+
+                <div class="col-md-3">
+                    <label class="form-label small fw-semibold">Academic Session <span class="text-danger">*</span></label>
+                    <select name="sessionId" class="form-select" onchange="this.form.submit()">
+                        @foreach (var s in Model.Sessions)
+                        {
+                            <option value="@s.Id" selected="@(s.Id == Model.SelectedSessionId)">@s.Name @(s.IsCurrent ? "(Current)" : "")</option>
+                        }
+                    </select>
+                </div>
+
+                <div class="col-md-3">
+                    <label class="form-label small fw-semibold">Current Semester <span class="text-danger">*</span></label>
+                    <select name="semesterId" class="form-select" onchange="this.form.submit()">
+                        @foreach (var sem in Model.Semesters)
+                        {
+                            <option value="@sem.Id" selected="@(sem.Id == Model.SelectedSemesterId)">@sem.Name (Sem @sem.Number)</option>
+                        }
+                    </select>
+                </div>
+
+                <div class="col-md-3">
+                    <label class="form-label small fw-semibold">Program / Course (Optional)</label>
+                    <div class="input-group">
+                        <select name="courseId" class="form-select" onchange="this.form.submit()">
+                            <option value="">-- All Department Programs --</option>
+                            @foreach (var c in Model.Courses)
+                            {
+                                <option value="@c.Id" selected="@(c.Id == Model.SelectedCourseId)">@c.Name (@c.Code)</option>
+                            }
+                        </select>
+                        <button type="submit" class="btn btn-primary" title="Filter"><i class="bi bi-search"></i></button>
+                    </div>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    @if (Model.PendingRequest != null)
+    {
+        <div class="alert alert-warning border-0 shadow-sm rounded-3 d-flex align-items-center justify-content-between p-3 mb-4">
+            <div class="d-flex align-items-center gap-3">
+                <i class="bi bi-exclamation-triangle-fill fs-3 text-warning"></i>
+                <div>
+                    <h6 class="fw-bold mb-1">Promotion Request Pending Admin Review</h6>
+                    <div class="small">
+                        A promotion request from <strong>@curSem?.Name</strong> to <strong>@Model.PendingRequest.TargetSemester?.Name</strong> submitted on <strong>@Model.PendingRequest.RequestedAt.ToLocalTime().ToString("g")</strong> is currently awaiting Admin approval.
+                    </div>
+                </div>
+            </div>
+            <a asp-action="Details" asp-route-id="@Model.PendingRequest.Id" class="btn btn-sm btn-outline-dark">
+                <i class="bi bi-eye me-1"></i> View Pending Request
+            </a>
+        </div>
+    }
+
+    <!-- Semester Transition Banner -->
+    <div class="card border-0 shadow-sm rounded-3 mb-4 bg-body-tertiary">
+        <div class="card-body p-3 p-md-4">
+            <div class="d-flex flex-wrap align-items-center justify-content-between gap-3">
+                <div class="d-flex align-items-center gap-3">
+                    <div class="bg-primary text-white rounded-circle d-flex align-items-center justify-content-center" style="width: 48px; height: 48px; font-size: 1.25rem;">
+                        <i class="bi bi-arrow-right-circle"></i>
+                    </div>
+                    <div>
+                        <div class="small text-muted fw-semibold text-uppercase">Promotion Transition</div>
+                        <h5 class="fw-bold mb-0">
+                            <span>@(curSem?.Name ?? "Selected Semester")</span>
+                            <i class="bi bi-arrow-right mx-2 text-primary"></i>
+                            @if (hasTarget)
+                            {
+                                <span class="text-primary">@tgtSem!.Name (Sem @tgtSem.Number)</span>
+                            }
+                            else
+                            {
+                                <span class="text-secondary fst-italic">Final Semester (No further promotion)</span>
+                            }
+                        </h5>
+                    </div>
+                </div>
+
+                @if (hasTarget)
+                {
+                    <div class="d-flex align-items-center gap-2">
+                        <span class="badge bg-success-subtle text-success border border-success-subtle px-3 py-2 fs-6">
+                            <i class="bi bi-check-circle me-1"></i> Next Level: Semester @tgtSem!.Number
+                        </span>
+                    </div>
+                }
+                else
+                {
+                    <span class="badge bg-secondary px-3 py-2 fs-6">
+                        <i class="bi bi-mortarboard-fill me-1"></i> Graduation Eligible
+                    </span>
+                }
+            </div>
+        </div>
+    </div>
+
+    <!-- Statistics Cards -->
+    <div class="row g-3 mb-4">
+        <div class="col-6 col-md-3">
+            <div class="card border-0 shadow-sm rounded-3 text-center p-3 h-100">
+                <div class="text-muted small fw-semibold">TOTAL ENROLLED</div>
+                <h3 class="fw-bold my-1 text-primary">@Model.TotalStudents</h3>
+                <div class="small text-muted">In selected semester</div>
+            </div>
+        </div>
+        <div class="col-6 col-md-3">
+            <div class="card border-0 shadow-sm rounded-3 text-center p-3 h-100">
+                <div class="text-muted small fw-semibold text-success">ELIGIBLE FOR PROMOTION</div>
+                <h3 class="fw-bold my-1 text-success">@Model.EligibleCount</h3>
+                <div class="small text-muted">Passed &amp; meeting criteria</div>
+            </div>
+        </div>
+        <div class="col-6 col-md-3">
+            <div class="card border-0 shadow-sm rounded-3 text-center p-3 h-100">
+                <div class="text-muted small fw-semibold text-warning">ON HOLD (RESULTS PENDING)</div>
+                <h3 class="fw-bold my-1 text-warning">@Model.OnHoldCount</h3>
+                <div class="small text-muted">Unfinalized results</div>
+            </div>
+        </div>
+        <div class="col-6 col-md-3">
+            <div class="card border-0 shadow-sm rounded-3 text-center p-3 h-100">
+                <div class="text-muted small fw-semibold text-danger">EXCLUDED</div>
+                <h3 class="fw-bold my-1 text-danger">@Model.ExcludedCount</h3>
+                <div class="small text-muted">Exceeded failed limit / Inactive</div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Student Roster & Promotion Form -->
+    <form id="promotionForm" method="post" asp-action="Submit">
+        @Html.AntiForgeryToken()
+        <input type="hidden" name="sessionId" value="@Model.SelectedSessionId" />
+        <input type="hidden" name="currentSemesterId" value="@Model.SelectedSemesterId" />
+        <input type="hidden" name="targetSemesterId" value="@(tgtSem?.Id ?? 0)" />
+        <input type="hidden" name="courseId" value="@Model.SelectedCourseId" />
+
+        <div class="card border-0 shadow-sm rounded-3">
+            <div class="card-header bg-transparent border-bottom p-3 d-flex flex-wrap align-items-center justify-content-between gap-2">
+                <div class="d-flex align-items-center gap-3">
+                    <h5 class="fw-bold mb-0">Enrolled Students Roster</h5>
+                    <span class="badge bg-secondary-subtle text-secondary">@Model.TotalStudents student(s)</span>
+                </div>
+
+                @if (hasTarget && Model.PendingRequest == null && Model.EligibleCount > 0)
+                {
+                    <div class="d-flex align-items-center gap-2">
+                        <button type="button" class="btn btn-sm btn-outline-primary" id="btnSelectAllEligible">
+                            <i class="bi bi-check2-all me-1"></i> Select All Eligible (@Model.EligibleCount)
+                        </button>
+                        <button type="button" class="btn btn-sm btn-outline-secondary" id="btnDeselectAll">
+                            <i class="bi bi-x-lg me-1"></i> Deselect All
+                        </button>
+                        <button type="button" class="btn btn-primary" id="btnOpenConfirmModal">
+                            <i class="bi bi-send-check me-1"></i> Review &amp; Submit Request (<span id="selectedCountBadge">@Model.EligibleCount</span>)
+                        </button>
+                    </div>
+                }
+            </div>
+
+            <div class="table-responsive">
+                <table class="table table-hover align-middle mb-0">
+                    <thead class="table-light small text-uppercase">
+                        <tr>
+                            <th style="width: 40px;" class="text-center">
+                                <input type="checkbox" class="form-check-input" id="checkMaster" title="Toggle Eligible" />
+                            </th>
+                            <th>Student ID / Roll No</th>
+                            <th>Student Name</th>
+                            <th>Registration No</th>
+                            <th>Program</th>
+                            <th>Academic Status</th>
+                            <th>Results Status</th>
+                            <th>Failed Subjects</th>
+                            <th>CGPA</th>
+                            <th>Promotion Eligibility</th>
+                            <th>Remarks</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @if (Model.Students.Count == 0)
+                        {
+                            <tr>
+                                <td colspan="11" class="text-center py-5 text-muted">
+                                    <i class="bi bi-people fs-1 d-block mb-2 opacity-50"></i>
+                                    No enrolled students found for the selected session and semester.
+                                </td>
+                            </tr>
+                        }
+                        else
+                        {
+                            @foreach (var s in Model.Students)
+                            {
+                                var isEligible = s.Eligibility == StudentPromotionEligibility.Eligible;
+                                var isOnHold = s.Eligibility == StudentPromotionEligibility.OnHold;
+                                <tr class="@(isEligible ? "" : "opacity-75")">
+                                    <td class="text-center">
+                                        @if (isEligible && hasTarget && Model.PendingRequest == null)
+                                        {
+                                            <input type="checkbox" name="selectedStudentIds" value="@s.StudentId"
+                                                   class="form-check-input student-checkbox"
+                                                   checked="@s.IsSelected" />
+                                        }
+                                        else
+                                        {
+                                            <input type="checkbox" class="form-check-input" disabled />
+                                        }
+                                    </td>
+                                    <td>
+                                        <div class="fw-bold">@s.RollNo</div>
+                                        <div class="small text-muted">ID: @s.StudentUniqueId</div>
+                                    </td>
+                                    <td>
+                                        <div class="fw-semibold">@s.FullName</div>
+                                        <div class="small text-muted">S/D/O @s.FatherName</div>
+                                    </td>
+                                    <td>
+                                        <span class="badge text-bg-light border font-monospace">@s.RegistrationNo</span>
+                                    </td>
+                                    <td>
+                                        <div class="small fw-semibold">@s.CourseName</div>
+                                    </td>
+                                    <td>
+                                        @if (s.Status == PersonStatus.Active)
+                                        {
+                                            <span class="badge bg-success-subtle text-success"><i class="bi bi-circle-fill me-1 small"></i>Active</span>
+                                        }
+                                        else
+                                        {
+                                            <span class="badge bg-danger-subtle text-danger">@s.Status</span>
+                                        }
+                                    </td>
+                                    <td>
+                                        @if (s.ResultsFinalized)
+                                        {
+                                            <span class="badge bg-success-subtle text-success"><i class="bi bi-check-circle me-1"></i>Finalized</span>
+                                        }
+                                        else
+                                        {
+                                            <span class="badge bg-warning-subtle text-warning"><i class="bi bi-hourglass-split me-1"></i>Pending</span>
+                                        }
+                                    </td>
+                                    <td class="text-center">
+                                        @if (s.FailedSubjects > 0)
+                                        {
+                                            <span class="badge bg-danger-subtle text-danger fw-bold">@s.FailedSubjects failed</span>
+                                        }
+                                        else
+                                        {
+                                            <span class="text-success small fw-semibold"><i class="bi bi-check2"></i> 0</span>
+                                        }
+                                    </td>
+                                    <td>
+                                        <span class="fw-semibold">@(s.Cgpa.HasValue ? s.Cgpa.Value.ToString("0.00") : (s.Gpa.HasValue ? s.Gpa.Value.ToString("0.00") : "—"))</span>
+                                    </td>
+                                    <td>
+                                        @switch (s.Eligibility)
+                                        {
+                                            case StudentPromotionEligibility.Eligible:
+                                                <span class="badge text-bg-success px-2 py-1"><i class="bi bi-check-circle-fill me-1"></i>Eligible</span>
+                                                break;
+                                            case StudentPromotionEligibility.OnHold:
+                                                <span class="badge text-bg-warning text-dark px-2 py-1"><i class="bi bi-pause-circle-fill me-1"></i>On Hold</span>
+                                                break;
+                                            case StudentPromotionEligibility.Excluded:
+                                                <span class="badge text-bg-danger px-2 py-1"><i class="bi bi-x-circle-fill me-1"></i>Excluded</span>
+                                                break;
+                                        }
+                                    </td>
+                                    <td>
+                                        <span class="small text-muted">@s.Remarks</span>
+                                    </td>
+                                </tr>
+                            }
+                        }
+                    </tbody>
+                </table>
+            </div>
+
+            @if (hasTarget && Model.PendingRequest == null && Model.EligibleCount > 0)
+            {
+                <div class="card-footer bg-transparent border-top p-3 d-flex flex-wrap align-items-center justify-content-between gap-2">
+                    <div class="small text-muted">
+                        <i class="bi bi-info-circle me-1"></i> Eligible students can be selected individually or in bulk. Once submitted, requests are forwarded to Admin for approval.
+                    </div>
+                    <button type="button" class="btn btn-primary" id="btnOpenConfirmModal2">
+                        <i class="bi bi-send-check me-1"></i> Submit Promotion Request (<span class="selectedCountText">@Model.EligibleCount</span> Students)
+                    </button>
+                </div>
+            }
+        </div>
+
+        <!-- Confirmation Modal -->
+        <div class="modal fade" id="promotionConfirmModal" tabindex="-1" aria-labelledby="promotionConfirmModalLabel" aria-hidden="true">
+            <div class="modal-dialog modal-dialog-centered modal-lg">
+                <div class="modal-content border-0 shadow">
+                    <div class="modal-header bg-primary text-white">
+                        <h5 class="modal-title fw-bold" id="promotionConfirmModalLabel">
+                            <i class="bi bi-shield-check me-2"></i>Confirm Promotion Request Submission
+                        </h5>
+                        <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
+                    </div>
+                    <div class="modal-body p-4">
+                        <div class="alert alert-info border-0 d-flex align-items-center gap-3 mb-4">
+                            <i class="bi bi-info-circle-fill fs-2"></i>
+                            <div class="small">
+                                Please review the semester progression details below before forwarding to Admin. HODs cannot approve their own requests; actual student semester advancement will execute upon Admin approval.
+                            </div>
+                        </div>
+
+                        <div class="row g-3 mb-4">
+                            <div class="col-md-6">
+                                <div class="p-3 rounded-3 bg-body-tertiary">
+                                    <div class="text-muted small">Department</div>
+                                    <div class="fw-bold">@Model.Department.Name</div>
+                                </div>
+                            </div>
+                            <div class="col-md-6">
+                                <div class="p-3 rounded-3 bg-body-tertiary">
+                                    <div class="text-muted small">Academic Session</div>
+                                    <div class="fw-bold">@(curSession?.Name ?? "Selected Session")</div>
+                                </div>
+                            </div>
+                            <div class="col-md-6">
+                                <div class="p-3 rounded-3 bg-body-tertiary">
+                                    <div class="text-muted small">Current Semester</div>
+                                    <div class="fw-bold text-secondary">@(curSem?.Name ?? "Semester " + Model.SelectedSemesterId)</div>
+                                </div>
+                            </div>
+                            <div class="col-md-6">
+                                <div class="p-3 rounded-3 bg-body-tertiary">
+                                    <div class="text-muted small">Target Semester</div>
+                                    <div class="fw-bold text-primary">@(tgtSem?.Name ?? "Next Semester")</div>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Summary Table -->
+                        <table class="table table-bordered mb-4 small">
+                            <tbody>
+                                <tr>
+                                    <td class="fw-semibold">Total Students in Semester:</td>
+                                    <td class="text-end fw-bold">@Model.TotalStudents</td>
+                                </tr>
+                                <tr>
+                                    <td class="fw-semibold text-success">Eligible Students:</td>
+                                    <td class="text-end fw-bold text-success">@Model.EligibleCount</td>
+                                </tr>
+                                <tr>
+                                    <td class="fw-semibold text-warning">Students on Hold (Incomplete/Unpublished):</td>
+                                    <td class="text-end fw-bold text-warning">@Model.OnHoldCount</td>
+                                </tr>
+                                <tr>
+                                    <td class="fw-semibold text-danger">Students Excluded from Promotion:</td>
+                                    <td class="text-end fw-bold text-danger">@Model.ExcludedCount</td>
+                                </tr>
+                                <tr class="table-primary fs-6">
+                                    <td class="fw-bold">Total Students Selected for Promotion:</td>
+                                    <td class="text-end fw-bold" id="modalSelectedCount">0</td>
+                                </tr>
+                            </tbody>
+                        </table>
+
+                        <div class="mb-3">
+                            <label class="form-label small fw-semibold">Notes / Remarks for Admin (Optional)</label>
+                            <textarea name="notes" class="form-control" rows="3" placeholder="Enter any specific notes regarding this batch's examination performance, probation conditions, etc."></textarea>
+                        </div>
+                    </div>
+                    <div class="modal-footer bg-body-tertiary">
+                        <button type="button" class="btn btn-light" data-bs-dismiss="modal">Cancel</button>
+                        <button type="submit" class="btn btn-primary" id="btnConfirmSubmit">
+                            <i class="bi bi-check2-circle me-1"></i> Confirm &amp; Submit to Admin
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </form>
+</div>
+
+@section Scripts {
+    <script>
+        (function () {
+            var checkboxes = document.querySelectorAll('.student-checkbox');
+            var checkMaster = document.getElementById('checkMaster');
+            var selectedCountBadge = document.getElementById('selectedCountBadge');
+            var selectedCountTexts = document.querySelectorAll('.selectedCountText');
+            var modalSelectedCount = document.getElementById('modalSelectedCount');
+            var btnSelectAllEligible = document.getElementById('btnSelectAllEligible');
+            var btnDeselectAll = document.getElementById('btnDeselectAll');
+            var btnOpenConfirmModal = document.getElementById('btnOpenConfirmModal');
+            var btnOpenConfirmModal2 = document.getElementById('btnOpenConfirmModal2');
+            var confirmModalEl = document.getElementById('promotionConfirmModal');
+            var modalInstance = confirmModalEl && window.bootstrap ? new bootstrap.Modal(confirmModalEl) : null;
+
+            function updateCount() {
+                var checked = document.querySelectorAll('.student-checkbox:checked').length;
+                if (selectedCountBadge) selectedCountBadge.textContent = checked;
+                selectedCountTexts.forEach(function (el) { el.textContent = checked; });
+                if (modalSelectedCount) modalSelectedCount.textContent = checked;
+                if (checkMaster) {
+                    checkMaster.checked = checkboxes.length > 0 && checked === checkboxes.length;
+                    checkMaster.indeterminate = checked > 0 && checked < checkboxes.length;
+                }
+            }
+
+            checkboxes.forEach(function (cb) {
+                cb.addEventListener('change', updateCount);
+            });
+
+            if (checkMaster) {
+                checkMaster.addEventListener('change', function () {
+                    var val = checkMaster.checked;
+                    checkboxes.forEach(function (cb) { cb.checked = val; });
+                    updateCount();
+                });
+            }
+
+            if (btnSelectAllEligible) {
+                btnSelectAllEligible.addEventListener('click', function () {
+                    checkboxes.forEach(function (cb) { cb.checked = true; });
+                    updateCount();
+                });
+            }
+
+            if (btnDeselectAll) {
+                btnDeselectAll.addEventListener('click', function () {
+                    checkboxes.forEach(function (cb) { cb.checked = false; });
+                    updateCount();
+                });
+            }
+
+            function openModal() {
+                var checked = document.querySelectorAll('.student-checkbox:checked').length;
+                if (checked === 0) {
+                    alert('Please select at least one eligible student for promotion.');
+                    return;
+                }
+                updateCount();
+                if (modalInstance) modalInstance.show();
+            }
+
+            if (btnOpenConfirmModal) btnOpenConfirmModal.addEventListener('click', openModal);
+            if (btnOpenConfirmModal2) btnOpenConfirmModal2.addEventListener('click', openModal);
+
+            updateCount();
+        })();
+    </script>
+}

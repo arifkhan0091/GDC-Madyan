@@ -1,0 +1,6 @@
+﻿@model SiteVm
+@inject SiteService Site
+@{
+    ViewData["Title"] = null;
+}
+@await Html.PartialAsync("_Sections", Model)

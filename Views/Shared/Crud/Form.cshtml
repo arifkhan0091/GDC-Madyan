@@ -1,0 +1,169 @@
+@model CrudFormVm
+@{
+    Layout = "~/Views/Shared/_AdminLayout.cshtml";
+    ViewData["Title"] = Model.Title;
+    string? Err(string name) => ViewContext.ViewData.ModelState.TryGetValue(name, out var s) && s.Errors.Count > 0 ? s.Errors[0].ErrorMessage : null;
+    var backHref = !string.IsNullOrWhiteSpace(Model.ReturnUrl) && Url.IsLocalUrl(Model.ReturnUrl)
+        ? Model.ReturnUrl
+        : Url.Action("Index", Model.Controller, new { area = Model.Area });
+}
+<div class="page-head"><h1>@Model.Title</h1>
+    <a class="btn btn-sm btn-outline-secondary" href="@backHref"><i class="bi bi-arrow-left me-1"></i>Back to list</a></div>
+
+<div class="card">
+    <div class="card-body">
+        @{ var general = Err(""); }
+        @if (general != null) { <div class="alert alert-danger"><i class="bi bi-exclamation-triangle me-1"></i>@general</div> }
+        @if (ViewContext.ViewData.ModelState.Values.Any(v => v.Errors.Count > 0) && general == null) { <div class="alert alert-danger py-2">Please correct the highlighted fields.</div> }
+        <form method="post" enctype="@(Model.HasFile ? "multipart/form-data" : "application/x-www-form-urlencoded")" asp-area="@Model.Area" asp-controller="@Model.Controller" asp-action="@(Model.Id == 0 ? "Create" : "Edit")" asp-route-id="@(Model.Id == 0 ? null : Model.Id.ToString())">
+            @if (!string.IsNullOrWhiteSpace(Model.ReturnUrl))
+            {
+                <input type="hidden" name="returnUrl" value="@Model.ReturnUrl" />
+            }
+            <div class="row g-3">
+                @foreach (var f in Model.Fields)
+                {
+                    var err = Err(f.Name);
+                    var invalid = err != null ? "is-invalid" : "";
+                    var col = f.Kind is "textarea" or "multienum" ? "col-12" : "col-md-6";
+                    <div class="@col">
+                        @if (f.Kind == "bool")
+                        {
+                            <div class="form-check form-switch mt-4">
+                                <input class="form-check-input" type="checkbox" role="switch" id="f_@f.Name" name="@f.Name" value="true" checked="@(f.Value == "true")" />
+                                <input type="hidden" name="@f.Name" value="false" />
+                                <label class="form-check-label" for="f_@f.Name">@f.Label</label>
+                            </div>
+                        }
+                        else
+                        {
+                            <label class="form-label fw-semibold" for="f_@f.Name">@f.Label @if (f.Required) { <span class="text-danger">*</span> }</label>
+                            @switch (f.Kind)
+                            {
+                                case "select":
+                                    if (f.IsFk && f.Options.Count > 0 && (f.Options.Count > 5 || (Model.Controller == "Subjects" && f.Name is "CourseId" or "TeacherId")) && !(Model.Controller == "Examinations" && f.Name is ("AcademicSessionId" or "CourseId" or "SemesterId")))
+                                    {
+                                        var fkSearchPh = f.Name switch
+                                        {
+                                            "StudentId" => "Search student by Roll No, Registration No, or Name...",
+                                            "TeacherId" or "HodTeacherId" or "InvigilatorTeacherId" or "MarkedByTeacherId" => "Search teacher by Name, Code, or Department...",
+                                            "SubjectId" => "Search subject by Code or Name...",
+                                            "CourseId" => "Search program / course by Name or Code...",
+                                            "DepartmentId" => "Search department by Name or Code...",
+                                            "SemesterId" => "Search semester...",
+                                            "ClassroomId" => "Search classroom by Name or Building...",
+                                            "AcademicSessionId" => "Search academic session...",
+                                            "StudentFeeId" => "Search invoice by Invoice No, Roll No, or Student Name...",
+                                            "FeeStructureId" => "Search fee structure by Name or Program...",
+                                            "BookId" => "Search book by Title, Author, or ISBN...",
+                                            "BookCategoryId" => "Search book category...",
+                                            _ => $"Search {f.Label.ToLowerInvariant()}..."
+                                        };
+                                        <div class="searchable-select-wrap position-relative mb-1">
+                                            <div class="input-group input-group-sm mb-1">
+                                                <span class="input-group-text"><i class="bi bi-search"></i></span>
+                                                <input type="search" class="form-control select-search-input" data-select="#f_@f.Name" placeholder="@fkSearchPh" autocomplete="off" />
+                                            </div>
+                                            <div class="list-group select-search-results shadow d-none position-absolute w-100" style="z-index:1055;max-height:240px;overflow-y:auto"></div>
+                                        </div>
+                                    }
+                                    <select class="form-select @invalid" id="f_@f.Name" name="@f.Name">
+                                        @if (Model.Controller == "Examinations" && f.Name == "DepartmentId")
+                                        {
+                                            <option value="">-- All Departments --</option>
+                                        }
+                                        else if (Model.Controller == "Examinations" && f.Name is ("AcademicSessionId" or "CourseId" or "SemesterId"))
+                                        {
+                                            <option value="">-- All --</option>
+                                        }
+                                        else if (Model.Controller == "FeeStructures" && f.Name == "CourseId")
+                                        {
+                                            <option value="">-- All Departments --</option>
+                                        }
+                                        else if (Model.Controller == "FeeStructures" && f.Name == "AcademicSessionId")
+                                        {
+                                            <option value="">-- All Sessions --</option>
+                                        }
+                                        else if (Model.Controller == "Notices" && f.Name == "DepartmentId")
+                                        {
+                                            <option value="">-- @(Model.Area == "Teacher" ? "All My Departments" : "All Departments") --</option>
+                                        }
+                                        else if (Model.Controller == "Notices" && f.Name == "SemesterId")
+                                        {
+                                            <option value="">-- All Semesters --</option>
+                                        }
+                                        else if (!f.Options.Any(o => o.Value == f.Value) || f.IsFk) { <option value="">-- @(f.Required ? "Select" : "None") --</option> }
+                                        @foreach (var o in f.Options) { <option value="@o.Value" selected="@(o.Value == f.Value)">@o.Text</option> }
+                                    </select>
+                                    @if (Model.Controller == "FeeStructures" && f.Name == "CourseId") { <div class="form-text">Choose All Departments for a college-wide fee, including examination fees.</div> }
+                                    @if (Model.Controller == "FeeStructures" && f.Name == "AcademicSessionId") { <div class="form-text">Choose All Sessions when this fee applies in every academic session.</div> }
+                                    break;
+                                case "multienum":
+                                    var chosen = (f.Value ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+                                    <div class="d-flex flex-wrap align-items-center gap-2 @(err != null ? "border border-danger rounded p-2" : "")">
+                                        @foreach (var o in f.Options)
+                                        {
+                                            var cid = "f_" + f.Name + "_" + o.Value;
+                                            <input type="checkbox" class="btn-check multi-@f.Name" id="@cid" name="@f.Name" value="@o.Value" checked="@chosen.Contains(o.Value)" autocomplete="off" />
+                                            <label class="btn btn-outline-primary btn-sm" for="@cid">@o.Text</label>
+                                        }
+                                        <span class="ms-2 small">
+                                            <a href="#" class="text-decoration-none" onclick="document.querySelectorAll('.multi-@f.Name').forEach(function(c,i){c.checked=i<5});return false;">Mon–Fri</a> ·
+                                            <a href="#" class="text-decoration-none" onclick="document.querySelectorAll('.multi-@f.Name').forEach(function(c){c.checked=true});return false;">All</a> ·
+                                            <a href="#" class="text-decoration-none" onclick="document.querySelectorAll('.multi-@f.Name').forEach(function(c){c.checked=false});return false;">Clear</a>
+                                        </span>
+                                    </div>
+                                    <div class="form-text">Select one or more days. The same teacher, section, period and time are created for every selected day.</div>
+                                    break;
+                                case "textarea":
+                                    <textarea class="form-control @invalid" rows="5" id="f_@f.Name" name="@f.Name">@f.Value</textarea>
+                                    break;
+                                case "file":
+                                    <input class="form-control @invalid" type="file" id="f_@f.Name" name="@f.Name" />
+                                    @if (!string.IsNullOrEmpty(f.Current))
+                                    {
+                                        <div class="mt-2 d-flex align-items-center gap-3">
+                                            @if (new[] { ".jpg", ".jpeg", ".png", ".gif", ".webp", ".svg", ".ico" }.Any(x => f.Current.EndsWith(x, StringComparison.OrdinalIgnoreCase))) { <img src="@f.Current" style="height:60px;border-radius:8px" alt="" /> }
+                                            else { <a href="@f.Current" target="_blank"><i class="bi bi-paperclip"></i> Current file</a> }
+                                            <div class="form-check"><input class="form-check-input" type="checkbox" name="@(f.Name)_remove" value="true" id="rm_@f.Name" /><label class="form-check-label small" for="rm_@f.Name">Remove</label></div>
+                                        </div>
+                                    }
+                                    <div class="form-text">Max 5 MB.</div>
+                                    break;
+                                default:
+                                    var type = f.Kind switch { "date" => "date", "time" => "time", "number" => "number", "email" => "email", "decimal" => "number", _ => "text" };
+                                    var step = f.Kind == "decimal" ? "0.01" : null;
+                                    <input class="form-control @invalid" type="@type" step="@step" id="f_@f.Name" name="@f.Name" value="@f.Value" />
+                                    break;
+                            }
+                        }
+                        @if (err != null) { <div class="invalid-feedback d-block">@err</div> }
+                    </div>
+                }
+            </div>
+            <div class="mt-4 d-flex gap-2">
+                <button type="submit" class="btn btn-primary"><i class="bi bi-check-lg me-1"></i>Save</button>
+                <a class="btn btn-light border" href="@backHref">Cancel</a>
+            </div>
+        </form>
+    </div>
+</div>
+
+@if (Model.Controller == "Notices")
+{
+    <script>
+        document.addEventListener('DOMContentLoaded', function () {
+            var aud = document.getElementById('f_Audience');
+            var sem = document.getElementById('f_SemesterId');
+            if (!aud || !sem) return;
+            var semCol = sem.closest('.col-md-6') || sem.parentElement;
+            function toggleNoticeSem() {
+                var show = aud.value === 'Students';
+                if (semCol) semCol.style.display = show ? '' : 'none';
+                if (!show) sem.value = '';
+            }
+            aud.addEventListener('change', toggleNoticeSem);
+            toggleNoticeSem();
+        });
+    </script>
+}

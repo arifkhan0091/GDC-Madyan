@@ -1,0 +1,239 @@
+@inject SiteService Site
+@{
+    ViewData["Title"] = "Verify OTP & Reset Password";
+    var college = Site.Get("CollegeName", "Government Degree College Madyan, Swat");
+    var userName = ViewBag.UserName as string ?? "";
+    var maskedEmail = ViewBag.MaskedEmail as string ?? "";
+    var maskedPhone = ViewBag.MaskedPhone as string ?? "";
+    var sentTo = ViewBag.SentTo as string ?? (string.IsNullOrEmpty(maskedEmail) ? maskedPhone : maskedEmail);
+    var channel = ViewBag.Channel as string ?? (string.IsNullOrEmpty(maskedEmail) ? "whatsapp" : "email");
+    var emailSent = (ViewBag.EmailSent as bool?) == true;
+    var whatsAppSent = (ViewBag.WhatsAppSent as bool?) == true;
+    var emailNote = ViewBag.EmailNote as string ?? "";
+    var whatsAppNote = ViewBag.WhatsAppNote as string ?? "";
+    var otpVerified = (ViewBag.OtpVerified as bool?) == true;
+    var enteredOtp = ViewBag.EnteredOtp as string ?? "";
+}
+
+<section class="py-5 login-section" style="min-height: calc(100vh - 160px); display: flex; align-items: center;">
+    <div class="container">
+        <div class="row justify-content-center">
+            <div class="col-12 col-md-8 col-lg-5">
+                <div class="card login-card shadow-lg border-0 rounded-4 overflow-hidden">
+                    <div class="p-4 text-center text-white" style="background: linear-gradient(135deg, #1d3557 0%, #2b4c7e 100%);">
+                        <div class="rounded-circle bg-white bg-opacity-10 d-inline-flex align-items-center justify-content-center mb-2" style="width:56px;height:56px;">
+                            <i class="bi @(otpVerified ? "bi-lock-fill" : "bi-shield-lock-fill") fs-3 text-warning"></i>
+                        </div>
+                        <h4 class="fw-bold mb-1">@(otpVerified ? "Create New Password" : "OTP Verification")</h4>
+                        <p class="mb-0 opacity-75 small">@college</p>
+                    </div>
+
+                    <div class="card-body p-4 p-md-5">
+                        @if (!otpVerified)
+                        {
+                            <div class="alert alert-info border-info-subtle small mb-3">
+                                <div class="d-flex align-items-center justify-content-between mb-1">
+                                    <span class="fw-semibold">
+                                        <i class="bi @(channel == "email" ? "bi-envelope-check-fill" : "bi-whatsapp") me-1 text-primary"></i>
+                                        OTP sent to @(string.IsNullOrEmpty(sentTo) ? "your registered contact" : sentTo)
+                                    </span>
+                                    <span class="badge text-bg-warning font-monospace" id="otpTimerBadge"><i class="bi bi-clock me-1"></i><span id="otpCountdown">10:00</span></span>
+                                </div>
+                                <div class="text-muted" style="font-size: 0.8rem;">
+                                    Please check your @(channel == "email" ? "inbox/spam folder" : "WhatsApp messages") for the 6-digit code.
+                                </div>
+                            </div>
+
+                            @if (!emailSent && !whatsAppSent && (!string.IsNullOrEmpty(emailNote) || !string.IsNullOrEmpty(whatsAppNote)))
+                            {
+                                <div class="alert alert-warning small mb-3">
+                                    <div class="fw-bold mb-1"><i class="bi bi-info-circle me-1"></i>Delivery Note:</div>
+                                    <ul class="mb-0 ps-3">
+                                        @if (!string.IsNullOrEmpty(emailNote)) { <li>@emailNote</li> }
+                                        @if (!string.IsNullOrEmpty(whatsAppNote)) { <li>@whatsAppNote</li> }
+                                    </ul>
+                                </div>
+                            }
+                        }
+
+                        @if (!string.IsNullOrEmpty(ViewBag.Error as string))
+                        {
+                            <div class="alert alert-danger small"><i class="bi bi-exclamation-triangle me-1"></i>@ViewBag.Error</div>
+                        }
+
+                        <div id="ajaxAlert" class="alert small d-none mb-3"></div>
+
+                        <form method="post" asp-controller="Account" asp-action="VerifyOtp" id="verifyOtpForm">
+                            @Html.AntiForgeryToken()
+                            <input type="hidden" name="username" value="@userName" id="hiddenUsername" />
+
+                            @if (!otpVerified)
+                            {
+                                <input type="hidden" name="step" value="verify" />
+                                <div class="mb-4 text-center">
+                                    <label class="form-label fw-semibold small text-muted d-block text-start">Enter 6-Digit Verification Code *</label>
+                                    <input name="otp" value="@enteredOtp" class="form-control form-control-lg text-center font-monospace fw-bold letter-spacing-2"
+                                           maxlength="6" minlength="6" pattern="[0-9]{6}" inputmode="numeric" placeholder="------" required autofocus
+                                           style="letter-spacing: 0.4em; font-size: 1.5rem;" />
+                                    <div class="form-text small mt-2">Single-use OTP valid for 10 minutes. Maximum 5 attempts allowed.</div>
+                                </div>
+
+                                <button class="btn btn-primary w-100 py-2 fw-semibold d-flex align-items-center justify-content-center gap-2 shadow-sm mb-3" type="submit">
+                                    <i class="bi bi-check2-circle"></i>
+                                    <span>Verify OTP Code</span>
+                                </button>
+
+                                <div class="text-center">
+                                    <button type="button" class="btn btn-sm btn-outline-secondary" id="btnResendOtp" disabled>
+                                        <i class="bi bi-arrow-repeat me-1"></i>Resend OTP (<span id="resendCountdown">60</span>s)
+                                    </button>
+                                </div>
+                            }
+                            else
+                            {
+                                <input type="hidden" name="step" value="reset" />
+                                <input type="hidden" name="otp" value="@enteredOtp" />
+                                <div class="alert alert-success py-2 small mb-3">
+                                    <i class="bi bi-check-circle-fill me-1"></i>OTP verified successfully. Set your new portal password below.
+                                </div>
+                                <div class="mb-3">
+                                    <label class="form-label fw-semibold small text-muted">New Password *</label>
+                                    <div class="input-group">
+                                        <span class="input-group-text border-end-0 text-muted"><i class="bi bi-lock-fill"></i></span>
+                                        <input name="newPassword" id="otpNewPw" type="password" class="form-control border-start-0 border-end-0 ps-1"
+                                               placeholder="Min 8 chars (uppercase, lowercase & digit)" required minlength="8" autofocus />
+                                        <button class="btn btn-outline-secondary border-start-0" type="button" onclick="togglePw('otpNewPw', this)"><i class="bi bi-eye"></i></button>
+                                    </div>
+                                    <div class="form-text small text-muted">Must include uppercase, lowercase, and a number.</div>
+                                </div>
+                                <div class="mb-4">
+                                    <label class="form-label fw-semibold small text-muted">Confirm New Password *</label>
+                                    <div class="input-group">
+                                        <span class="input-group-text border-end-0 text-muted"><i class="bi bi-shield-check"></i></span>
+                                        <input name="confirmPassword" id="otpConfirmPw" type="password" class="form-control border-start-0 border-end-0 ps-1"
+                                               placeholder="Re-enter your new password" required minlength="8" />
+                                        <button class="btn btn-outline-secondary border-start-0" type="button" onclick="togglePw('otpConfirmPw', this)"><i class="bi bi-eye"></i></button>
+                                    </div>
+                                </div>
+                                <button class="btn btn-success w-100 py-2 fw-semibold d-flex align-items-center justify-content-center gap-2 shadow-sm" type="submit">
+                                    <i class="bi bi-key-fill"></i>
+                                    <span>Reset Password</span>
+                                </button>
+                            }
+                        </form>
+
+                        <hr class="my-4" />
+                        <div class="d-flex justify-content-between small">
+                            <a asp-controller="Account" asp-action="ForgotPassword" class="text-muted text-decoration-none">
+                                <i class="bi bi-arrow-left me-1"></i>Try another email/phone
+                            </a>
+                            <a asp-controller="Account" asp-action="Login" class="text-muted text-decoration-none">
+                                <i class="bi bi-box-arrow-in-right me-1"></i>Sign In
+                            </a>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</section>
+
+<script>
+    function togglePw(id, btn) {
+        const inp = document.getElementById(id);
+        if (!inp) return;
+        const isPw = inp.type === 'password';
+        inp.type = isPw ? 'text' : 'password';
+        const icon = btn.querySelector('i');
+        if (icon) {
+            icon.className = isPw ? 'bi bi-eye-slash' : 'bi bi-eye';
+        }
+    }
+
+    (function() {
+        // Expiry countdown timer (10 mins = 600s)
+        let totalSeconds = 600;
+        const countdownEl = document.getElementById('otpCountdown');
+        const badgeEl = document.getElementById('otpTimerBadge');
+
+        if (countdownEl) {
+            const timer = setInterval(function() {
+                totalSeconds--;
+                if (totalSeconds <= 0) {
+                    clearInterval(timer);
+                    countdownEl.textContent = 'Expired';
+                    if (badgeEl) badgeEl.className = 'badge text-bg-danger font-monospace';
+                    return;
+                }
+                const m = Math.floor(totalSeconds / 60);
+                const s = totalSeconds % 60;
+                countdownEl.textContent = (m < 10 ? '0' : '') + m + ':' + (s < 10 ? '0' : '') + s;
+            }, 1000);
+        }
+
+        // Resend cooldown timer (60s)
+        const btnResend = document.getElementById('btnResendOtp');
+        const resendCountdownEl = document.getElementById('resendCountdown');
+        let resendSec = 60;
+
+        if (btnResend && resendCountdownEl) {
+            const resendTimer = setInterval(function() {
+                resendSec--;
+                if (resendSec <= 0) {
+                    clearInterval(resendTimer);
+                    btnResend.disabled = false;
+                    btnResend.innerHTML = '<i class="bi bi-arrow-repeat me-1"></i>Resend OTP';
+                    return;
+                }
+                resendCountdownEl.textContent = resendSec;
+            }, 1000);
+
+            btnResend.addEventListener('click', async function() {
+                btnResend.disabled = true;
+                btnResend.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span>Sending...';
+                const token = document.querySelector('input[name="__RequestVerificationToken"]')?.value || '';
+                const u = document.getElementById('hiddenUsername')?.value || '';
+
+                try {
+                    const fd = new FormData();
+                    fd.append('username', u);
+                    fd.append('__RequestVerificationToken', token);
+
+                    const res = await fetch('/Account/ResendOtp', { method: 'POST', credentials: 'same-origin', body: fd });
+                    const data = await res.json();
+
+                    const ajaxAlert = document.getElementById('ajaxAlert');
+                    if (ajaxAlert) {
+                        ajaxAlert.className = 'alert small mb-3 ' + (data.ok ? 'alert-success' : 'alert-danger');
+                        ajaxAlert.textContent = data.message;
+                        ajaxAlert.classList.remove('d-none');
+                    }
+
+                    if (data.ok) {
+                        // Reset cooldown to 60s
+                        resendSec = 60;
+                        btnResend.disabled = true;
+                        btnResend.innerHTML = '<i class="bi bi-arrow-repeat me-1"></i>Resend OTP (<span id="resendCountdown">60</span>s)';
+                        const newCdEl = document.getElementById('resendCountdown');
+                        const newTimer = setInterval(function() {
+                            resendSec--;
+                            if (resendSec <= 0) {
+                                clearInterval(newTimer);
+                                btnResend.disabled = false;
+                                btnResend.innerHTML = '<i class="bi bi-arrow-repeat me-1"></i>Resend OTP';
+                                return;
+                            }
+                            if (newCdEl) newCdEl.textContent = resendSec;
+                        }, 1000);
+                    } else {
+                        btnResend.disabled = false;
+                        btnResend.innerHTML = '<i class="bi bi-arrow-repeat me-1"></i>Resend OTP';
+                    }
+                } catch(e) {
+                    btnResend.disabled = false;
+                    btnResend.innerHTML = '<i class="bi bi-arrow-repeat me-1"></i>Resend OTP';
+                }
+            });
+        }
+    })();
+</script>

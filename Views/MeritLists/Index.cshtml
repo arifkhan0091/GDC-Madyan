@@ -1,0 +1,137 @@
+@model List<MeritListRound>
+@inject SiteService Site
+@{
+    ViewData["Title"] = "Published Merit Lists";
+    var cycles = ViewBag.Cycles as List<AdmissionSessionCycle> ?? new();
+    int? cycleId = ViewBag.CycleId;
+    var courses = ViewBag.Courses as List<Course> ?? new();
+    int? courseId = ViewBag.CourseId;
+    int? roundNumber = ViewBag.RoundNumber;
+    var cats = ViewBag.Categories as List<AdmissionCategory> ?? new();
+    int? categoryId = ViewBag.CategoryId;
+    bool waitingOnly = ViewBag.WaitingOnly is true;
+    var roundNames = new[] { "First Merit List", "Second Merit List", "Third Merit List", "Fourth Merit List" };
+}
+
+<section class="pub-page-banner">
+    <div class="container py-4 text-white position-relative">
+        <nav class="page-breadcrumb" aria-label="breadcrumb">
+            <a href="/"><i class="bi bi-house-door-fill me-1"></i>Home</a><span>/</span>
+            <a href="/p/admissions">Admissions</a><span>/</span>
+            <strong>Merit Lists</strong>
+        </nav>
+        <div class="page-hero-content mt-3">
+            <div class="page-hero-icon"><i class="bi bi-award-fill"></i></div>
+            <div>
+                <div class="page-hero-kicker">@Site.Get("CollegeName", "Government Degree College Madyan, Swat")</div>
+                <h1 class="h2 fw-bold mb-1">Official Published Merit Lists</h1>
+                <p class="mb-0 opacity-90">View selected &amp; waiting-list candidates (privacy-protected: CNIC, phone &amp; email are masked). Track your offer using your Tracking ID.</p>
+            </div>
+        </div>
+    </div>
+</section>
+
+<section class="py-5">
+    <div class="container">
+        <div class="pub-card rounded-4 p-4 mb-4">
+            <form method="get" class="row g-2 align-items-end">
+                <div class="col-md-3">
+                    <label class="form-label small fw-semibold">Admission Session</label>
+                    <select name="cycleId" class="form-select form-select-sm">
+                        @foreach (var s in cycles) { <option value="@s.Id" selected="@(cycleId == s.Id)">@s.Name</option> }
+                    </select>
+                </div>
+                <div class="col-md-3">
+                    <label class="form-label small fw-semibold">Program</label>
+                    <select name="courseId" class="form-select form-select-sm">
+                        <option value="">All Programs</option>
+                        @foreach (var c in courses) { <option value="@c.Id" selected="@(courseId == c.Id)">@c.Name</option> }
+                    </select>
+                </div>
+                <div class="col-md-2">
+                    <label class="form-label small fw-semibold">Round</label>
+                    <select name="roundNumber" class="form-select form-select-sm">
+                        <option value="">All Rounds</option>
+                        @for (int i = 1; i <= 4; i++) { <option value="@i" selected="@(roundNumber == i)">@roundNames[i - 1]</option> }
+                    </select>
+                </div>
+                <div class="col-md-2">
+                    <label class="form-label small fw-semibold">Category</label>
+                    <select name="categoryId" class="form-select form-select-sm">
+                        <option value="">All Categories</option>
+                        @foreach (var cat in cats) { <option value="@cat.Id" selected="@(categoryId == cat.Id)">@cat.Name</option> }
+                    </select>
+                </div>
+                <div class="col-md-2">
+                    <div class="form-check mb-1">
+                        <input class="form-check-input" type="checkbox" name="waitingOnly" value="true" id="waitingOnlyChk" checked="@waitingOnly" />
+                        <label class="form-check-label small fw-semibold" for="waitingOnlyChk">Waiting List Only</label>
+                    </div>
+                    <div class="d-flex gap-2">
+                        <button type="submit" class="btn btn-sm btn-brand w-100"><i class="bi bi-funnel me-1"></i>Filter</button>
+                        <a class="btn btn-sm btn-outline-secondary" href="/Admissions/Track" title="Track Application"><i class="bi bi-compass"></i></a>
+                    </div>
+                </div>
+            </form>
+        </div>
+
+        @if (Model.Count == 0)
+        {
+            <div class="pub-card rounded-4 p-5 text-center text-muted">
+                <i class="bi bi-hourglass-split fs-1 d-block mb-2"></i>
+                <h5>No Published Merit Lists Yet</h5>
+                <p class="mb-0">Published merit lists will appear here once reviewed, approved, and published by College Administration.</p>
+            </div>
+        }
+
+        @foreach (var r in Model)
+        {
+            var entries = r.Entries
+                .Where(e => (categoryId == null || e.AdmissionCategoryId == categoryId)
+                         && (!waitingOnly || e.SelectionStatus == MeritEntryStatus.Waiting))
+                .ToList();
+            if ((categoryId != null || waitingOnly) && entries.Count == 0) { continue; }
+            <div class="pub-card rounded-4 p-4 mb-4">
+                <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 pb-3 mb-3 border-bottom">
+                    <div>
+                        <div class="small text-brand fw-semibold">@Site.Get("CollegeName", "Government Degree College Madyan, Swat") &bull; @(r.AdmissionSessionCycle?.Name ?? "Admission Session")</div>
+                        <h4 class="fw-bold mb-1">@r.RoundTitle</h4>
+                        <div class="small text-muted">
+                            Program: <strong>@r.Course?.Name</strong> &bull;
+                            Round: <strong>Round @r.RoundNumber</strong> &bull;
+                            Department: <strong>@r.Course?.Department?.Name</strong> &bull;
+                            Closing Merit: <strong>@r.CutoffPercentage.ToString("0.00")%</strong> &bull;
+                            Fee Submission Deadline: <strong>@(r.FeeSubmissionDeadline?.ToString("dd MMM yyyy") ?? "-")</strong>
+                        </div>
+                    </div>
+                    <a class="btn btn-sm btn-outline-danger" asp-controller="MeritLists" asp-action="Pdf" asp-route-id="@r.Id">
+                        <i class="bi bi-file-earmark-pdf me-1"></i>Download Official PDF
+                    </a>
+                </div>
+                <div class="table-responsive">
+                    <table class="table table-sm table-hover align-middle mb-0">
+                        <thead class="table-light">
+                            <tr><th>Rank</th><th>Application ID</th><th>Candidate Name</th><th>Father Name</th><th>Category</th><th>Merit Score</th><th>Status</th></tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var e in entries)
+                            {
+                                <tr>
+                                    <td><strong>#@e.Rank</strong></td>
+                                    <td><code>@e.ApplicationNo</code></td>
+                                    <td class="fw-semibold">@e.Admission?.ApplicantName</td>
+                                    <td class="text-muted">@e.Admission?.FatherName</td>
+                                    <td class="small">@(e.AdmissionCategory?.Name ?? "Open Merit")</td>
+                                    <td class="fw-bold text-primary">@e.MeritPercentage.ToString("0.00")%</td>
+                                    <td>
+                                        <span class="badge @(e.SelectionStatus is MeritEntryStatus.Selected or MeritEntryStatus.Enrolled or MeritEntryStatus.OfferAccepted ? "text-bg-success" : "text-bg-warning text-dark")">@e.SelectionStatus</span>
+                                    </td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        }
+    </div>
+</section>

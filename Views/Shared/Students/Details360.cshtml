@@ -1,0 +1,331 @@
+@model Student360Vm
+@{
+    Layout = "~/Views/Shared/_AdminLayout.cshtml";
+    var s = Model.Student;
+    var area = Model.AreaName;
+    ViewData["Title"] = $"Student Profile — {s.FullName}";
+    var totalBilled = Model.Invoices.Sum(i => i.NetAmount);
+    var totalPaid = Model.Invoices.Sum(i => i.PaidAmount);
+    var balance = Model.Invoices.Sum(i => i.Balance);
+}
+
+<div class="page-head">
+    <div class="d-flex align-items-center gap-3">
+        @if (!string.IsNullOrEmpty(s.Photo))
+        {
+            <img src="@s.Photo" class="rounded-circle shadow-sm" style="width:60px;height:60px;object-fit:cover" alt="@s.FullName" />
+        }
+        <div>
+            <div class="d-flex flex-wrap align-items-center gap-2">
+                <h1 class="mb-0">@s.FullName</h1>
+                <span class="badge bg-secondary-subtle text-secondary-emphasis font-monospace border">@s.RegistrationNo</span>
+                @if (!string.IsNullOrEmpty(s.AdmissionRefNo))
+                {
+                    <span class="badge bg-info-subtle text-info-emphasis font-monospace">Adm: @s.AdmissionRefNo</span>
+                }
+                <span class="badge @(s.Status == PersonStatus.Active ? "text-bg-success" : s.Status == PersonStatus.Graduated ? "text-bg-primary" : "text-bg-danger")">@s.Status</span>
+            </div>
+            <div class="text-muted small mt-1">
+                @(s.Department?.Name ?? "-") &middot; @(s.Course?.Name ?? "-") &middot; @(s.Semester?.Name ?? "Semester -") &middot; Session @(s.AcademicSession?.Name ?? "-")
+            </div>
+        </div>
+    </div>
+    <div class="d-flex flex-wrap gap-2">
+        @{
+            var rawReturn = Context.Request.Query["returnUrl"].ToString();
+            var backHref = !string.IsNullOrWhiteSpace(rawReturn) && Url.IsLocalUrl(rawReturn)
+                ? rawReturn
+                : Url.Action("Index", "Students", new { area });
+        }
+        <a class="btn btn-sm btn-outline-secondary" href="@backHref"><i class="bi bi-arrow-left me-1"></i>Back</a>
+        <a class="btn btn-sm btn-outline-primary" asp-area="@area" asp-controller="Students" asp-action="Transcript" asp-route-id="@s.Id"><i class="bi bi-file-earmark-medical me-1"></i>Transcript</a>
+        @if (Model.CanEdit)
+        {
+            <a class="btn btn-sm btn-primary" asp-area="@area" asp-controller="Students" asp-action="Edit" asp-route-id="@s.Id" asp-route-returnUrl="@rawReturn"><i class="bi bi-pencil me-1"></i>Edit Student</a>
+        }
+        @if (User.IsInRole(Roles.Admin) || User.IsInRole(Roles.HOD))
+        {
+            <a class="btn btn-sm btn-outline-warning" asp-area="@area" asp-controller="Students" asp-action="UpdateStatus" asp-route-id="@s.Id" asp-route-returnUrl="@rawReturn">
+                <i class="bi bi-person-gear me-1"></i>Update Status
+            </a>
+        }
+        @if (User.IsInRole(Roles.Admin))
+        {
+            <form method="post" class="d-inline" asp-area="@area" asp-controller="Students" asp-action="ResetPassword" asp-route-id="@s.Id" data-confirm="Reset this student's password to the default (@AccountProvisioner.DefaultPassword)?">
+                @Html.AntiForgeryToken()
+                <input type="hidden" name="returnUrl" value="@Context.Request.Path@Context.Request.QueryString" />
+                <button type="submit" class="btn btn-sm btn-warning text-dark fw-semibold" title="Reset Student Password">
+                    <i class="bi bi-key me-1"></i>Reset Password
+                </button>
+            </form>
+            @if (Model.User != null)
+            {
+                <form method="post" class="d-inline" asp-area="@area" asp-controller="Students" asp-action="ToggleUserAccount" asp-route-id="@s.Id" data-confirm="@(Model.User.IsActive ? "Deactivate this student's portal login account?" : "Activate this student's portal login account?")">
+                    @Html.AntiForgeryToken()
+                    <input type="hidden" name="returnUrl" value="@Context.Request.Path@Context.Request.QueryString" />
+                    <button type="submit" class="btn btn-sm @(Model.User.IsActive ? "btn-outline-danger" : "btn-outline-success")">
+                        <i class="bi @(Model.User.IsActive ? "bi-slash-circle" : "bi-check-circle") me-1"></i>@(Model.User.IsActive ? "Deactivate Account" : "Activate Account")
+                    </button>
+                </form>
+            }
+            <form method="post" class="d-inline" asp-area="@area" asp-controller="Students" asp-action="Delete" asp-route-id="@s.Id" data-confirm="Are you sure you want to delete student '@s.FullName'? You can restore this record anytime from Recently Deleted.">
+                @Html.AntiForgeryToken()
+                <input type="hidden" name="returnUrl" value="@Url.Action("Index", "Students", new { area })" />
+                <button type="submit" class="btn btn-sm btn-danger" title="Delete Student">
+                    <i class="bi bi-trash me-1"></i>Delete Student
+                </button>
+            </form>
+        }
+        @if (Model.LinkedAdmission != null)
+        {
+            <a class="btn btn-sm btn-outline-info" asp-area="@area" asp-controller="Admissions" asp-action="Details" asp-route-id="@Model.LinkedAdmission.Id"><i class="bi bi-person-plus me-1"></i>Admission File</a>
+        }
+    </div>
+</div>
+
+@{
+    var curSemId = Model.Student.SemesterId;
+    var currentSemEnrollments = Model.Enrollments.Where(e => curSemId.HasValue && e.Subject?.SemesterId == curSemId.Value).ToList();
+    if (!currentSemEnrollments.Any())
+    {
+        currentSemEnrollments = Model.Enrollments.Take(6).ToList();
+    }
+    var otherEnrollments = Model.Enrollments.Where(e => !currentSemEnrollments.Contains(e)).ToList();
+}
+
+<div class="row g-3 mb-3">
+    <div class="col-6 col-lg-3"><div class="stat-card bg-g1"><div class="label">Semester Subjects</div><div class="value">@currentSemEnrollments.Count <span class="fs-6 opacity-75">/ @Model.Enrollments.Count</span></div><i class="bi bi-book"></i></div></div>
+    <div class="col-6 col-lg-3"><div class="stat-card bg-g5"><div class="label">Attendance Records</div><div class="value">@Model.AttendanceBySubject.Sum(a => a.Total)</div><i class="bi bi-calendar-check"></i></div></div>
+    <div class="col-6 col-lg-3"><div class="stat-card bg-g4"><div class="label">Published / Exam Results</div><div class="value">@Model.Results.Count</div><i class="bi bi-award"></i></div></div>
+    <div class="col-6 col-lg-3"><div class="stat-card @(balance > 0 ? "bg-g6" : "bg-g5")" title="@MoneyFormatter.Exact(balance)"><div class="label">Fee Balance (Rs)</div><div class="value" title="@MoneyFormatter.Exact(balance)" data-bs-toggle="tooltip">@MoneyFormatter.Compact(balance)</div><i class="bi bi-cash-stack"></i></div></div>
+</div>
+
+<div class="row g-3">
+    <div class="col-lg-5">
+        <div class="card mb-3">
+            <div class="card-header fw-bold"><i class="bi bi-person-badge me-2 text-primary"></i>Student &amp; Portal Account</div>
+            <div class="card-body">
+                <dl class="row detail-grid mb-0 small">
+                    <dt class="col-5">Registration No</dt><dd class="col-7 font-monospace fw-bold">@s.RegistrationNo</dd>
+                    <dt class="col-5">Roll No</dt><dd class="col-7">@(s.RollNo ?? "-")</dd>
+                    <dt class="col-5">Admission Ref</dt><dd class="col-7 font-monospace">@(Model.LinkedAdmission?.ApplicationNo ?? s.AdmissionRefNo ?? "-")</dd>
+                    <dt class="col-5">Father Name</dt><dd class="col-7">@s.FatherName</dd>
+                    <dt class="col-5">Gender / DOB</dt><dd class="col-7">@s.Gender &middot; @s.DateOfBirth.ToString("dd MMM yyyy")</dd>
+                    <dt class="col-5">CNIC / Form-B</dt><dd class="col-7 font-monospace">@(s.Cnic ?? "-")</dd>
+                    <dt class="col-5">Phone / Email</dt><dd class="col-7">@(s.Phone ?? "-") &middot; @(s.Email ?? "-")</dd>
+                    <dt class="col-5">Address</dt><dd class="col-7">@(s.Address ?? "-")</dd>
+                    <dt class="col-5">Admission Date</dt><dd class="col-7">@s.AdmissionDate.ToString("dd MMM yyyy")</dd>
+                    <dt class="col-5">Portal Login</dt>
+                    <dd class="col-7">
+                        @if (Model.User != null)
+                        {
+                            <code>@Model.User.UserName</code>
+                            <span class="badge @(Model.User.IsActive && Model.User.IsApproved ? "text-bg-success" : "text-bg-danger") ms-1">@(Model.User.IsActive ? "Active" : "Disabled")</span>
+                        }
+                        else
+                        {
+                            <span class="text-muted">No user linked</span>
+                        }
+                    </dd>
+                </dl>
+            </div>
+        </div>
+
+        @if (Model.StatusHistories != null && Model.StatusHistories.Count > 0)
+        {
+            <div class="card mb-3">
+                <div class="card-header fw-bold"><i class="bi bi-clock-history me-2 text-primary"></i>Account Status Change History</div>
+                <div class="table-responsive">
+                    <table class="table table-sm align-middle mb-0 small">
+                        <thead><tr><th>Date &amp; Time</th><th>From</th><th>To</th><th>Reason</th><th>Changed By</th><th>Email Status</th></tr></thead>
+                        <tbody>
+                            @foreach (var h in Model.StatusHistories)
+                            {
+                                <tr>
+                                    <td>@h.ChangedAt.ToLocalTime().ToString("dd MMM yyyy, HH:mm")</td>
+                                    <td><span class="badge bg-secondary-subtle text-secondary-emphasis">@(h.FromStatus?.ToString() ?? "-")</span></td>
+                                    <td><span class="badge @(h.ToStatus == PersonStatus.Active ? "text-bg-success" : "text-bg-danger")">@h.ToStatus</span></td>
+                                    <td style="max-width: 250px;">@h.Reason</td>
+                                    <td><strong>@h.ChangedByName</strong> <span class="badge text-bg-light border">@h.ChangedByRole</span></td>
+                                    <td><span class="badge @(h.EmailDeliveryStatus == "Sent" ? "text-bg-success" : h.EmailDeliveryStatus == "Failed" ? "text-bg-danger" : "text-bg-secondary")">@h.EmailDeliveryStatus</span></td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        }
+
+        <div class="card mb-3">
+            <div class="card-header fw-bold d-flex justify-content-between align-items-center">
+                <span><i class="bi bi-book-half me-2 text-primary"></i>Current Semester Subjects (@currentSemEnrollments.Count)</span>
+                <span class="badge bg-secondary-subtle text-secondary-emphasis">Total Enrolled: @Model.Enrollments.Count</span>
+            </div>
+            <div class="table-responsive">
+                <table class="table table-sm align-middle mb-0">
+                    <thead><tr><th>Code</th><th>Subject</th><th>Credits</th><th>Session</th></tr></thead>
+                    <tbody>
+                        @foreach (var e in currentSemEnrollments)
+                        {
+                            <tr>
+                                <td class="font-monospace small">@e.Subject?.Code</td>
+                                <td class="small fw-semibold">@e.Subject?.Name</td>
+                                <td class="small">@e.Subject?.CreditHours</td>
+                                <td class="small text-muted">@(e.AcademicSession?.Name ?? "-")</td>
+                            </tr>
+                        }
+                        @foreach (var e in otherEnrollments)
+                        {
+                            <tr class="other-enrollment-row d-none bg-body-tertiary">
+                                <td class="font-monospace small text-muted">@e.Subject?.Code</td>
+                                <td class="small text-muted">@e.Subject?.Name <span class="badge bg-light text-dark border ms-1" style="font-size:0.7rem;">Sem @(e.Subject?.Semester?.Number ?? 0)</span></td>
+                                <td class="small text-muted">@e.Subject?.CreditHours</td>
+                                <td class="small text-muted">@(e.AcademicSession?.Name ?? "-")</td>
+                            </tr>
+                        }
+                        @if (Model.Enrollments.Count == 0) { <tr><td colspan="4" class="text-muted text-center py-3">No subject enrollments recorded.</td></tr> }
+                    </tbody>
+                </table>
+            </div>
+            @if (otherEnrollments.Any())
+            {
+                <div class="card-footer bg-body-tertiary text-center py-2">
+                    <button type="button" class="btn btn-sm btn-outline-primary rounded-pill px-3" id="btnToggleEnrollments" onclick="toggleEnrollments()">
+                        <i class="bi bi-chevron-down me-1"></i>Load More Subjects (@otherEnrollments.Count from other semesters)
+                    </button>
+                </div>
+            }
+        </div>
+        <script>
+        function toggleEnrollments() {
+            var rows = document.querySelectorAll('.other-enrollment-row');
+            var btn = document.getElementById('btnToggleEnrollments');
+            if (!rows || rows.length === 0) return;
+            var isHidden = rows[0].classList.contains('d-none');
+            rows.forEach(function(r) { r.classList.toggle('d-none', !isHidden); });
+            if (btn) {
+                btn.innerHTML = isHidden 
+                    ? '<i class="bi bi-chevron-up me-1"></i>Show Current Semester Only' 
+                    : '<i class="bi bi-chevron-down me-1"></i>Load More Subjects (@otherEnrollments.Count from other semesters)';
+            }
+        }
+        </script>
+    </div>
+
+    <div class="col-lg-7">
+        <div class="card mb-3">
+            <div class="card-header fw-bold"><i class="bi bi-calendar-check me-2 text-primary"></i>Subject-wise Attendance Summary</div>
+            <div class="table-responsive">
+                <table class="table table-sm align-middle mb-0">
+                    <thead><tr><th>Subject</th><th>Present</th><th>Absent</th><th>Leave</th><th>Total</th><th>%</th></tr></thead>
+                    <tbody>
+                        @foreach (var a in Model.AttendanceBySubject)
+                        {
+                            <tr>
+                                <td class="small"><span class="font-monospace">@a.SubjectCode</span> @a.SubjectName</td>
+                                <td>@a.Present</td><td>@a.Absent</td><td>@a.Leave</td><td>@a.Total</td>
+                                <td><span class="badge @(a.Percentage >= 75 ? "text-bg-success" : a.Percentage >= 50 ? "text-bg-warning" : "text-bg-danger")">@a.Percentage%</span></td>
+                            </tr>
+                        }
+                        @if (Model.AttendanceBySubject.Count == 0) { <tr><td colspan="6" class="text-muted text-center py-3">No attendance records yet.</td></tr> }
+                    </tbody>
+                </table>
+            </div>
+        </div>
+
+        <div class="card mb-3">
+            <div class="card-header fw-bold"><i class="bi bi-award me-2 text-primary"></i>Examination Results</div>
+            <div class="table-responsive">
+                <table class="table table-sm align-middle mb-0">
+                    <thead><tr><th>Examination</th><th>Marks</th><th>%</th><th>GPA</th><th>CGPA</th><th>Grade</th><th>Status</th></tr></thead>
+                    <tbody>
+                        @foreach (var r in Model.Results)
+                        {
+                            <tr>
+                                <td class="small fw-semibold">@r.Examination?.Name</td>
+                                <td class="small">@r.ObtainedMarks / @r.TotalMarks</td>
+                                <td>@r.Percentage%</td>
+                                <td>@r.Gpa.ToString("0.00")</td>
+                                <td class="fw-bold text-primary">@r.Cgpa.ToString("0.00")</td>
+                                <td><strong>@r.Grade</strong></td>
+                                <td><span class="badge @(r.IsPass ? "text-bg-success" : "text-bg-danger")">@(r.IsPass ? "Pass" : "Fail")</span></td>
+                            </tr>
+                        }
+                        @if (Model.Results.Count == 0) { <tr><td colspan="7" class="text-muted text-center py-3">No examination results yet.</td></tr> }
+                    </tbody>
+                </table>
+            </div>
+        </div>
+
+        <div class="card mb-3">
+            <div class="card-header d-flex justify-content-between align-items-center fw-bold">
+                <span><i class="bi bi-123 me-2 text-primary"></i>Subject-wise Marks Breakdown (Internal 20 + Mid 20 + Final 60 = 100)</span>
+                <span class="badge bg-secondary-subtle text-secondary-emphasis">@Model.Marks.Count record(s)</span>
+            </div>
+            <div class="table-responsive" style="max-height:340px">
+                <table class="table table-sm table-hover align-middle mb-0">
+                    <thead class="table-light sticky-top">
+                        <tr class="small text-center">
+                            <th class="text-start">Subject</th>
+                            <th class="text-start">Examination</th>
+                            <th>Pres (10)</th>
+                            <th>Quiz (5)</th>
+                            <th>Asgn (5)</th>
+                            <th>Internal (20)</th>
+                            <th>Mid (20)</th>
+                            <th>Final (60)</th>
+                            <th>Total (100)</th>
+                            <th>Grade</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var m in Model.Marks)
+                        {
+                            var pct = m.TotalMarks == 0 ? 0 : Math.Round(m.ObtainedMarks / m.TotalMarks * 100m, 1);
+                            var grd = CollegeMS.Services.GradeHelper.Grade(pct);
+                            <tr class="small text-center">
+                                <td class="text-start"><span class="font-monospace">@m.Subject?.Code</span> <strong>@m.Subject?.Name</strong></td>
+                                <td class="text-start text-muted">@m.Examination?.Name</td>
+                                <td>@m.PresentationMarks.ToString("0.##")</td>
+                                <td>@m.QuizMarks.ToString("0.##")</td>
+                                <td>@m.AssignmentMarks.ToString("0.##")</td>
+                                <td><span class="badge bg-info-subtle text-info-emphasis">@m.InternalMarks.ToString("0.##") / 20</span></td>
+                                <td>@m.MidtermMarks.ToString("0.##")</td>
+                                <td>@m.FinalMarks.ToString("0.##")</td>
+                                <td class="fw-bold">@m.ObtainedMarks.ToString("0.##") / @m.TotalMarks.ToString("0.##")</td>
+                                <td><span class="badge @(pct >= 50 ? "text-bg-success" : "text-bg-danger")">@grd</span></td>
+                            </tr>
+                        }
+                        @if (Model.Marks.Count == 0) { <tr><td colspan="10" class="text-muted text-center py-3">No subject marks recorded yet.</td></tr> }
+                    </tbody>
+                </table>
+            </div>
+        </div>
+
+        <div class="card">
+            <div class="card-header d-flex justify-content-between align-items-center fw-bold">
+                <span><i class="bi bi-receipt me-2 text-primary"></i>Fee Invoices &amp; Payments (Billed: Rs @totalBilled.ToString("N0") &middot; Paid: Rs @totalPaid.ToString("N0"))</span>
+            </div>
+            <div class="table-responsive">
+                <table class="table table-sm align-middle mb-0">
+                    <thead><tr><th>Invoice</th><th>Fee Structure</th><th>Net</th><th>Paid</th><th>Balance</th><th>Due</th><th>Status</th></tr></thead>
+                    <tbody>
+                        @foreach (var f in Model.Invoices)
+                        {
+                            <tr>
+                                <td class="font-monospace small">@f.InvoiceNo</td>
+                                <td class="small">@f.FeeStructure?.Name</td>
+                                <td class="small">Rs @f.NetAmount.ToString("N0")</td>
+                                <td class="small text-success">Rs @f.PaidAmount.ToString("N0")</td>
+                                <td class="small fw-bold">Rs @f.Balance.ToString("N0")</td>
+                                <td class="small text-muted">@f.DueDate.ToString("dd MMM yyyy")</td>
+                                <td><span class="badge @(f.Status == FeeStatus.Paid ? "text-bg-success" : f.Status == FeeStatus.Partial ? "text-bg-warning" : "text-bg-danger")">@f.Status</span></td>
+                            </tr>
+                        }
+                        @if (Model.Invoices.Count == 0) { <tr><td colspan="7" class="text-muted text-center py-3">No fee invoices generated yet.</td></tr> }
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+</div>

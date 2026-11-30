@@ -1,0 +1,153 @@
+@model PublicAdmissionInputVm
+@{
+    Layout = "~/Views/Shared/_AdminLayout.cshtml";
+    ViewData["Title"] = "New Walk-In Admission Application";
+    var departments = (List<Department>)ViewBag.Departments;
+    var sessions = (List<AcademicSession>)ViewBag.Sessions;
+    var cycles = ViewBag.AdmissionSessionCycles as List<AdmissionSessionCycle> ?? new();
+    var categories = ViewBag.AdmissionCategories as List<AdmissionCategory> ?? new();
+}
+
+<div class="page-head">
+    <h1>New Walk-In Application</h1>
+    <a class="btn btn-sm btn-outline-secondary" asp-area="Admin" asp-controller="Admissions" asp-action="Index"><i class="bi bi-arrow-left me-1"></i>Back to Admissions</a>
+</div>
+
+<div class="card">
+    <div class="card-body p-4">
+        <div asp-validation-summary="All" class="alert alert-danger small"></div>
+        <form method="post" enctype="multipart/form-data" asp-area="Admin" asp-controller="Admissions" asp-action="Create">
+            <div class="row g-3">
+                <div class="col-md-4">
+                    <label class="form-label fw-semibold small">Admission Session Cycle *</label>
+                    <select class="form-select" id="wkCycleId" name="AdmissionSessionCycleId">
+                        @foreach (var cyc in cycles)
+                        {
+                            <option value="@cyc.Id" selected="@(Model.AdmissionSessionCycleId == cyc.Id)">@cyc.Name (@cyc.Status)</option>
+                        }
+                    </select>
+                </div>
+                <div class="col-md-4">
+                    <label class="form-label fw-semibold small">Department Applying For *</label>
+                    <select class="form-select" id="wkDeptId" name="DepartmentId" required>
+                        <option value="">-- Select Department --</option>
+                        @foreach (var d in departments)
+                        {
+                            <option value="@d.Id" selected="@(Model.DepartmentId == d.Id)">@d.Name (@d.Code)</option>
+                        }
+                    </select>
+                </div>
+                <div class="col-md-4">
+                    <label class="form-label fw-semibold small">Admission Category / Quota *</label>
+                    <select class="form-select" name="AdmissionCategoryId">
+                        @foreach (var cat in categories)
+                        {
+                            <option value="@cat.Id" selected="@(Model.AdmissionCategoryId == cat.Id)">@cat.Name</option>
+                        }
+                    </select>
+                </div>
+
+                <div class="col-12">
+                    <div id="wkSeatPanel" class="alert alert-info border-info-subtle rounded-3 mb-0 d-none">
+                        <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
+                            <strong><i class="bi bi-grid-3x3-gap-fill me-1"></i>Live Department Seat Capacity &amp; Programs</strong>
+                            <div class="small">
+                                <span class="badge bg-secondary-subtle text-secondary-emphasis border me-1">Total Seats: <span id="wkTotalSeats">0</span></span>
+                                <span class="badge text-bg-secondary me-1">Enrolled: <span id="wkEnrolledSeats">0</span></span>
+                                <span class="badge text-bg-success">Remaining: <span id="wkRemSeats">0</span></span>
+                            </div>
+                        </div>
+                        <div id="wkProgramsBox" class="row g-2"></div>
+                    </div>
+                </div>
+
+                <div class="col-md-4"><label class="form-label fw-semibold small">Applicant Full Name *</label><input class="form-control" name="ApplicantName" value="@Model.ApplicantName" required /></div>
+                <div class="col-md-4"><label class="form-label fw-semibold small">Father Name *</label><input class="form-control" name="FatherName" value="@Model.FatherName" required /></div>
+                <div class="col-md-4"><label class="form-label fw-semibold small">Intake Academic Session</label><select class="form-select" name="AcademicSessionId">@foreach (var s in sessions) { <option value="@s.Id" selected="@(Model.AcademicSessionId == s.Id)">@s.Name @(s.IsCurrent ? "(Current)" : "")</option> }</select></div>
+                <div class="col-md-3"><label class="form-label fw-semibold small">Gender</label><select class="form-select" name="Gender">@foreach (var g in Enum.GetNames<Gender>()) { <option value="@g" selected="@(Model.Gender.ToString() == g)">@g</option> }</select></div>
+                <div class="col-md-3"><label class="form-label fw-semibold small">Date of Birth *</label><input type="date" class="form-control" name="DateOfBirth" value="@Model.DateOfBirth.ToString("yyyy-MM-dd")" required /></div>
+                <div class="col-md-3"><label class="form-label fw-semibold small">CNIC / Form-B *</label><input class="form-control" name="Cnic" value="@Model.Cnic" placeholder="15602-1234567-1" required /></div>
+                <div class="col-md-3"><label class="form-label fw-semibold small">Phone *</label><input class="form-control" name="Phone" value="@Model.Phone" required /></div>
+                <div class="col-md-3"><label class="form-label fw-semibold small">Guardian Phone</label><input class="form-control" name="GuardianPhone" value="@Model.GuardianPhone" /></div>
+                <div class="col-md-3"><label class="form-label fw-semibold small">Email *</label><input type="email" class="form-control" name="Email" value="@Model.Email" required /></div>
+                <div class="col-md-3"><label class="form-label fw-semibold small">District / Domicile *</label><input class="form-control" name="District" value="@(Model.District ?? Model.Domicile)" placeholder="Swat" required /></div>
+                <div class="col-md-3"><label class="form-label fw-semibold small">City / Tehsil</label><input class="form-control" name="City" value="@Model.City" /></div>
+                <div class="col-12"><label class="form-label fw-semibold small">Address *</label><input class="form-control" name="Address" value="@Model.Address" required /></div>
+
+                <div class="col-md-4"><label class="form-label fw-semibold small">Previous Qualification *</label><input class="form-control" name="PreviousQualification" value="@Model.PreviousQualification" placeholder="e.g. F.Sc Pre-Engineering / ICS" required /></div>
+                <div class="col-md-4"><label class="form-label fw-semibold small">Previous Institution *</label><input class="form-control" name="PreviousInstitution" value="@Model.PreviousInstitution" required /></div>
+                <div class="col-md-4"><label class="form-label fw-semibold small">Board / University *</label><input class="form-control" name="BoardOrUniversity" value="@Model.BoardOrUniversity" required /></div>
+
+                <div class="col-md-3"><label class="form-label fw-semibold small">Matric Total Marks</label><input type="number" step="0.01" min="1" class="form-control" id="wkMatTot" name="MatricTotalMarks" value="@Model.MatricTotalMarks" /></div>
+                <div class="col-md-3"><label class="form-label fw-semibold small">Matric Obtained Marks</label><input type="number" step="0.01" min="0" class="form-control" id="wkMatObt" name="MatricObtainedMarks" value="@Model.MatricObtainedMarks" /></div>
+                <div class="col-md-3"><label class="form-label fw-semibold small">Matric %</label><input type="number" step="0.01" min="0" max="100" class="form-control" id="wkMatPct" name="MatricPercentage" value="@Model.MatricPercentage" /></div>
+                <div class="col-md-3"><label class="form-label fw-semibold small">Matric Passing Year</label><input type="number" class="form-control" name="MatricPassingYear" value="@Model.MatricPassingYear" /></div>
+
+                <div class="col-md-2"><label class="form-label fw-semibold small">Inter Total Marks</label><input type="number" step="0.01" min="1" class="form-control" id="walkInTotalMarks" name="TotalMarks" value="@Model.TotalMarks" /></div>
+                <div class="col-md-2"><label class="form-label fw-semibold small">Inter Obtained</label><input type="number" step="0.01" min="0" class="form-control" id="walkInObtainedMarks" name="ObtainedMarks" value="@Model.ObtainedMarks" /></div>
+                <div class="col-md-3"><label class="form-label fw-semibold small">Inter % *</label><input type="number" step="0.01" min="0" max="100" class="form-control" id="walkInPct" name="PreviousPercentage" value="@Model.PreviousPercentage" required /></div>
+                <div class="col-md-2"><label class="form-label fw-semibold small">Passing Year *</label><input type="number" class="form-control" name="PassingYear" value="@Model.PassingYear" required /></div>
+                <div class="col-md-3"><label class="form-label fw-semibold small">Prev. Roll No</label><input class="form-control" name="PreviousRollNo" value="@Model.PreviousRollNo" /></div>
+
+                <div class="col-12 mt-3">
+                    <hr class="my-2" />
+                    <h6 class="fw-bold text-primary text-uppercase small mb-1"><i class="bi bi-cloud-upload me-1"></i>Supporting Documents (Max 5 MB per file)</h6>
+                    <p class="text-muted small mb-2">Allowed formats: PDF, JPG, PNG, WEBP (Photograph: JPG, PNG, WEBP only). Stored securely for Admission Office verification.</p>
+                </div>
+                <div class="col-md-4"><label class="form-label fw-semibold small">Applicant Photograph</label><input type="file" class="form-control" name="PhotoFile" accept=".jpg,.jpeg,.png,.webp" /></div>
+                <div class="col-md-4"><label class="form-label fw-semibold small">CNIC / Form-B Scan</label><input type="file" class="form-control" name="CnicDocumentFile" accept=".pdf,.jpg,.jpeg,.png,.webp" /></div>
+                <div class="col-md-4"><label class="form-label fw-semibold small">Result Card / DMC</label><input type="file" class="form-control" name="ResultCardFile" accept=".pdf,.jpg,.jpeg,.png,.webp" /></div>
+                <div class="col-md-6"><label class="form-label fw-semibold small">Character / Domicile Certificate</label><input type="file" class="form-control" name="DomicileFile" accept=".pdf,.jpg,.jpeg,.png,.webp" /></div>
+                <div class="col-md-6"><label class="form-label fw-semibold small">Other Supporting Document (Quota etc.)</label><input type="file" class="form-control" name="OtherDocumentFile" accept=".pdf,.jpg,.jpeg,.png,.webp" /></div>
+                <div class="col-12"><label class="form-label fw-semibold small">Additional Remarks (Optional)</label><textarea class="form-control" rows="2" name="Remarks" placeholder="Any optional note for the admission committee...">@Model.Remarks</textarea></div>
+            </div>
+            <button class="btn btn-primary mt-4 px-4"><i class="bi bi-save me-1"></i>Save Walk-In Application</button>
+        </form>
+    </div>
+</div>
+<script>
+    (function () {
+        function bindCalc(tot, obt, pct) {
+            function calc() {
+                const tv = parseFloat(tot?.value), ov = parseFloat(obt?.value);
+                if (tv > 0 && ov >= 0 && ov <= tv && pct) pct.value = ((ov / tv) * 100).toFixed(2);
+            }
+            tot?.addEventListener('input', calc);
+            obt?.addEventListener('input', calc);
+        }
+        bindCalc(document.getElementById('walkInTotalMarks'), document.getElementById('walkInObtainedMarks'), document.getElementById('walkInPct'));
+        bindCalc(document.getElementById('wkMatTot'), document.getElementById('wkMatObt'), document.getElementById('wkMatPct'));
+
+        const deptSel = document.getElementById('wkDeptId');
+        const cycSel = document.getElementById('wkCycleId');
+        const panel = document.getElementById('wkSeatPanel');
+        const box = document.getElementById('wkProgramsBox');
+        async function loadSeats() {
+            const dId = deptSel?.value;
+            const cId = cycSel?.value || '';
+            if (!dId) { panel?.classList.add('d-none'); return; }
+            const res = await fetch('/Admissions/DepartmentSeatSummary?sessionCycleId=' + encodeURIComponent(cId) + '&departmentId=' + encodeURIComponent(dId));
+            if (!res.ok) return;
+            const data = await res.json();
+            panel?.classList.remove('d-none');
+            document.getElementById('wkTotalSeats').innerText = data.totalSeats;
+            document.getElementById('wkEnrolledSeats').innerText = data.enrolledSeats;
+            document.getElementById('wkRemSeats').innerText = data.remainingSeats;
+            if (box) {
+                box.innerHTML = '';
+                (data.programs || []).forEach((pr, idx) => {
+                    const div = document.createElement('div');
+                    div.className = 'col-md-4';
+                    div.innerHTML = `<label class="d-flex justify-content-between align-items-center p-2 bg-white text-dark rounded border">
+                        <span><input type="checkbox" class="form-check-input me-1" name="SelectedCourseIds" value="${pr.courseId}" ${idx === 0 ? 'checked' : ''} /> <strong>${pr.courseName}</strong></span>
+                        <span class="badge ${pr.remainingSeats > 0 ? 'text-bg-success' : 'text-bg-danger'}">${pr.remainingSeats}/${pr.totalSeats}</span>
+                    </label>`;
+                    box.appendChild(div);
+                });
+            }
+        }
+        deptSel?.addEventListener('change', loadSeats);
+        cycSel?.addEventListener('change', loadSeats);
+        if (deptSel?.value) loadSeats();
+    })();
+</script>

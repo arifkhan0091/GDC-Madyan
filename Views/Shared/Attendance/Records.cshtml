@@ -1,0 +1,559 @@
+@model AttendanceRecordsVm
+@{
+    Layout = "~/Views/Shared/_AdminLayout.cshtml";
+    ViewData["Title"] = Model.Title;
+    bool isAdmin = string.Equals(Model.Area, "Admin", StringComparison.OrdinalIgnoreCase);
+    bool hasMore = isAdmin && (Model.Page * Model.PageSize) < Model.TotalFiltered && Model.Records.Count > 0;
+}
+
+<div class="page-head mb-3">
+    <div>
+        <h1 class="mb-1"><i class="bi bi-calendar-check me-2 text-primary"></i>@Model.Title <span id="attTotalBadge" class="badge bg-secondary-subtle text-secondary-emphasis fs-6 ms-1">@Model.TotalFiltered</span></h1>
+        <div class="text-muted small">Filter records by Department, Semester, Subject, Faculty Member, Date, or Student &middot; Click <strong>View Attendance</strong> for a student's monthly profile</div>
+    </div>
+    <div class="d-flex gap-2 flex-wrap no-print">
+        @if (Model.CanMarkAttendance)
+        {
+            <a class="btn btn-primary btn-sm" asp-area="@Model.Area" asp-controller="@Model.Controller" asp-action="Mark"
+               asp-route-departmentId="@Model.DepartmentId" asp-route-semesterId="@Model.SemesterId" asp-route-subjectId="@Model.SubjectId">
+                <i class="bi bi-check2-square me-1"></i>Mark Attendance
+            </a>
+        }
+        <a id="attExcelBtn" class="btn btn-outline-success btn-sm" asp-area="@Model.Area" asp-controller="@Model.Controller" asp-action="Index"
+           asp-route-departmentId="@Model.DepartmentId" asp-route-academicSessionId="@Model.AcademicSessionId" asp-route-semesterId="@Model.SemesterId" asp-route-markedByTeacherId="@Model.MarkedByTeacherId"
+           asp-route-subjectId="@Model.SubjectId" asp-route-studentId="@Model.StudentId" asp-route-q="@Model.StudentQuery"
+           asp-route-date="@(Model.Date?.ToString("yyyy-MM-dd"))" asp-route-export="xlsx">
+            <i class="bi bi-file-earmark-excel me-1"></i>Excel
+        </a>
+        <a id="attPdfBtn" class="btn btn-outline-danger btn-sm" asp-area="@Model.Area" asp-controller="@Model.Controller" asp-action="Index"
+           asp-route-departmentId="@Model.DepartmentId" asp-route-academicSessionId="@Model.AcademicSessionId" asp-route-semesterId="@Model.SemesterId" asp-route-markedByTeacherId="@Model.MarkedByTeacherId"
+           asp-route-subjectId="@Model.SubjectId" asp-route-studentId="@Model.StudentId" asp-route-q="@Model.StudentQuery"
+           asp-route-date="@(Model.Date?.ToString("yyyy-MM-dd"))" asp-route-export="pdf">
+            <i class="bi bi-file-earmark-pdf me-1"></i>PDF
+        </a>
+    </div>
+</div>
+
+<div class="card mb-3 shadow-sm">
+    <div class="card-body py-3 px-3">
+        <form id="attFilterForm" method="get" asp-area="@Model.Area" asp-controller="@Model.Controller" asp-action="Index"
+              data-ajax-filter="@(isAdmin ? "true" : "false")" class="row g-2 align-items-end">
+            @if (Model.ShowDepartmentFilter && Model.Departments.Count > 1)
+            {
+                <div class="col-12 col-sm-6 col-md-4 col-xl-2" style="min-width:195px;">
+                    <label class="form-label small text-muted fw-semibold mb-1"><i class="bi bi-building me-1 text-primary"></i>Department</label>
+                    <select id="attDeptSelect" name="DepartmentId" class="form-select form-select-sm"
+                            onchange="var f=this.form;['AcademicSessionId','SemesterId','SubjectId','MarkedByTeacherId','subjectQuery'].forEach(function(n){var x=f.elements[n];if(x)x.value='';});if(f.dataset.ajaxFilter==='true'){f.dispatchEvent(new CustomEvent('ajax-filter-submit',{bubbles:true}));}else{f.submit();}">
+                        <option value="">All Departments</option>
+                        @foreach (var d in Model.Departments)
+                        {
+                            <option value="@d.Id" selected="@(Model.DepartmentId == d.Id)">@d.Name</option>
+                        }
+                    </select>
+                </div>
+            }
+            else if (!string.IsNullOrEmpty(Model.SingleDepartmentName))
+            {
+                <div class="col-12 col-sm-6 col-md-4 col-xl-2" style="min-width:195px;">
+                    <label class="form-label small text-muted fw-semibold mb-1"><i class="bi bi-building me-1 text-primary"></i>Department</label>
+                    <div class="form-control form-control-sm bg-body-tertiary fw-semibold d-flex align-items-center justify-content-between" style="white-space:normal;line-height:1.25;min-height:31px;" title="@Model.SingleDepartmentName (Locked to your assigned department)">
+                        <span>@Model.SingleDepartmentName</span>
+                        <i class="bi bi-lock-fill text-muted small ms-1" title="Department is locked"></i>
+                    </div>
+                </div>
+            }
+            <div class="col-6 col-md-4 col-xl-2" style="min-width:165px;">
+                <label class="form-label small text-muted fw-semibold mb-1"><i class="bi bi-calendar3 me-1 text-primary"></i>Academic Session</label>
+                <partial name="_SearchSelect" model="@(new CollegeMS.Services.SearchSelectVm { Name = "AcademicSessionId", Id = "attSessionSelect", AllLabel = "All Sessions", Selected = Model.AcademicSessionId?.ToString(), Options = Model.Sessions.Select(x => (x.Id.ToString(), x.Name)).ToList(), ClearOnChange = new[] { "SemesterId", "SubjectId", "subjectQuery", "MarkedByTeacherId" } })" />
+            </div>
+            <div class="col-6 col-md-4 col-xl-2" style="min-width:150px;">
+                <label class="form-label small text-muted fw-semibold mb-1"><i class="bi bi-layers me-1 text-primary"></i>Semester</label>
+                <select id="attSemSelect" name="SemesterId" class="form-select form-select-sm"
+                        onchange="var f=this.form;['SubjectId','subjectQuery','MarkedByTeacherId'].forEach(function(n){var x=f.elements[n];if(x)x.value='';});if(f.dataset.ajaxFilter==='true'){f.dispatchEvent(new CustomEvent('ajax-filter-submit',{bubbles:true}));}else{f.submit();}">
+                    <option value="">All Semesters</option>
+                    @foreach (var s in Model.Semesters)
+                    {
+                        <option value="@s.Id" selected="@(Model.SemesterId == s.Id)">@s.Name</option>
+                    }
+                </select>
+            </div>
+            <div class="col-12 col-md-6 col-xl-2" style="min-width:220px;">
+                <label class="form-label small text-muted fw-semibold mb-1"><i class="bi bi-book me-1 text-primary"></i>Subject</label>
+                <div class="searchable-select-wrap position-relative">
+                    @{
+                        var selectedSubObj = Model.Subjects.FirstOrDefault(x => x.Id == Model.SubjectId);
+                        var displaySubText = selectedSubObj != null ? $"{selectedSubObj.Code} — {selectedSubObj.Name}" : Model.SubjectQuery;
+                    }
+                    <div class="input-group input-group-sm">
+                        <span class="input-group-text"><i class="bi bi-search"></i></span>
+                        <input id="attSubjectSearchInput" type="text" class="form-control form-control-sm select-search-input"
+                               data-target-select="#attSubjectSelect"
+                               data-autosubmit-select="true"
+                               name="subjectQuery"
+                               value="@displaySubText"
+                               placeholder="Type or select subject (@Model.Subjects.Count)..."
+                               autocomplete="off" />
+                        <button id="attSubjectClearBtn" type="button"
+                                class="btn btn-outline-secondary js-ss-clear @((Model.SubjectId.HasValue || !string.IsNullOrEmpty(Model.SubjectQuery)) ? "" : "d-none")"
+                                title="Clear subject"
+                                onclick="document.getElementById('attSubjectSelect').value=''; this.previousElementSibling.value=''; this.classList.add('d-none'); if(this.form.dataset.ajaxFilter==='true'){this.form.dispatchEvent(new CustomEvent('ajax-filter-submit',{bubbles:true}));}else{this.form.submit();}">
+                            <i class="bi bi-x"></i>
+                        </button>
+                    </div>
+                    <select id="attSubjectSelect" name="SubjectId" class="form-select form-select-sm d-none"
+                            onchange="if(this.form.dataset.ajaxFilter==='true'){this.form.dispatchEvent(new CustomEvent('ajax-filter-submit',{bubbles:true}));}else{this.form.submit();}">
+                        <option value="">All Subjects (@Model.Subjects.Count)</option>
+                        @foreach (var sub in Model.Subjects)
+                        {
+                            <option value="@sub.Id" selected="@(Model.SubjectId == sub.Id)">@sub.Code — @sub.Name (@(sub.Semester?.Name ?? "All"))</option>
+                        }
+                    </select>
+                    <div class="select-search-results list-group position-absolute w-100 shadow d-none" style="z-index:1060;max-height:240px;overflow-y:auto;top:100%;left:0;"></div>
+                </div>
+            </div>
+            @if (Model.ShowTeacherFilter)
+            {
+                <div class="col-6 col-md-6 col-xl-2" style="min-width:190px;">
+                    <label class="form-label small text-muted fw-semibold mb-1"><i class="bi bi-person-workspace me-1 text-primary"></i>Teacher</label>
+                    <partial name="_SearchSelect" model="@(new CollegeMS.Services.SearchSelectVm { Name = "MarkedByTeacherId", Id = "attTeacherSelect", AllLabel = "All Teachers", Selected = Model.MarkedByTeacherId?.ToString(), Options = Model.Teachers.Select(t => (t.Id.ToString(), t.FullName + (t.Department != null ? " (" + t.Department.Code + ")" : ""))).ToList() })" />
+                </div>
+            }
+            <div class="col-6 col-md-4 col-xl-1" style="min-width:138px;">
+                <label class="form-label small text-muted fw-semibold mb-1"><i class="bi bi-calendar-date me-1 text-primary"></i>Date</label>
+                <input id="attDateInput" type="date" name="date" value="@(Model.Date?.ToString("yyyy-MM-dd"))" class="form-control form-control-sm"
+                       onchange="if(this.form.dataset.ajaxFilter==='true'){this.form.dispatchEvent(new CustomEvent('ajax-filter-submit',{bubbles:true}));}else{this.form.submit();}" />
+            </div>
+            <div class="col-12 col-md-8 col-xl position-relative" style="min-width:210px;">
+                <label class="form-label small text-muted fw-semibold mb-1"><i class="bi bi-person-search me-1 text-primary"></i>Student</label>
+                <div class="d-flex gap-1">
+                    <input id="attStudentInput" type="text" name="q" value="@Model.StudentQuery" class="form-control form-control-sm"
+                           data-student-autocomplete="true"
+                           data-dept-id="@Model.DepartmentId"
+                           data-sem-id="@Model.SemesterId"
+                           placeholder="Name or Roll/Reg No..." autocomplete="off" />
+                    <button type="submit" class="btn btn-primary btn-sm px-2" title="Apply Filters"><i class="bi bi-funnel"></i></button>
+                    <a id="attResetBtn" class="btn btn-outline-secondary btn-sm px-2" asp-area="@Model.Area" asp-controller="@Model.Controller" asp-action="Index" title="Reset"><i class="bi bi-arrow-counterclockwise"></i></a>
+                </div>
+            </div>
+        </form>
+    </div>
+</div>
+
+<div class="card shadow-sm">
+    <div class="card-header d-flex justify-content-between align-items-center flex-wrap gap-2">
+        <span><i class="bi bi-table me-2"></i>Attendance Records (<span id="attHeaderCount">@Model.TotalFiltered</span>)</span>
+        <span class="small text-muted">Click <strong>View Attendance</strong> on any student to view their monthly breakdown, 3 summary cards (Present, Absent, Leave), &amp; PDF/Excel export</span>
+    </div>
+    <div class="table-responsive">
+        <table class="table table-hover align-middle mb-0" id="attRecordsTable">
+            <thead class="table-light">
+                <tr>
+                    @if (isAdmin)
+                    {
+                        <th>Roll Number</th>
+                        <th>Date</th>
+                    }
+                    else
+                    {
+                        <th>Date</th>
+                        <th>Roll No</th>
+                    }
+                    <th>Registration No</th>
+                    <th>Student Name</th>
+                    <th>Department / Sem</th>
+                    <th>Subject</th>
+                    <th>Status</th>
+                    <th>Marked By</th>
+                    <th class="text-end">Student Record</th>
+                </tr>
+            </thead>
+            <tbody id="attRecordsTbody">
+                @if (Model.Records.Count == 0)
+                {
+                    <tr>
+                        <td colspan="9" class="text-center text-muted py-5">
+                            <i class="bi bi-calendar-x fs-3 d-block mb-2"></i>
+                            No attendance records found matching the selected filters.
+                        </td>
+                    </tr>
+                }
+                @foreach (var a in Model.Records)
+                {
+                    var badge = a.Status switch
+                    {
+                        AttendanceStatus.Present => "bg-success",
+                        AttendanceStatus.Absent => "bg-danger",
+                        AttendanceStatus.Leave => "bg-info text-dark",
+                        _ => "bg-secondary"
+                    };
+                    var rollDisplay = string.IsNullOrWhiteSpace(a.Student?.RollNo) ? "-" : a.Student!.RollNo;
+                    <tr data-att-id="@a.Id">
+                        @if (isAdmin)
+                        {
+                            <td class="fw-semibold text-nowrap">@rollDisplay</td>
+                            <td class="text-nowrap fw-semibold">@a.Date.ToString("dd MMM yyyy")</td>
+                        }
+                        else
+                        {
+                            <td class="text-nowrap fw-semibold">@a.Date.ToString("dd MMM yyyy")</td>
+                            <td class="fw-semibold">@rollDisplay</td>
+                        }
+                        <td class="text-muted small">@(a.Student?.RegistrationNo ?? "-")</td>
+                        <td>
+                            <div class="fw-semibold">@(a.Student?.FullName ?? "-")</div>
+                            @if (!string.IsNullOrEmpty(a.Student?.FatherName))
+                            {
+                                <div class="small text-muted">S/D of @a.Student.FatherName</div>
+                            }
+                        </td>
+                        <td class="small">
+                            <div>@(a.Student?.Department?.Name ?? a.Subject?.Course?.Department?.Name ?? "-")</div>
+                            <div class="text-muted">@(a.Subject?.Semester?.Name ?? a.Student?.Semester?.Name ?? "-")</div>
+                        </td>
+                        <td>
+                            <div class="fw-semibold">@a.Subject?.Code — @a.Subject?.Name</div>
+                        </td>
+                        <td><span class="badge @badge">@a.Status</span></td>
+                        <td class="small">@(a.MarkedByTeacher?.FullName ?? "-")</td>
+                        <td class="text-end text-nowrap">
+                            <a class="btn btn-sm btn-outline-primary"
+                               asp-area="@Model.Area" asp-controller="@Model.Controller" asp-action="StudentReport"
+                               asp-route-id="@a.StudentId" asp-route-semesterId="@Model.SemesterId">
+                                <i class="bi bi-bar-chart-line me-1"></i>View Attendance
+                            </a>
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+    @if (isAdmin)
+    {
+        <div id="attLoadMoreFooter" class="card-footer d-flex justify-content-between align-items-center flex-wrap gap-2">
+            <span id="attLoadedStatus" class="small text-muted">
+                Showing <strong id="attLoadedCount">@Model.Records.Count</strong> of <strong id="attTotalCount">@Model.TotalFiltered</strong> records
+            </span>
+            <div class="d-flex align-items-center gap-2">
+                <span id="attLoadingIndicator" class="small text-primary d-none">
+                    <span class="spinner-border spinner-border-sm me-1" role="status" aria-hidden="true"></span>
+                    Loading more records...
+                </span>
+                <span id="attLoadError" class="small text-danger d-none"></span>
+                <span id="attAllLoadedMsg" class="small text-muted fw-semibold @(!hasMore && Model.TotalFiltered > 0 ? "" : "d-none")">
+                    <i class="bi bi-check-circle me-1 text-success"></i>All records loaded
+                </span>
+                <button type="button" id="attLoadMoreBtn" class="btn btn-primary btn-sm @(hasMore ? "" : "d-none")">
+                    <i class="bi bi-arrow-down-circle me-1"></i>Load More
+                </button>
+            </div>
+        </div>
+    }
+    else if (Model.Pages > 1)
+    {
+        <div class="card-footer d-flex justify-content-between align-items-center flex-wrap gap-2">
+            <span class="small text-muted">Page @Model.Page of @Model.Pages (@Model.TotalFiltered records)</span>
+            <nav>
+                <ul class="pagination pagination-sm mb-0">
+                    @for (int i = Math.Max(1, Model.Page - 3); i <= Math.Min(Model.Pages, Model.Page + 3); i++)
+                    {
+                        <li class="page-item @(i == Model.Page ? "active" : "")">
+                            <a class="page-link" asp-action="Index"
+                               asp-route-departmentId="@Model.DepartmentId"
+                               asp-route-semesterId="@Model.SemesterId"
+                               asp-route-markedByTeacherId="@Model.MarkedByTeacherId"
+                               asp-route-subjectId="@Model.SubjectId"
+                               asp-route-studentId="@Model.StudentId"
+                               asp-route-q="@Model.StudentQuery"
+                               asp-route-subjectQuery="@Model.SubjectQuery"
+                               asp-route-date="@(Model.Date?.ToString("yyyy-MM-dd"))"
+                               asp-route-page="@i">@i</a>
+                        </li>
+                    }
+                </ul>
+            </nav>
+        </div>
+    }
+</div>
+
+@if (isAdmin)
+{
+    @section Scripts {
+    <script>
+    (function () {
+        const form = document.getElementById('attFilterForm');
+        const tbody = document.getElementById('attRecordsTbody');
+        const loadMoreBtn = document.getElementById('attLoadMoreBtn');
+        const loadingEl = document.getElementById('attLoadingIndicator');
+        const allLoadedEl = document.getElementById('attAllLoadedMsg');
+        const errorEl = document.getElementById('attLoadError');
+        const loadedCountEl = document.getElementById('attLoadedCount');
+        const totalCountEl = document.getElementById('attTotalCount');
+        const totalBadgeEl = document.getElementById('attTotalBadge');
+        const headerCountEl = document.getElementById('attHeaderCount');
+        const excelBtn = document.getElementById('attExcelBtn');
+        const pdfBtn = document.getElementById('attPdfBtn');
+        const resetBtn = document.getElementById('attResetBtn');
+        if (!form || !tbody || !loadMoreBtn) return;
+
+        const baseUrl = '@Url.Action("Index", "Attendance", new { area = "Admin" })';
+        let activeAbort = null;
+
+        const state = {
+            page: @Model.Page,
+            pages: @Model.Pages,
+            pageSize: @Model.PageSize,
+            total: @Model.TotalFiltered,
+            loading: false,
+            reqSeq: 0,
+            loadedIds: new Set(Array.from(tbody.querySelectorAll('tr[data-att-id]')).map(r => Number(r.dataset.attId)))
+        };
+
+        function esc(str) {
+            return String(str == null ? '' : str)
+                .replace(/&/g, '&amp;')
+                .replace(/</g, '&lt;')
+                .replace(/>/g, '&gt;')
+                .replace(/"/g, '&quot;')
+                .replace(/'/g, '&#39;');
+        }
+
+        function buildFilterParams(page) {
+            const params = new URLSearchParams();
+            const fd = new FormData(form);
+            for (const [k, v] of fd.entries()) {
+                const val = String(v || '').trim();
+                if (val !== '') params.set(k, val);
+            }
+            if (page && page > 1) params.set('page', String(page));
+            return params;
+        }
+
+        function buildRowHtml(a) {
+            const roll = a.rollNo && a.rollNo.trim() ? a.rollNo : '-';
+            const fatherHtml = a.fatherName ? `<div class="small text-muted">S/D of ${esc(a.fatherName)}</div>` : '';
+            const href = a.reportUrl || (`/Admin/Attendance/StudentReport/${a.studentId}`);
+            return `<tr data-att-id="${Number(a.id)}">
+                <td class="fw-semibold text-nowrap">${esc(roll)}</td>
+                <td class="text-nowrap fw-semibold">${esc(a.date)}</td>
+                <td class="text-muted small">${esc(a.registrationNo || '-')}</td>
+                <td>
+                    <div class="fw-semibold">${esc(a.fullName || '-')}</div>
+                    ${fatherHtml}
+                </td>
+                <td class="small">
+                    <div>${esc(a.departmentName || '-')}</div>
+                    <div class="text-muted">${esc(a.semesterName || '-')}</div>
+                </td>
+                <td>
+                    <div class="fw-semibold">${esc(a.subjectText || '-')}</div>
+                </td>
+                <td><span class="badge ${esc(a.badgeClass || 'bg-secondary')}">${esc(a.status || '')}</span></td>
+                <td class="small">${esc(a.markedBy || '-')}</td>
+                <td class="text-end text-nowrap">
+                    <a class="btn btn-sm btn-outline-primary" href="${esc(href)}">
+                        <i class="bi bi-bar-chart-line me-1"></i>View Attendance
+                    </a>
+                </td>
+            </tr>`;
+        }
+
+        function syncFooterUi() {
+            const rendered = tbody.querySelectorAll('tr[data-att-id]').length;
+            if (loadedCountEl) loadedCountEl.textContent = rendered;
+            if (totalCountEl) totalCountEl.textContent = state.total;
+            if (totalBadgeEl) totalBadgeEl.textContent = state.total;
+            if (headerCountEl) headerCountEl.textContent = state.total;
+
+            const hasMore = state.total > 0 && rendered < state.total && (state.page * state.pageSize) < state.total;
+            loadMoreBtn.disabled = state.loading;
+            loadMoreBtn.classList.toggle('d-none', !hasMore || state.loading);
+            if (loadingEl) loadingEl.classList.toggle('d-none', !state.loading);
+            if (allLoadedEl) allLoadedEl.classList.toggle('d-none', state.loading || hasMore || state.total === 0);
+        }
+
+        function syncExportAndHistory() {
+            const params = buildFilterParams(1);
+            const qs = params.toString();
+            const pageUrl = qs ? `${baseUrl}?${qs}` : baseUrl;
+            try { history.replaceState(null, '', pageUrl); } catch (_) {}
+
+            const xl = new URLSearchParams(params); xl.set('export', 'xlsx');
+            const pf = new URLSearchParams(params); pf.set('export', 'pdf');
+            if (excelBtn) excelBtn.href = `${baseUrl}?${xl.toString()}`;
+            if (pdfBtn) pdfBtn.href = `${baseUrl}?${pf.toString()}`;
+        }
+
+        function syncSelectOptions(selectEl, items, allLabel, selectedId, getText, displayInputText) {
+            if (!selectEl) return;
+            const list = Array.isArray(items) ? items : [];
+            const selStr = selectedId != null ? String(selectedId) : '';
+            selectEl.innerHTML = `<option value="">${esc(allLabel)}</option>` +
+                list.map(x => `<option value="${esc(x.id)}"${String(x.id) === selStr ? ' selected' : ''}>${esc(getText(x))}</option>`).join('');
+            selectEl.value = selStr;
+
+            const wrap = selectEl.closest('.searchable-select-wrap');
+            if (wrap) {
+                const txtInp = wrap.querySelector('.select-search-input');
+                const clrBtn = wrap.querySelector('.js-ss-clear');
+                if (txtInp) {
+                    if (selStr) {
+                        const found = list.find(x => String(x.id) === selStr);
+                        txtInp.value = found ? (displayInputText ? displayInputText(found) : getText(found)) : '';
+                    } else if (selectEl.id !== 'attSubjectSelect') {
+                        txtInp.value = '';
+                    }
+                    txtInp.placeholder = txtInp.id === 'attSubjectSearchInput'
+                        ? `Type or select subject (${list.length})...`
+                        : `${allLabel} (${list.length})...`;
+                }
+                if (clrBtn) {
+                    const hasVal = selStr !== '' || (txtInp && txtInp.value.trim() !== '' && selectEl.id === 'attSubjectSelect');
+                    clrBtn.classList.toggle('d-none', !hasVal);
+                }
+            }
+        }
+
+        function syncCascadingFilters(data) {
+            const sel = data.selected || {};
+            if (data.sessions) {
+                syncSelectOptions(document.getElementById('attSessionSelect'), data.sessions, 'All Sessions', sel.academicSessionId, x => x.name);
+            }
+            if (data.semesters) {
+                const semSel = document.getElementById('attSemSelect');
+                if (semSel) {
+                    const sVal = sel.semesterId != null ? String(sel.semesterId) : '';
+                    semSel.innerHTML = '<option value="">All Semesters</option>' +
+                        data.semesters.map(s => `<option value="${esc(s.id)}"${String(s.id) === sVal ? ' selected' : ''}>${esc(s.name)}</option>`).join('');
+                    semSel.value = sVal;
+                }
+            }
+            if (data.subjects) {
+                syncSelectOptions(
+                    document.getElementById('attSubjectSelect'),
+                    data.subjects,
+                    `All Subjects (${data.subjects.length})`,
+                    sel.subjectId,
+                    s => `${s.code} — ${s.name} (${s.semesterName || 'All'})`,
+                    s => `${s.code} — ${s.name}`
+                );
+            }
+            if (data.teachers) {
+                syncSelectOptions(
+                    document.getElementById('attTeacherSelect'),
+                    data.teachers,
+                    'All Teachers',
+                    sel.markedByTeacherId,
+                    t => t.deptCode ? `${t.fullName} (${t.deptCode})` : t.fullName
+                );
+            }
+        }
+
+        async function fetchRecords(targetPage, append) {
+            if (append && state.loading) return;
+            if (append && (state.page * state.pageSize) >= state.total) {
+                syncFooterUi();
+                return;
+            }
+
+            if (!append && activeAbort) {
+                activeAbort.abort();
+            }
+            activeAbort = new AbortController();
+            const seq = ++state.reqSeq;
+
+            state.loading = true;
+            if (errorEl) { errorEl.classList.add('d-none'); errorEl.textContent = ''; }
+            syncFooterUi();
+
+            try {
+                const params = buildFilterParams(targetPage);
+                params.set('ajax', '1');
+                params.set('page', String(targetPage));
+
+                const res = await fetch(`${baseUrl}?${params.toString()}`, {
+                    headers: { 'X-Requested-With': 'XMLHttpRequest', 'Accept': 'application/json' },
+                    credentials: 'same-origin',
+                    signal: activeAbort.signal
+                });
+                if (!res.ok) throw new Error(`HTTP ${res.status}`);
+                const data = await res.json();
+                if (seq !== state.reqSeq) return;
+
+                if (!append) {
+                    tbody.innerHTML = '';
+                    state.loadedIds.clear();
+                    syncCascadingFilters(data);
+                    syncExportAndHistory();
+                }
+
+                const records = Array.isArray(data.records) ? data.records : [];
+                if (records.length === 0 && !append) {
+                    tbody.innerHTML = `<tr>
+                        <td colspan="9" class="text-center text-muted py-5">
+                            <i class="bi bi-calendar-x fs-3 d-block mb-2"></i>
+                            No attendance records found matching the selected filters.
+                        </td>
+                    </tr>`;
+                } else if (records.length > 0) {
+                    const html = [];
+                    for (const rec of records) {
+                        const recId = Number(rec.id);
+                        if (state.loadedIds.has(recId)) continue;
+                        state.loadedIds.add(recId);
+                        html.push(buildRowHtml(rec));
+                    }
+                    if (html.length > 0) {
+                        tbody.insertAdjacentHTML('beforeend', html.join(''));
+                    }
+                }
+
+                state.page = Number(data.page || targetPage);
+                state.pages = Number(data.pages || 1);
+                state.pageSize = Number(data.pageSize || 10);
+                state.total = Number(data.totalFiltered || 0);
+            } catch (err) {
+                if (err && err.name === 'AbortError') return;
+                if (errorEl) {
+                    errorEl.textContent = 'Could not load attendance records. Please try again.';
+                    errorEl.classList.remove('d-none');
+                }
+            } finally {
+                if (seq === state.reqSeq) {
+                    state.loading = false;
+                    syncFooterUi();
+                }
+            }
+        }
+
+        loadMoreBtn.addEventListener('click', function () {
+            if (state.loading) return;
+            fetchRecords(state.page + 1, true);
+        });
+
+        form.addEventListener('submit', function (e) {
+            e.preventDefault();
+            fetchRecords(1, false);
+        });
+
+        form.addEventListener('ajax-filter-submit', function () {
+            fetchRecords(1, false);
+        });
+
+        if (resetBtn) {
+            resetBtn.addEventListener('click', function (e) {
+                e.preventDefault();
+                ['DepartmentId', 'AcademicSessionId', 'SemesterId', 'SubjectId', 'MarkedByTeacherId', 'subjectQuery', 'date', 'q'].forEach(function (name) {
+                    const el = form.elements[name];
+                    if (el) el.value = '';
+                });
+                form.querySelectorAll('.select-search-input').forEach(i => i.value = '');
+                form.querySelectorAll('.js-ss-clear').forEach(b => b.classList.add('d-none'));
+                fetchRecords(1, false);
+            });
+        }
+
+        syncFooterUi();
+    })();
+    </script>
+    }
+}

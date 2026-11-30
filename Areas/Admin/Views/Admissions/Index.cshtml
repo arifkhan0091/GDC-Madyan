@@ -1,0 +1,291 @@
+@model AdminAdmissionIndexVm
+@{
+    Layout = "~/Views/Shared/_AdminLayout.cshtml";
+    ViewData["Title"] = Model.IsHodReadOnly ? "Department Admissions" : (ViewBag.PageTitleOverride as string ?? "Admission Management");
+    var f = Model.Filter;
+    var area = Model.AreaName;
+}
+
+<div class="page-head">
+    <div>
+        <h1>@ViewData["Title"]</h1>
+        <div class="text-muted small">Live PostgreSQL admission pipeline synchronized with public applications and student enrollment.</div>
+    </div>
+    <div class="d-flex flex-wrap gap-2">
+        @if (!Model.IsHodReadOnly)
+        {
+            <a class="btn btn-sm btn-primary" asp-area="Admin" asp-controller="Admissions" asp-action="Create">
+                <i class="bi bi-plus-circle me-1"></i>New Walk-In Application
+            </a>
+            <a class="btn btn-sm btn-outline-success" asp-area="Admin" asp-controller="Admissions" asp-action="ExportExcel"
+               asp-route-q="@f.Q" asp-route-status="@f.Status" asp-route-departmentId="@f.DepartmentId"
+               asp-route-courseId="@f.CourseId" asp-route-sessionId="@f.SessionId" asp-route-from="@f.From" asp-route-to="@f.To">
+                <i class="bi bi-file-earmark-excel me-1"></i>Excel
+            </a>
+            <a class="btn btn-sm btn-outline-danger" asp-area="Admin" asp-controller="Admissions" asp-action="ExportPdf"
+               asp-route-q="@f.Q" asp-route-status="@f.Status" asp-route-departmentId="@f.DepartmentId"
+               asp-route-courseId="@f.CourseId" asp-route-sessionId="@f.SessionId" asp-route-from="@f.From" asp-route-to="@f.To">
+                <i class="bi bi-file-earmark-pdf me-1"></i>PDF
+            </a>
+        }
+    </div>
+</div>
+
+<!-- 6 Live PostgreSQL KPI Cards -->
+<div class="row g-3 mb-3">
+    <div class="col-6 col-md-4 col-xl-2">
+        <a class="text-decoration-none d-block h-100" asp-area="@area" asp-controller="Admissions" asp-action="Index">
+            <div class="stat-card bg-g1">
+                <div class="label">Total Applications</div>
+                <div class="value">@Model.Stats.Total</div>
+                <i class="bi bi-collection"></i>
+            </div>
+        </a>
+    </div>
+    <div class="col-6 col-md-4 col-xl-2">
+        <a class="text-decoration-none d-block h-100" asp-area="@area" asp-controller="Admissions" asp-action="Index" asp-route-status="Pending">
+            <div class="stat-card bg-g4">
+                <div class="label">New Applications</div>
+                <div class="value">@Model.Stats.NewApplications</div>
+                <i class="bi bi-inbox"></i>
+            </div>
+        </a>
+    </div>
+    <div class="col-6 col-md-4 col-xl-2">
+        <a class="text-decoration-none d-block h-100" asp-area="@area" asp-controller="Admissions" asp-action="Index" asp-route-status="UnderReview">
+            <div class="stat-card bg-g2">
+                <div class="label">Under Review</div>
+                <div class="value">@Model.Stats.UnderReview</div>
+                <i class="bi bi-hourglass-split"></i>
+            </div>
+        </a>
+    </div>
+    <div class="col-6 col-md-4 col-xl-2">
+        <a class="text-decoration-none d-block h-100" asp-area="@area" asp-controller="Admissions" asp-action="Index" asp-route-status="Approved">
+            <div class="stat-card bg-g7">
+                <div class="label">Approved</div>
+                <div class="value">@Model.Stats.Approved</div>
+                <i class="bi bi-patch-check"></i>
+            </div>
+        </a>
+    </div>
+    <div class="col-6 col-md-4 col-xl-2">
+        <a class="text-decoration-none d-block h-100" asp-area="@area" asp-controller="Admissions" asp-action="Index" asp-route-status="Rejected">
+            <div class="stat-card bg-g6">
+                <div class="label">Rejected</div>
+                <div class="value">@Model.Stats.Rejected</div>
+                <i class="bi bi-x-circle"></i>
+            </div>
+        </a>
+    </div>
+    <div class="col-6 col-md-4 col-xl-2">
+        <a class="text-decoration-none d-block h-100" asp-area="@area" asp-controller="Admissions" asp-action="Index" asp-route-status="Enrolled">
+            <div class="stat-card bg-g5">
+                <div class="label">Enrolled Students</div>
+                <div class="value">@Model.Stats.Enrolled</div>
+                <i class="bi bi-mortarboard-fill"></i>
+            </div>
+        </a>
+    </div>
+</div>
+
+@if (Model.Stats.CorrectionRequested > 0)
+{
+    <div class="alert alert-warning d-flex justify-content-between align-items-center py-2 mb-3">
+        <span><i class="bi bi-pencil-square me-2"></i><strong>@Model.Stats.CorrectionRequested</strong> application(s) currently awaiting applicant corrections.</span>
+        <a class="btn btn-sm btn-warning fw-semibold" asp-area="@area" asp-controller="Admissions" asp-action="Index" asp-route-status="CorrectionRequested">View Correction Requested</a>
+    </div>
+}
+
+<!-- Category Filter Tabs: Online vs Walk-In -->
+<div class="card mb-3 shadow-sm border-0">
+    <div class="card-body py-2 d-flex flex-wrap gap-2 align-items-center">
+        <span class="small fw-semibold text-muted me-2"><i class="bi bi-funnel me-1"></i>Application Type:</span>
+        <a class="btn btn-sm @(f.Category == null ? "btn-primary" : "btn-outline-secondary")"
+           asp-area="@area" asp-controller="Admissions" asp-action="Index"
+           asp-route-q="@f.Q" asp-route-status="@f.Status" asp-route-departmentId="@f.DepartmentId"
+           asp-route-sessionId="@f.SessionId">
+            <i class="bi bi-collection me-1"></i>All <span class="badge text-bg-light ms-1">@Model.Stats.Total</span>
+        </a>
+        <a class="btn btn-sm @(f.Category == "online" ? "btn-info text-white" : "btn-outline-info")"
+           asp-area="@area" asp-controller="Admissions" asp-action="Index"
+           asp-route-q="@f.Q" asp-route-status="@f.Status" asp-route-departmentId="@f.DepartmentId"
+           asp-route-sessionId="@f.SessionId" asp-route-category="online">
+            <i class="bi bi-globe me-1"></i>Online <span class="badge text-bg-light ms-1">@Model.Stats.OnlineCount</span>
+        </a>
+        <a class="btn btn-sm @(f.Category == "walkin" ? "btn-warning" : "btn-outline-warning")"
+           asp-area="@area" asp-controller="Admissions" asp-action="Index"
+           asp-route-q="@f.Q" asp-route-status="@f.Status" asp-route-departmentId="@f.DepartmentId"
+           asp-route-sessionId="@f.SessionId" asp-route-category="walkin">
+            <i class="bi bi-person-walking me-1"></i>Walk-In <span class="badge text-bg-light ms-1">@Model.Stats.WalkInCount</span>
+        </a>
+    </div>
+</div>
+
+<div class="card mb-3">
+    <div class="card-body py-3">
+        <form method="get" asp-area="@area" asp-controller="Admissions" asp-action="Index" class="row g-2 align-items-end">
+            @if (!string.IsNullOrEmpty(f.Category))
+            {
+                <input type="hidden" name="category" value="@f.Category" />
+            }
+            <div class="col-md-3">
+                <label class="form-label small text-muted mb-1">Search</label>
+                <input class="form-control form-control-sm" name="q" value="@f.Q" placeholder="App ID, Name, CNIC, Phone, Email, Reg No..." />
+            </div>
+            <div class="col-6 col-md-2">
+                <label class="form-label small text-muted mb-1">Status</label>
+                <select class="form-select form-select-sm" name="status">
+                    <option value="">All statuses</option>
+                    @foreach (AdmissionStatus st in Enum.GetValues<AdmissionStatus>())
+                    {
+                        <option value="@st" selected="@(f.Status == st)">@AdmissionService.StatusLabel(st)</option>
+                    }
+                </select>
+            </div>
+            @if (!Model.IsHodReadOnly)
+            {
+                <div class="col-6 col-md-2">
+                    <label class="form-label small text-muted mb-1">Department</label>
+                    <select class="form-select form-select-sm" name="departmentId">
+                        <option value="">All departments</option>
+                        @foreach (var d in Model.Departments)
+                        {
+                            <option value="@d.Id" selected="@(f.DepartmentId == d.Id)">@d.Name</option>
+                        }
+                    </select>
+                </div>
+            }
+            <div class="col-6 col-md-2">
+                <label class="form-label small text-muted mb-1">Program</label>
+                <select class="form-select form-select-sm" name="courseId">
+                    <option value="">All programs</option>
+                    @foreach (var c in Model.Courses)
+                    {
+                        <option value="@c.Id" selected="@(f.CourseId == c.Id)">@c.Name</option>
+                    }
+                </select>
+            </div>
+            <div class="col-6 col-md-2">
+                <label class="form-label small text-muted mb-1">Session</label>
+                <select class="form-select form-select-sm" name="sessionId">
+                    <option value="">All sessions</option>
+                    @foreach (var s in Model.Sessions)
+                    {
+                        <option value="@s.Id" selected="@(f.SessionId == s.Id)">@s.Name</option>
+                    }
+                </select>
+            </div>
+            <div class="col-6 col-md-1">
+                <label class="form-label small text-muted mb-1">From</label>
+                <input type="date" class="form-control form-control-sm" name="from" value="@(f.From?.ToString("yyyy-MM-dd"))" />
+            </div>
+            <div class="col-6 col-md-1">
+                <label class="form-label small text-muted mb-1">To</label>
+                <input type="date" class="form-control form-control-sm" name="to" value="@(f.To?.ToString("yyyy-MM-dd"))" />
+            </div>
+            <div class="col-auto d-flex gap-1">
+                <button class="btn btn-sm btn-primary" data-keep><i class="bi bi-funnel me-1"></i>Filter</button>
+                <a class="btn btn-sm btn-light border" asp-area="@area" asp-controller="Admissions" asp-action="Index">Reset</a>
+            </div>
+        </form>
+    </div>
+</div>
+
+<div class="card">
+    <div class="card-header d-flex justify-content-between align-items-center">
+        <span>Applications <span class="badge bg-secondary-subtle text-secondary-emphasis ms-1">@Model.TotalFiltered</span></span>
+        <span class="small text-muted">Page @Model.Page of @Model.TotalPages</span>
+    </div>
+    <div class="table-responsive">
+        <table class="table table-hover align-middle mb-0">
+            <thead>
+                <tr>
+                    <th>Application ID</th>
+                    <th>Applicant &amp; Father</th>
+                    <th>CNIC &amp; Contact</th>
+                    <th>Department &amp; Program</th>
+                    <th>Session</th>
+                    <th>Prev %</th>
+                    <th>Applied</th>
+                    <th>Status</th>
+                    <th>Student Reg No</th>
+                    <th class="text-end">Action</th>
+                </tr>
+            </thead>
+            <tbody>
+                @if (Model.Items.Count == 0)
+                {
+                    <tr><td colspan="10" class="text-center text-muted py-4">No admission applications match the current filters.</td></tr>
+                }
+                @foreach (var a in Model.Items)
+                {
+                    <tr>
+                        <td>
+                            <a class="fw-bold font-monospace text-decoration-none d-block" asp-area="@area" asp-controller="Admissions" asp-action="Details" asp-route-id="@a.Id">@a.ApplicationNo</a>
+                            @if (!string.IsNullOrWhiteSpace(a.TrackingId))
+                            {
+                                <div class="small text-muted font-monospace" style="font-size:.72rem">@a.TrackingId</div>
+                            }
+                            @if (a.IsWalkIn)
+                            {
+                                <span class="badge bg-warning-subtle text-warning-emphasis border border-warning-subtle" style="font-size:.68rem"><i class="bi bi-person-walking me-1"></i>Walk-In</span>
+                            }
+                            else
+                            {
+                                <span class="badge bg-info-subtle text-info-emphasis border border-info-subtle" style="font-size:.68rem"><i class="bi bi-globe me-1"></i>Online</span>
+                            }
+                        </td>
+                        <td>
+                            <div class="fw-semibold">@a.ApplicantName</div>
+                            <div class="small text-muted">s/o @a.FatherName</div>
+                        </td>
+                        <td>
+                            <div class="small font-monospace">@(a.Cnic ?? "-")</div>
+                            <div class="small text-muted">@a.Phone</div>
+                        </td>
+                        <td>
+                            <div class="small fw-semibold">@(a.Department?.Name ?? a.Course?.Department?.Name ?? "-")</div>
+                            <div class="small text-muted">@(a.Course?.Name ?? "Program assigned on enrollment")</div>
+                        </td>
+                        <td class="small">@(a.AcademicSession?.Name ?? "-")</td>
+                        <td><span class="fw-semibold">@a.PreviousPercentage.ToString("0.00")%</span></td>
+                        <td class="small text-muted">@a.AppliedOn.ToString("dd MMM yyyy")</td>
+                        <td><span class="badge @AdmissionService.StatusBadgeClass(a.Status)">@AdmissionService.StatusLabel(a.Status)</span></td>
+                        <td>
+                            @if (a.StudentId != null && !string.IsNullOrEmpty(a.RegistrationNo))
+                            {
+                                <a class="badge text-bg-success text-decoration-none font-monospace" asp-area="@area" asp-controller="Students" asp-action="Details" asp-route-id="@a.StudentId">@a.RegistrationNo</a>
+                            }
+                            else
+                            {
+                                <span class="text-muted small">-</span>
+                            }
+                        </td>
+                        <td class="text-end">
+                            <a class="btn btn-sm btn-outline-primary" asp-area="@area" asp-controller="Admissions" asp-action="Details" asp-route-id="@a.Id">
+                                <i class="bi bi-eye me-1"></i>@(Model.IsHodReadOnly ? "View" : "Review")
+                            </a>
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+    @if (Model.TotalPages > 1)
+    {
+        <div class="card-footer d-flex justify-content-between align-items-center">
+            <span class="small text-muted">Showing page @Model.Page of @Model.TotalPages (@Model.TotalFiltered total)</span>
+            <div class="btn-group btn-group-sm">
+                @for (int p = 1; p <= Model.TotalPages; p++)
+                {
+                    <a class="btn @(p == Model.Page ? "btn-primary" : "btn-outline-secondary")"
+                       asp-area="@area" asp-controller="Admissions" asp-action="Index"
+                       asp-route-page="@p" asp-route-q="@f.Q" asp-route-status="@f.Status" asp-route-category="@f.Category"
+                       asp-route-departmentId="@f.DepartmentId" asp-route-courseId="@f.CourseId"
+                       asp-route-sessionId="@f.SessionId" asp-route-from="@f.From" asp-route-to="@f.To">@p</a>
+                }
+            </div>
+        </div>
+    }
+</div>

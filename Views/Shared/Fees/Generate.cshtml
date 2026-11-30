@@ -1,0 +1,19 @@
+@{
+    Layout = "~/Views/Shared/_AdminLayout.cshtml";
+    ViewData["Title"] = "Generate Invoices";
+    var area = (string)ViewBag.Area;
+    var structures = (List<FeeStructure>)ViewBag.Structures;
+    var departments = (List<Department>)ViewBag.Departments;
+}
+<div class="page-head"><h1>Generate Fee Invoices</h1><a class="btn btn-sm btn-outline-secondary" asp-area="@area" asp-controller="StudentFees" asp-action="Index">Back</a></div>
+<div class="card" style="max-width:700px"><div class="card-body">
+    <p class="text-muted">Creates one invoice per active student for the selected fee structure (its program applies if set). Active scholarships are applied as discounts automatically. Existing invoices with the same due date are skipped.</p>
+    <form method="post" asp-area="@area" asp-controller="StudentFees" asp-action="Generate">
+        <div class="mb-3"><label class="form-label fw-semibold">Fee structure</label>
+            <select class="form-select" name="feeStructureId" required><option value="">-- Select --</option>@foreach (var f in structures) { <option value="@f.Id">@f.Name - Rs @f.Amount.ToString("N0")</option> }</select></div>
+        <div class="mb-3"><label class="form-label fw-semibold">Due date</label><input type="date" class="form-control" name="dueDate" required value="@DateTime.Today.AddDays(30).ToString("yyyy-MM-dd")" /></div>
+        <div class="mb-3"><label class="form-label fw-semibold">Department (optional)</label>
+            <select class="form-select" name="departmentId"><option value="">All departments</option>@foreach (var d in departments) { <option value="@d.Id">@d.Name</option> }</select></div>
+        <button class="btn btn-primary"><i class="bi bi-receipt me-1"></i>Generate invoices</button>
+    </form>
+</div></div>

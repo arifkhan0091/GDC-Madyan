@@ -1,0 +1,587 @@
+@model AdminAdmissionDetailsVm
+@{
+    Layout = "~/Views/Shared/_AdminLayout.cshtml";
+    var a = Model.Application;
+    ViewData["Title"] = $"Application {a.ApplicationNo}";
+    var area = Model.AreaName;
+}
+
+<div class="page-head">
+    <div>
+        <div class="d-flex flex-wrap align-items-center gap-2">
+            <h1 class="mb-0 font-monospace">@a.ApplicationNo</h1>
+            @if (!string.IsNullOrWhiteSpace(a.TrackingId))
+            {
+                <span class="badge bg-secondary-subtle text-secondary-emphasis border font-monospace fs-6">Tracking: @a.TrackingId</span>
+            }
+            <span class="badge @AdmissionService.StatusBadgeClass(a.Status) fs-6">@AdmissionService.StatusLabel(a.Status)</span>
+            <span class="badge bg-light text-dark border fs-6">Verification: @a.VerificationStatus</span>
+            @if (a.IsWalkIn)
+            {
+                <span class="badge text-bg-warning fs-6"><i class="bi bi-person-walking me-1"></i>Walk-In</span>
+            }
+            else
+            {
+                <span class="badge text-bg-info fs-6"><i class="bi bi-globe me-1"></i>Online</span>
+            }
+            @if (!string.IsNullOrEmpty(a.RegistrationNo))
+            {
+                <span class="badge bg-secondary-subtle text-secondary-emphasis font-monospace border fs-6">Reg: @a.RegistrationNo</span>
+            }
+        </div>
+        <div class="text-muted small mt-1">
+            Submitted on @a.AppliedOn.ToString("dd MMM yyyy") &middot; @(a.Department?.Name ?? a.Course?.Department?.Name) &middot; @(a.Course?.Name)
+        </div>
+    </div>
+    <div class="d-flex gap-2">
+        <a class="btn btn-sm btn-outline-secondary" asp-area="@area" asp-controller="Admissions" asp-action="Index">
+            <i class="bi bi-arrow-left me-1"></i>All Applications
+        </a>
+        @if (!Model.IsHodReadOnly && a.Status != AdmissionStatus.Enrolled && a.StudentId == null)
+        {
+            <form method="post" asp-area="Admin" asp-controller="Admissions" asp-action="Delete" asp-route-id="@a.Id"
+                  data-confirm="Soft-delete application @a.ApplicationNo?">
+                <button class="btn btn-sm btn-outline-danger"><i class="bi bi-trash me-1"></i>Delete</button>
+            </form>
+        }
+    </div>
+</div>
+
+@if (Model.JustEnrolledCredentials is { } creds)
+{
+    <div class="alert alert-success border-success shadow-sm mb-4">
+        <h5 class="alert-heading fw-bold mb-2"><i class="bi bi-key-fill me-2"></i>Student Record &amp; Login Credentials Created (Shown Once)</h5>
+        <p class="small mb-2">Save or hand these login credentials to the newly enrolled student. Passwords are hashed in PostgreSQL and cannot be retrieved later.</p>
+        <div class="row g-2 small bg-white text-dark p-3 rounded border">
+            <div class="col-md-4"><strong>Student Name:</strong> @creds.FullName</div>
+            <div class="col-md-4"><strong>Registration / Username:</strong> <code class="fs-6">@creds.UserName</code></div>
+            <div class="col-md-4"><strong>Temporary Password:</strong> <code class="fs-6">@creds.TemporaryPassword</code></div>
+            <div class="col-md-4"><strong>Department:</strong> @creds.DepartmentName</div>
+            <div class="col-md-4"><strong>Program / Semester:</strong> @creds.CourseName (@creds.SemesterName)</div>
+            <div class="col-md-4"><strong>Auto-Linked:</strong> @creds.EnrolledSubjectsCount subjects, @creds.GeneratedInvoicesCount fee invoice(s)</div>
+        </div>
+    </div>
+}
+
+<div class="row g-3">
+    <!-- Left Column: Details, Academics, Documents, Timeline -->
+    <div class="col-lg-7">
+        <div class="card mb-3">
+            <div class="card-header"><i class="bi bi-person-vcard me-2 text-primary"></i>Applicant &amp; Contact Information</div>
+            <div class="card-body">
+                <dl class="row detail-grid mb-0 small">
+                    <dt class="col-sm-4">Applicant Name</dt><dd class="col-sm-8 fw-semibold">@a.ApplicantName</dd>
+                    <dt class="col-sm-4">Father Name</dt><dd class="col-sm-8">@a.FatherName</dd>
+                    <dt class="col-sm-4">Gender</dt><dd class="col-sm-8">@a.Gender</dd>
+                    <dt class="col-sm-4">Date of Birth</dt><dd class="col-sm-8">@a.DateOfBirth.ToString("dd MMM yyyy")</dd>
+                    <dt class="col-sm-4">CNIC / Form-B</dt><dd class="col-sm-8 font-monospace">@(a.Cnic ?? "-")</dd>
+                    <dt class="col-sm-4">Phone / Guardian</dt><dd class="col-sm-8">@a.Phone @(!string.IsNullOrEmpty(a.GuardianPhone) ? $"(Guardian: {a.GuardianPhone})" : "")</dd>
+                    <dt class="col-sm-4">Email</dt><dd class="col-sm-8">@(a.Email ?? "-")</dd>
+                    <dt class="col-sm-4">City / Tehsil</dt><dd class="col-sm-8">@(a.City ?? "-")</dd>
+                    <dt class="col-sm-4">Address</dt><dd class="col-sm-8">@(a.Address ?? "-")</dd>
+                    @if (!string.IsNullOrWhiteSpace(a.Remarks))
+                    {
+                        <dt class="col-sm-4">Remarks</dt><dd class="col-sm-8">@a.Remarks</dd>
+                    }
+                </dl>
+            </div>
+        </div>
+
+        <div class="card mb-3">
+            <div class="card-header"><i class="bi bi-mortarboard me-2 text-primary"></i>Program Choice &amp; Academic Records</div>
+            <div class="card-body">
+                <dl class="row detail-grid mb-0 small">
+                    <dt class="col-sm-4">Department</dt><dd class="col-sm-8 fw-semibold">@(a.Department?.Name ?? a.Course?.Department?.Name ?? "-")</dd>
+                    <dt class="col-sm-4">Assigned Program</dt><dd class="col-sm-8 fw-semibold">@(a.Course != null ? $"{a.Course.Name} ({a.Course.Code})" : "Assigned on Enrollment")</dd>
+                    <dt class="col-sm-4">Admission Category</dt><dd class="col-sm-8"><span class="badge bg-light text-dark border">@(a.AdmissionCategory?.Name ?? "Open Merit")</span></dd>
+                    <dt class="col-sm-4">Admission Cycle</dt><dd class="col-sm-8">@(a.AdmissionSessionCycle?.Name ?? a.AcademicSession?.Name ?? "-")</dd>
+                    <dt class="col-sm-4">District / Domicile</dt><dd class="col-sm-8">@(a.District ?? a.Domicile ?? "-")</dd>
+                    <dt class="col-sm-4">Matric Record</dt><dd class="col-sm-8">@(a.MatricObtainedMarks.HasValue && a.MatricTotalMarks.HasValue ? $"{a.MatricObtainedMarks.Value:0.##} / {a.MatricTotalMarks.Value:0.##} " : "")(@(a.MatricPercentage?.ToString("0.00") ?? "-")%)</dd>
+                    <dt class="col-sm-4">Previous Qualification</dt><dd class="col-sm-8">@(a.PreviousQualification ?? "-")</dd>
+                    <dt class="col-sm-4">Previous Institution</dt><dd class="col-sm-8">@(a.PreviousInstitution ?? "-")</dd>
+                    <dt class="col-sm-4">Board / University</dt><dd class="col-sm-8">@(a.BoardOrUniversity ?? "-")</dd>
+                    <dt class="col-sm-4">Passing Year / Roll No</dt><dd class="col-sm-8">@(a.PassingYear?.ToString() ?? "-") / @(a.PreviousRollNo ?? "-")</dd>
+                    <dt class="col-sm-4">Marks / Percentage</dt>
+                    <dd class="col-sm-8 fw-bold">
+                        @if (a.TotalMarks.HasValue && a.ObtainedMarks.HasValue)
+                        {
+                            <span>@a.ObtainedMarks.Value.ToString("0.##") / @a.TotalMarks.Value.ToString("0.##") (@a.PreviousPercentage.ToString("0.00")%)</span>
+                        }
+                        else
+                        {
+                            <span>@a.PreviousPercentage.ToString("0.00")%</span>
+                        }
+                    </dd>
+                </dl>
+            </div>
+        </div>
+
+        <div class="card mb-3">
+            <div class="card-header d-flex justify-content-between align-items-center">
+                <span><i class="bi bi-folder-check me-2 text-primary"></i>Uploaded Documents (@a.Documents.Count)</span>
+                <span class="small text-muted">Stored outside webroot; authorized access only</span>
+            </div>
+            <div class="list-group list-group-flush">
+                @if (a.Documents.Count == 0)
+                {
+                    <div class="card-body text-muted small">No documents uploaded with this application.</div>
+                }
+                @foreach (var doc in a.Documents)
+                {
+                    <div class="list-group-item d-flex flex-wrap justify-content-between align-items-center gap-2">
+                        <div>
+                            <div class="fw-semibold small">
+                                @doc.DocumentType
+                                @if (doc.IsVerified)
+                                {
+                                    <span class="badge text-bg-success ms-1"><i class="bi bi-check2 me-1"></i>Verified</span>
+                                }
+                                else
+                                {
+                                    <span class="badge text-bg-secondary ms-1">Unverified</span>
+                                }
+                            </div>
+                            <div class="small text-muted">@doc.OriginalFileName (@((doc.FileSize / 1024.0).ToString("0.0")) KB)</div>
+                            @if (!string.IsNullOrWhiteSpace(doc.VerifiedByName))
+                            {
+                                <div class="small text-success">Verified by @doc.VerifiedByName on @doc.VerifiedAt?.ToLocalTime().ToString("dd MMM yyyy")</div>
+                            }
+                        </div>
+                        <div class="d-flex flex-wrap gap-1 align-items-center">
+                            <button type="button"
+                                    class="btn btn-sm btn-outline-primary js-view-doc"
+                                    data-doc-url="@Url.Action("Document", "Admissions", new { area = "Admin", id = doc.Id })"
+                                    data-download-url="@Url.Action("Document", "Admissions", new { area = "Admin", id = doc.Id, download = true })"
+                                    data-doc-title="@doc.DocumentType"
+                                    data-doc-filename="@doc.OriginalFileName"
+                                    data-doc-content-type="@doc.ContentType">
+                                <i class="bi bi-eye me-1"></i>View
+                            </button>
+                            <a class="btn btn-sm btn-outline-secondary" asp-area="Admin" asp-controller="Admissions" asp-action="Document" asp-route-id="@doc.Id" asp-route-download="true" title="Download">
+                                <i class="bi bi-download"></i>
+                            </a>
+                            @if (!Model.IsHodReadOnly)
+                            {
+                                <form method="post" asp-area="Admin" asp-controller="Admissions" asp-action="VerifyDocument" class="d-inline">
+                                    <input type="hidden" name="admissionId" value="@a.Id" />
+                                    <input type="hidden" name="documentId" value="@doc.Id" />
+                                    <input type="hidden" name="verified" value="@(!doc.IsVerified ? "true" : "false")" />
+                                    <button class="btn btn-sm @(doc.IsVerified ? "btn-outline-warning" : "btn-outline-success")">
+                                        @(doc.IsVerified ? "Unverify" : "Verify")
+                                    </button>
+                                </form>
+                            }
+                        </div>
+                    </div>
+                }
+            </div>
+        </div>
+
+        <div class="card">
+            <div class="card-header"><i class="bi bi-clock-history me-2 text-primary"></i>Audit &amp; Status History</div>
+            <div class="list-group list-group-flush small">
+                @foreach (var h in a.StatusHistory)
+                {
+                    <div class="list-group-item d-flex justify-content-between align-items-start gap-2">
+                        <div>
+                            <span class="badge @AdmissionService.StatusBadgeClass(h.ToStatus) me-2">@AdmissionService.StatusLabel(h.ToStatus)</span>
+                            <strong>@h.Action</strong>
+                            @if (!string.IsNullOrWhiteSpace(h.Notes)) { <div class="text-muted mt-1">@h.Notes</div> }
+                        </div>
+                        <div class="text-end text-muted flex-shrink-0">
+                            <div>@h.ChangedAt.ToLocalTime().ToString("dd MMM yyyy, HH:mm")</div>
+                            <div>@h.ChangedByName (@h.ChangedByRole)</div>
+                        </div>
+                    </div>
+                }
+            </div>
+        </div>
+    </div>
+
+    <!-- Right Column: Workflow Actions & Student Conversion / Integration Summary -->
+    <div class="col-lg-5">
+        @if (Model.SiblingApplications.Count > 0)
+        {
+            <div class="card mb-3 border-secondary-subtle shadow-sm">
+                <div class="card-header fw-bold bg-light d-flex justify-content-between align-items-center">
+                    <span><i class="bi bi-collection me-2 text-primary"></i>Applicant's Other Applications (@Model.SiblingApplications.Count)</span>
+                    <span class="badge text-bg-secondary">Same Applicant</span>
+                </div>
+                <div class="card-body p-2">
+                    <div class="list-group list-group-flush">
+                        @foreach (var sib in Model.SiblingApplications)
+                        {
+                            <div class="list-group-item px-2 py-2 d-flex justify-content-between align-items-center">
+                                <div>
+                                    <div class="fw-semibold small">@(sib.Department?.Name) &mdash; @(sib.Course?.Name ?? "General")</div>
+                                    <div class="text-muted small font-monospace">@sib.ApplicationNo &middot; <span class="badge @AdmissionService.StatusBadgeClass(sib.Status)">@AdmissionService.StatusLabel(sib.Status)</span></div>
+                                </div>
+                                <a class="btn btn-xs btn-outline-primary" asp-area="Admin" asp-controller="Admissions" asp-action="Details" asp-route-id="@sib.Id">
+                                    View
+                                </a>
+                            </div>
+                        }
+                    </div>
+                </div>
+            </div>
+        }
+        @if (!Model.IsHodReadOnly && a.Status != AdmissionStatus.Enrolled)
+        {
+            <div class="card mb-3">
+                <div class="card-header fw-semibold"><i class="bi bi-patch-check text-primary me-2"></i>Application Verification Control</div>
+                <div class="card-body">
+                    <div class="small mb-2">Current Verification: <span class="badge @(a.VerificationStatus == ApplicationVerificationStatus.Verified ? "text-bg-success" : a.VerificationStatus == ApplicationVerificationStatus.Incomplete ? "text-bg-warning" : a.VerificationStatus == ApplicationVerificationStatus.Rejected ? "text-bg-danger" : "text-bg-info")">@a.VerificationStatus</span></div>
+                    <form method="post" asp-area="Admin" asp-controller="Admissions" asp-action="VerifyStatus" class="row g-2">
+                        @Html.AntiForgeryToken()
+                        <input type="hidden" name="id" value="@a.Id" />
+                        <div class="col-12">
+                            <input name="notes" class="form-control form-control-sm" placeholder="Optional verification / missing document remarks..." />
+                        </div>
+                        <div class="col-12 d-flex flex-wrap gap-1">
+                            <button type="submit" name="verificationStatus" value="Verified" class="btn btn-sm btn-success"><i class="bi bi-check2-all me-1"></i>Mark Verified</button>
+                            <button type="submit" name="verificationStatus" value="UnderVerification" class="btn btn-sm btn-outline-info">Under Verification</button>
+                            <button type="submit" name="verificationStatus" value="Incomplete" class="btn btn-sm btn-outline-warning">Missing Docs</button>
+                            <button type="submit" name="verificationStatus" value="Rejected" class="btn btn-sm btn-outline-danger">Reject</button>
+                        </div>
+                    </form>
+                </div>
+            </div>
+        }
+        @if (Model.IsHodReadOnly)
+        {
+            <div class="card mb-3 border-info">
+                <div class="card-header bg-info-subtle text-info-emphasis fw-bold">HOD Department View</div>
+                <div class="card-body small">
+                    <p class="mb-2">You are viewing this application in department-scoped read-only mode. Admission approvals, rejections, and student record provisioning are performed by College Administration.</p>
+                    @if (Model.StudentSummary != null)
+                    {
+                        <a class="btn btn-sm btn-primary" asp-area="HOD" asp-controller="Students" asp-action="Details" asp-route-id="@Model.StudentSummary.Student.Id">
+                            Open Department Student Record
+                        </a>
+                    }
+                </div>
+            </div>
+        }
+        else if (a.Status == AdmissionStatus.Enrolled && Model.StudentSummary != null)
+        {
+            var sum = Model.StudentSummary;
+            <div class="card mb-3 border-success">
+                <div class="card-header bg-success text-white fw-bold">
+                    <i class="bi bi-check2-all me-2"></i>Enrolled Student ERP Integration
+                </div>
+                <div class="card-body">
+                    <dl class="row small mb-3">
+                        <dt class="col-5 text-muted">Student Unique ID</dt><dd class="col-7 fw-bold font-monospace text-primary">@(sum.Student.StudentUniqueId ?? sum.Student.RegistrationNo)</dd>
+                        <dt class="col-5 text-muted">Registration No</dt><dd class="col-7 fw-bold font-monospace">@sum.Student.RegistrationNo</dd>
+                        <dt class="col-5 text-muted">Login Account</dt>
+                        <dd class="col-7">
+                            @if (sum.User != null)
+                            {
+                                <code>@sum.User.UserName</code>
+                                <span class="badge @(sum.User.IsActive && sum.User.IsApproved ? "text-bg-success" : "text-bg-danger") ms-1">@(sum.User.IsActive ? "Active" : "Inactive")</span>
+                            }
+                            else
+                            {
+                                <span class="text-danger">Not linked</span>
+                            }
+                        </dd>
+                        <dt class="col-5 text-muted">Portal Password</dt>
+                        <dd class="col-7">
+                            @if (a.FirstPortalLoginAt != null)
+                            {
+                                <span class="badge text-bg-success"><i class="bi bi-check-circle me-1"></i>Logged in (@a.FirstPortalLoginAt.Value.ToLocalTime().ToString("dd MMM, HH:mm"))</span>
+                                <div class="small text-muted mt-1">Credentials removed from Applicant Tracker</div>
+                            }
+                            else if (!string.IsNullOrEmpty(a.InitialPortalPassword))
+                            {
+                                <code class="fw-bold text-primary">@a.InitialPortalPassword</code>
+                                <span class="badge text-bg-info ms-1">Shown on Tracker until 1st login</span>
+                            }
+                            else
+                            {
+                                <span class="text-muted">Changed by student</span>
+                            }
+                        </dd>
+                        @if (!string.IsNullOrEmpty(a.TrackingId))
+                        {
+                            <dt class="col-5 text-muted">Tracking ID</dt>
+                            <dd class="col-7 small font-monospace">@a.TrackingId</dd>
+                        }
+                        <dt class="col-5 text-muted">Department</dt><dd class="col-7">@sum.Student.Department?.Name</dd>
+                        <dt class="col-5 text-muted">Program</dt><dd class="col-7">@sum.Student.Course?.Name</dd>
+                        <dt class="col-5 text-muted">Semester</dt><dd class="col-7">@(sum.Student.Semester?.Name ?? "-")</dd>
+                        <dt class="col-5 text-muted">Session</dt><dd class="col-7">@(sum.Student.AcademicSession?.Name ?? "-")</dd>
+                        <dt class="col-5 text-muted">Subject Enrollments</dt><dd class="col-7"><strong>@sum.EnrollmentCount</strong> subject(s)</dd>
+                        <dt class="col-5 text-muted">Fee Invoices</dt><dd class="col-7"><strong>@sum.FeeInvoiceCount</strong> invoice(s) &middot; Balance: <strong>Rs @sum.FeeBalance.ToString("N0")</strong></dd>
+                        <dt class="col-5 text-muted">Attendance / Results</dt><dd class="col-7">@sum.AttendanceCount attendance &middot; @sum.ResultCount result(s)</dd>
+                    </dl>
+                    @{
+                        var canSendCreds = a.FirstPortalLoginAt == null && !string.IsNullOrEmpty(a.InitialPortalPassword);
+                        var cleanPhone = new string((a.Phone ?? "").Where(char.IsDigit).ToArray());
+                        if (cleanPhone.StartsWith("03") && cleanPhone.Length == 11) cleanPhone = "92" + cleanPhone[1..];
+                        var activeShareValid = canSendCreds && !string.IsNullOrEmpty(a.CredentialShareToken) && a.CredentialShareExpiresAt.HasValue && a.CredentialShareExpiresAt.Value > DateTime.UtcNow;
+                        var activeShareUrl = activeShareValid ? Url.Action("PortalCredentials", "Admissions", new { area = "", token = a.CredentialShareToken }, Context.Request.Scheme) : null;
+                        var mailtoBody = activeShareUrl != null
+                            ? $"Congratulations {sum.Student.FullName}! Your admission ({a.ApplicationNo}) at GDC Madyan Swat is enrolled. Registration No: {sum.Student.RegistrationNo}. View your credentials (valid for 10 minutes only): {activeShareUrl}"
+                            : "";
+                    }
+                    @if (canSendCreds)
+                    {
+                        <div class="alert alert-light border small py-2 mb-3">
+                            <i class="bi bi-clock-history text-warning me-1"></i>
+                            <strong>WhatsApp &amp; Email Link Rule:</strong> Clicking either button below issues a fresh secure link valid for <strong>10 minutes only</strong>.
+                            @if (activeShareValid && a.CredentialShareExpiresAt.HasValue)
+                            {
+                                var minsLeft = Math.Max(1, (int)Math.Ceiling((a.CredentialShareExpiresAt.Value - DateTime.UtcNow).TotalMinutes));
+                                <div class="mt-1 text-success"><i class="bi bi-link-45deg me-1"></i>Current link active (~@minsLeft min left) &middot; <a href="@activeShareUrl" target="_blank" class="fw-semibold">Preview Link</a></div>
+                            }
+                        </div>
+                    }
+                    <div class="d-flex flex-wrap gap-2">
+                        <a class="btn btn-sm btn-primary" asp-area="Admin" asp-controller="Students" asp-action="Details" asp-route-id="@sum.Student.Id"><i class="bi bi-mortarboard me-1"></i>Student 360°</a>
+                        <a class="btn btn-sm btn-outline-primary" asp-area="Admin" asp-controller="Enrollments" asp-action="Index" asp-route-StudentId="@sum.Student.Id"><i class="bi bi-journal-plus me-1"></i>Enrollments</a>
+                        <a class="btn btn-sm btn-outline-success" asp-area="Admin" asp-controller="StudentFees" asp-action="Index" asp-route-StudentId="@sum.Student.Id"><i class="bi bi-receipt me-1"></i>Fee Invoices</a>
+                        @if (canSendCreds && !string.IsNullOrEmpty(cleanPhone))
+                        {
+                            <form method="post" asp-area="Admin" asp-controller="Admissions" asp-action="SendCredentialsWhatsApp" asp-route-id="@a.Id" target="_blank" class="d-inline">
+                                <button type="submit" class="btn btn-sm btn-success"><i class="bi bi-whatsapp me-1"></i>WhatsApp (10-Min Link)</button>
+                            </form>
+                        }
+                        @if (canSendCreds && !string.IsNullOrEmpty(a.Email))
+                        {
+                            <form method="post" asp-area="Admin" asp-controller="Admissions" asp-action="SendCredentialsEmail" asp-route-id="@a.Id" class="d-inline">
+                                <button type="submit" class="btn btn-sm btn-outline-dark"><i class="bi bi-envelope me-1"></i>Email (10-Min Link)</button>
+                            </form>
+                            @if (activeShareValid)
+                            {
+                                <a class="btn btn-sm btn-outline-secondary" href="mailto:@a.Email?subject=@Uri.EscapeDataString($"Student Portal Credentials (10-Min Link) - {sum.Student.RegistrationNo}")&body=@Uri.EscapeDataString(mailtoBody)"><i class="bi bi-envelope-arrow-up me-1"></i>Mail App</a>
+                            }
+                        }
+                        <a class="btn btn-sm btn-outline-secondary" asp-area="Admin" asp-controller="Users" asp-action="Index" asp-route-tab="students" asp-route-q="@sum.Student.RegistrationNo"><i class="bi bi-people me-1"></i>User Account</a>
+                    </div>
+                </div>
+            </div>
+        }
+        else if (a.Status == AdmissionStatus.Rejected)
+        {
+            <div class="card mb-3 border-danger">
+                <div class="card-header bg-danger-subtle text-danger fw-bold"><i class="bi bi-x-octagon me-2"></i>Application Rejected</div>
+                <div class="card-body">
+                    <p class="small mb-3"><strong>Reason:</strong> @(a.RejectionReason ?? a.Remarks ?? "Rejected by administration.")</p>
+                    <p class="small text-muted mb-3">Rejected applications cannot be converted into registered students unless reopened for review.</p>
+                    <form method="post" asp-area="Admin" asp-controller="Admissions" asp-action="Reopen" asp-route-id="@a.Id">
+                        <div class="mb-2">
+                            <input class="form-control form-control-sm" name="adminNotes" placeholder="Reason for reopening (optional)..." />
+                        </div>
+                        <button class="btn btn-sm btn-outline-primary w-100"><i class="bi bi-arrow-counterclockwise me-1"></i>Reopen for Review</button>
+                    </form>
+                </div>
+            </div>
+        }
+        else
+        {
+            var enrollConfirmMsg = $"You are about to enroll this applicant in {(a.Department?.Name ?? "Selected Department")} / {(a.Course?.Name ?? "Selected Program")}. All other active department applications belonging to this applicant in the same admission session will automatically be closed. This action will finalize the applicant's department selection. Do you want to continue?";
+
+            @if (Model.IsAlreadyEnrolledElsewhere)
+            {
+                <div class="alert alert-warning border-warning shadow-sm mb-3">
+                    <h6 class="fw-bold mb-1 text-warning-emphasis"><i class="bi bi-exclamation-triangle-fill me-2"></i>Applicant Already Enrolled in Another Department</h6>
+                    <p class="small mb-1">
+                        This applicant has already been enrolled in <strong>@(Model.EnrolledSiblingApplication?.Department?.Name) / @(Model.EnrolledSiblingApplication?.Course?.Name)</strong> (Application ID: <code>@(Model.EnrolledSiblingApplication?.ApplicationNo)</code>, Registration No: <code>@(Model.EnrolledSiblingApplication?.RegistrationNo)</code>).
+                    </p>
+                    <p class="small mb-0 text-muted">
+                        Under College Admission Policy, an applicant may only hold one enrolled department seat per admission session. Enrollment for this application is disabled.
+                    </p>
+                </div>
+            }
+            else if (a.Status == AdmissionStatus.Approved)
+            {
+                <!-- Step 2: Convert Approved Application into Student Record -->
+                <div class="card mb-3 border-success shadow-sm">
+                    <div class="card-header bg-success text-white fw-bold">
+                        <i class="bi bi-person-check-fill me-2"></i>Convert Approved Application to Student
+                    </div>
+                    <div class="card-body">
+                        <p class="small text-muted">Runs in a single PostgreSQL transaction: creates Student record, generates Registration No &amp; secure Student login, enrolls semester subjects, creates selected fee invoices, and automatically closes any other active department applications.</p>
+                        <form method="post" asp-area="Admin" asp-controller="Admissions" asp-action="Enroll" asp-route-id="@a.Id" data-confirm="@enrollConfirmMsg">
+                            @await Html.PartialAsync("_EnrollFields", Model)
+                            <button class="btn btn-success w-100 fw-bold mt-2"><i class="bi bi-mortarboard-fill me-1"></i>Create Student &amp; Complete Enrollment</button>
+                        </form>
+                    </div>
+                </div>
+            }
+            else
+            {
+                <!-- Review Actions for Pending / UnderReview / CorrectionRequested -->
+                <div class="card mb-3">
+                    <div class="card-header fw-bold"><i class="bi bi-clipboard2-check me-2 text-primary"></i>Application Review Actions</div>
+                    <div class="card-body d-flex flex-column gap-3">
+                        @if (a.Status != AdmissionStatus.UnderReview)
+                        {
+                            <form method="post" asp-area="Admin" asp-controller="Admissions" asp-action="MarkUnderReview" asp-route-id="@a.Id">
+                                <input class="form-control form-control-sm mb-2" name="adminNotes" placeholder="Review note (optional)..." />
+                                <button class="btn btn-sm btn-info w-100 fw-semibold"><i class="bi bi-hourglass-split me-1"></i>Mark Under Review</button>
+                            </form>
+                        }
+
+                        <form method="post" asp-area="Admin" asp-controller="Admissions" asp-action="Approve" asp-route-id="@a.Id">
+                            <input class="form-control form-control-sm mb-2" name="adminNotes" placeholder="Approval note (optional)..." />
+                            <button class="btn btn-sm btn-success w-100 fw-semibold"><i class="bi bi-patch-check me-1"></i>Approve Application (Ready for Enrollment)</button>
+                        </form>
+
+                        <hr class="my-1" />
+
+                        <form method="post" asp-area="Admin" asp-controller="Admissions" asp-action="RequestCorrections" asp-route-id="@a.Id">
+                            <label class="form-label small fw-semibold mb-1">Request Corrections from Applicant</label>
+                            <textarea class="form-control form-control-sm mb-2" rows="2" name="correctionNotes" required placeholder="Specify missing/incorrect documents or details...">@a.CorrectionNotes</textarea>
+                            <button class="btn btn-sm btn-warning w-100 fw-semibold"><i class="bi bi-pencil-square me-1"></i>Request Corrections</button>
+                        </form>
+
+                        <hr class="my-1" />
+
+                        <form method="post" asp-area="Admin" asp-controller="Admissions" asp-action="Reject" asp-route-id="@a.Id"
+                              data-confirm="Reject application @a.ApplicationNo?">
+                            <label class="form-label small fw-semibold mb-1 text-danger">Reject Application</label>
+                            <textarea class="form-control form-control-sm mb-2" rows="2" name="rejectionReason" required placeholder="Reason for rejection (visible to applicant)..."></textarea>
+                            <button class="btn btn-sm btn-outline-danger w-100"><i class="bi bi-x-circle me-1"></i>Reject Application</button>
+                        </form>
+                    </div>
+                </div>
+
+                @if (!Model.IsAlreadyEnrolledElsewhere)
+                {
+                    <!-- Optional 1-Click Atomic Approve & Enroll -->
+                    <div class="card border-primary">
+                        <div class="card-header bg-primary-subtle text-primary-emphasis fw-bold">
+                            <i class="bi bi-lightning-charge-fill me-1"></i>Quick Approve &amp; Enroll Student (Atomic)
+                        </div>
+                        <div class="card-body">
+                            <form method="post" asp-area="Admin" asp-controller="Admissions" asp-action="ApproveAndEnroll" asp-route-id="@a.Id" data-confirm="@enrollConfirmMsg">
+                                @await Html.PartialAsync("_EnrollFields", Model)
+                                <button class="btn btn-primary w-100 fw-semibold mt-2"><i class="bi bi-check2-circle me-1"></i>Approve &amp; Enroll Student Now</button>
+                            </form>
+                        </div>
+                    </div>
+                }
+            }
+        }
+    </div>
+</div>
+
+<!-- In-Page Document Preview Modal (prevents opening a new tab without a Back button) -->
+<div class="modal fade" id="docViewerModal" tabindex="-1" aria-labelledby="docViewerModalLabel" aria-hidden="true">
+    <div class="modal-dialog modal-xl modal-dialog-centered modal-dialog-scrollable">
+        <div class="modal-content">
+            <div class="modal-header d-flex align-items-center justify-content-between gap-2">
+                <div class="d-flex align-items-center gap-2 flex-wrap">
+                    <button type="button" class="btn btn-sm btn-outline-secondary" data-bs-dismiss="modal">
+                        <i class="bi bi-arrow-left me-1"></i>Back to Application
+                    </button>
+                    <div>
+                        <h5 class="modal-title mb-0" id="docViewerModalLabel">Document Preview</h5>
+                        <div class="small text-muted" id="docViewerFileName"></div>
+                    </div>
+                </div>
+                <button type="button" class="btn-close ms-2" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body text-center bg-body-tertiary p-3" style="min-height:360px;">
+                <div id="docViewerLoading" class="py-5 text-muted d-none">
+                    <div class="spinner-border text-primary mb-2" role="status"></div>
+                    <div class="small">Loading document preview...</div>
+                </div>
+                <img id="docViewerImg" src="" alt="Uploaded document preview" class="img-fluid rounded shadow-sm mx-auto d-none" style="max-height:74vh;object-fit:contain;" />
+                <iframe id="docViewerFrame" src="" title="Uploaded document preview" class="w-100 rounded border bg-white d-none" style="height:74vh;"></iframe>
+                <div id="docViewerFallback" class="py-5 d-none">
+                    <i class="bi bi-file-earmark-text fs-1 text-muted d-block mb-2"></i>
+                    <p class="text-muted small mb-3">Inline preview is not available for this file format.</p>
+                    <a id="docViewerFallbackDownload" href="#" class="btn btn-primary btn-sm">
+                        <i class="bi bi-download me-1"></i>Download Document
+                    </a>
+                </div>
+            </div>
+            <div class="modal-footer justify-content-between">
+                <button type="button" class="btn btn-secondary btn-sm" data-bs-dismiss="modal">
+                    <i class="bi bi-arrow-left me-1"></i>Back to Application
+                </button>
+                <a id="docViewerDownloadBtn" href="#" class="btn btn-outline-primary btn-sm">
+                    <i class="bi bi-download me-1"></i>Download
+                </a>
+            </div>
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+<script>
+(function () {
+    const modalEl = document.getElementById('docViewerModal');
+    if (!modalEl) return;
+    const modal = new bootstrap.Modal(modalEl);
+    const titleEl = document.getElementById('docViewerModalLabel');
+    const fileEl = document.getElementById('docViewerFileName');
+    const loadingEl = document.getElementById('docViewerLoading');
+    const imgEl = document.getElementById('docViewerImg');
+    const frameEl = document.getElementById('docViewerFrame');
+    const fallbackEl = document.getElementById('docViewerFallback');
+    const downloadBtn = document.getElementById('docViewerDownloadBtn');
+    const fallbackDownload = document.getElementById('docViewerFallbackDownload');
+
+    function resetViewer() {
+        loadingEl.classList.add('d-none');
+        imgEl.classList.add('d-none');
+        imgEl.removeAttribute('src');
+        frameEl.classList.add('d-none');
+        frameEl.removeAttribute('src');
+        fallbackEl.classList.add('d-none');
+    }
+
+    modalEl.addEventListener('hidden.bs.modal', resetViewer);
+
+    document.addEventListener('click', function (e) {
+        const btn = e.target.closest('.js-view-doc');
+        if (!btn) return;
+        e.preventDefault();
+        resetViewer();
+
+        const url = btn.dataset.docUrl || '';
+        const dlUrl = btn.dataset.downloadUrl || url;
+        const title = btn.dataset.docTitle || 'Document Preview';
+        const fileName = btn.dataset.docFilename || '';
+        const contentType = (btn.dataset.docContentType || '').toLowerCase();
+        const lowerName = fileName.toLowerCase();
+
+        titleEl.textContent = title;
+        fileEl.textContent = fileName;
+        downloadBtn.href = dlUrl;
+        fallbackDownload.href = dlUrl;
+
+        const isImage = contentType.startsWith('image/') || /\.(jpg|jpeg|png|gif|webp|bmp|svg)$/.test(lowerName);
+        const isPdf = contentType.includes('pdf') || /\.pdf$/.test(lowerName);
+
+        if (isImage) {
+            loadingEl.classList.remove('d-none');
+            imgEl.onload = function () {
+                loadingEl.classList.add('d-none');
+                imgEl.classList.remove('d-none');
+            };
+            imgEl.onerror = function () {
+                loadingEl.classList.add('d-none');
+                fallbackEl.classList.remove('d-none');
+            };
+            imgEl.src = url;
+        } else if (isPdf) {
+            loadingEl.classList.remove('d-none');
+            frameEl.onload = function () {
+                loadingEl.classList.add('d-none');
+                frameEl.classList.remove('d-none');
+            };
+            frameEl.src = url;
+        } else {
+            fallbackEl.classList.remove('d-none');
+        }
+
+        modal.show();
+    });
+})();
+</script>
+}

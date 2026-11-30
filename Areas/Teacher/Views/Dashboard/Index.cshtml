@@ -1,0 +1,229 @@
+@model CollegeMS.TeacherArea.TeacherDashVm
+@using CollegeMS.Models
+@{ ViewData["Title"] = "Teacher Dashboard"; }
+<div class="page-head">
+    <h1>Welcome, @(Model.Teacher?.FullName ?? User.Identity?.Name)</h1>
+    <div class="d-flex gap-2">
+        @if (User.IsInRole(Roles.HOD))
+        {
+            <a class="btn btn-sm btn-outline-secondary" asp-area="HOD" asp-controller="Dashboard" asp-action="Index"><i class="bi bi-diagram-3 me-1"></i>HOD Mode</a>
+        }
+        <a class="btn btn-sm btn-outline-secondary" asp-area="Teacher" asp-controller="Profile" asp-action="Index"><i class="bi bi-person-bounding-box me-1"></i>My Profile &amp; Photo</a>
+        @if (Model.Teacher != null)
+        {
+            if (Model.AbsentToday)
+            {
+                <form method="post" asp-area="Teacher" asp-controller="Dashboard" asp-action="UndoAbsent" class="d-inline">
+                    <button type="submit" class="btn btn-sm btn-outline-success"><i class="bi bi-arrow-counterclockwise me-1"></i>I am Present Today</button>
+                </form>
+            }
+            else
+            {
+                <button type="button" class="btn btn-sm btn-outline-danger" data-bs-toggle="modal" data-bs-target="#absentModal"><i class="bi bi-person-x me-1"></i>Mark Absent Today</button>
+            }
+        }
+        <a class="btn btn-sm btn-primary" asp-area="Teacher" asp-controller="Attendance" asp-action="Mark"><i class="bi bi-check2-square me-1"></i>Mark Attendance</a>
+        <a class="btn btn-sm btn-outline-primary" asp-area="Teacher" asp-controller="Examinations" asp-action="Marks"><i class="bi bi-pencil-square me-1"></i>Enter Marks</a>
+    </div>
+</div>
+
+@if (Model.AbsentToday)
+{
+    <div class="alert alert-warning border-warning shadow-sm mb-3">
+        <i class="bi bi-person-x-fill me-2"></i><strong>You are marked absent today.</strong>
+        Your classes today are shown as <b>Cancelled</b> to students and are not counted as lectures held, so nobody's attendance percentage is affected.
+        @if (!string.IsNullOrWhiteSpace(Model.AbsentNote)) { <div class="small mt-1">Note: @Model.AbsentNote</div> }
+    </div>
+}
+
+@if (Model.Teacher != null && !Model.AbsentToday)
+{
+    <div class="modal fade" id="absentModal" tabindex="-1" aria-hidden="true">
+        <div class="modal-dialog"><div class="modal-content">
+            <form method="post" asp-area="Teacher" asp-controller="Dashboard" asp-action="MarkAbsent">
+                <div class="modal-header"><h5 class="modal-title">Mark yourself absent today</h5><button type="button" class="btn-close" data-bs-dismiss="modal"></button></div>
+                <div class="modal-body">
+                    <p class="small text-muted mb-2">All your classes today will be shown to students as <b>Cancelled</b>. They will not count as lectures held, so student attendance is not reduced.</p>
+                    <label class="form-label small fw-bold">Reason (optional)</label>
+                    <input type="text" name="note" maxlength="250" class="form-control" placeholder="e.g. Sick leave" />
+                </div>
+                <div class="modal-footer"><button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancel</button><button type="submit" class="btn btn-danger">Mark Absent</button></div>
+            </form>
+        </div></div>
+    </div>
+}
+
+@if (Model.Teacher == null)
+{
+    <div class="alert alert-warning">Your account is not linked to a teacher profile yet. Ask the administrator to link your user email in the Teachers module.</div>
+}
+
+@if (Model.StruckOffStudents.Count > 0)
+{
+    <div class="alert alert-danger border-danger shadow-sm mb-3">
+        <div class="d-flex justify-content-between align-items-center mb-1">
+            <strong><i class="bi bi-exclamation-octagon-fill me-2"></i>Struck Off Students (@Model.StruckOffStudents.Count) &mdash; 10+ Days Absent</strong>
+            <a class="btn btn-sm btn-danger" asp-area="Teacher" asp-controller="Students" asp-action="Index" asp-route-Status="StruckOff">Manage Struck Off</a>
+        </div>
+        <div class="small">
+            @string.Join(", ", Model.StruckOffStudents.Select(s => $"{s.FullName} (Roll: {s.RollNo ?? s.RegistrationNo})"))
+        </div>
+    </div>
+}
+
+@if (Model.Teacher != null && (Model.IsMultiDepartment || Model.Semesters.Count > 0))
+{
+    <div class="card mb-3 shadow-sm">
+        <div class="card-body py-2">
+            <form method="get" class="row g-2 align-items-end" asp-area="Teacher" asp-controller="Dashboard" asp-action="Index">
+                @if (Model.IsMultiDepartment)
+                {
+                    <div class="col-12 col-md-4">
+                        <label class="form-label small text-muted mb-1"><i class="bi bi-building me-1"></i>Department (@Model.AssignedDepartments.Count assigned)</label>
+                        <select class="form-select form-select-sm" name="departmentId" onchange="this.form.submit()">
+                            <option value="">All My Departments</option>
+                            @foreach (var d in Model.AssignedDepartments)
+                            {
+                                <option value="@d.Id" selected="@(Model.SelectedDepartmentId == d.Id)">@d.Name</option>
+                            }
+                        </select>
+                    </div>
+                }
+                else if (Model.AssignedDepartments.Count == 1)
+                {
+                    <div class="col-12 col-md-4">
+                        <label class="form-label small text-muted mb-1"><i class="bi bi-building me-1"></i>Department</label>
+                        <div class="form-control form-control-sm bg-body-tertiary fw-semibold">@Model.AssignedDepartments[0].Name</div>
+                    </div>
+                }
+                <div class="col-12 col-md-3">
+                    <label class="form-label small text-muted mb-1"><i class="bi bi-layers me-1"></i>Semester</label>
+                    <select class="form-select form-select-sm" name="semesterId" onchange="this.form.submit()">
+                        <option value="">All Semesters</option>
+                        @foreach (var s in Model.Semesters)
+                        {
+                            <option value="@s.Id" selected="@(Model.SelectedSemesterId == s.Id)">@s.Name</option>
+                        }
+                    </select>
+                </div>
+                @if ((Model.IsMultiDepartment && Model.SelectedDepartmentId.HasValue) || Model.SelectedSemesterId.HasValue)
+                {
+                    <div class="col-auto">
+                        <a class="btn btn-sm btn-outline-secondary" asp-area="Teacher" asp-controller="Dashboard" asp-action="Index"><i class="bi bi-x-circle me-1"></i>Reset</a>
+                    </div>
+                }
+            </form>
+        </div>
+    </div>
+}
+
+<div class="row g-3 mb-3">
+    <div class="col-6 col-lg-3"><div class="stat-card bg-g1"><div class="label">Assigned Subjects</div><div class="value">@Model.Subjects.Count</div><i class="bi bi-book"></i></div></div>
+    <div class="col-6 col-lg-3"><div class="stat-card bg-g2"><div class="label">My Students</div><div class="value">@Model.StudentCount</div><i class="bi bi-mortarboard"></i></div></div>
+    <div class="col-6 col-lg-3"><div class="stat-card bg-g5"><div class="label">Today's Classes</div><div class="value">@Model.Today.Count</div><i class="bi bi-clock"></i></div></div>
+    <div class="col-6 col-lg-3">
+        <div class="stat-card bg-g4">
+            <div class="label">@(Model.IsMultiDepartment ? $"Departments ({Model.AssignedDepartments.Count})" : "Department")</div>
+            <div class="value fs-6">@(Model.IsMultiDepartment ? string.Join(", ", Model.AssignedDepartments.Select(d => d.Code)) : (Model.Teacher?.Department?.Name ?? "-"))</div>
+            <i class="bi bi-building"></i>
+        </div>
+    </div>
+</div>
+
+<div class="row g-3">
+    <div class="col-lg-6">
+        <div class="card h-100">
+            <div class="card-header d-flex justify-content-between"><span>Today's Schedule (@DateTime.Today.DayOfWeek)</span><a class="small" asp-area="Teacher" asp-controller="Timetables" asp-action="Index">Full timetable</a></div>
+            <div class="table-responsive"><table class="table table-sm align-middle">
+                <thead><tr><th>Period</th><th>Time</th><th>Subject</th><th>Section</th><th>Room</th></tr></thead>
+                <tbody>
+                @foreach (var t in Model.Today)
+                {
+                    <tr class="@(Model.AbsentToday ? "text-decoration-line-through text-muted" : "")"><td>#@t.Period</td><td>@t.StartTime.ToString("HH:mm")-@t.EndTime.ToString("HH:mm")</td><td>@(t.Subject?.Name) @if (Model.AbsentToday) { <span class="badge bg-danger ms-1 text-decoration-none">Cancelled</span> }</td><td>@(t.Section?.Name ?? "All")</td><td>@(t.Classroom?.Name ?? "-")</td></tr>
+                }
+                @if (Model.Today.Count == 0) { <tr><td colspan="5" class="text-muted text-center py-3">No classes scheduled today.</td></tr> }
+                </tbody>
+            </table></div>
+        </div>
+    </div>
+    <div class="col-lg-6">
+        <div class="card h-100">
+            <div class="card-header d-flex justify-content-between"><span>My Assigned Subjects</span><a class="small" asp-area="Teacher" asp-controller="Subjects" asp-action="Index">View all</a></div>
+            <div class="table-responsive"><table class="table table-sm align-middle">
+                <thead><tr><th>Code</th><th>Subject</th><th>Program</th><th>Credits</th><th class="text-end">Action</th></tr></thead>
+                <tbody>
+                @foreach (var s in Model.Subjects)
+                {
+                    <tr><td>@s.Code</td><td>@s.Name</td><td>@s.Course?.Name</td><td>@s.CreditHours</td>
+                    <td class="text-end"><a class="btn btn-sm btn-outline-primary" asp-area="Teacher" asp-controller="Attendance" asp-action="Mark" asp-route-subjectId="@s.Id">Attendance</a></td></tr>
+                }
+                @if (Model.Subjects.Count == 0) { <tr><td colspan="5" class="text-muted text-center py-3">No subjects assigned yet.</td></tr> }
+                </tbody>
+            </table></div>
+        </div>
+    </div>
+    <div class="col-12">
+        <div class="card">
+            <div class="card-header d-flex justify-content-between align-items-center">
+                <span><i class="bi bi-calendar-event me-1 text-primary"></i>Announced Exam Schedule &amp; Invigilation Duties</span>
+                <div class="d-flex align-items-center gap-2">
+                    @if (Model.UpcomingExams.Any(e => e.Date == DateOnly.FromDateTime(DateTime.Today)))
+                    {
+                        <span class="badge bg-danger">PAPER TODAY</span>
+                    }
+                    <a class="small text-decoration-none" asp-area="Teacher" asp-controller="ExamSchedules" asp-action="Index">Full Duty Schedule &rarr;</a>
+                </div>
+            </div>
+            <div class="table-responsive"><table class="table table-sm align-middle mb-0">
+                <thead><tr><th>Date</th><th>Time</th><th>Examination</th><th>Subject</th><th>Room</th><th>Duty</th></tr></thead>
+                <tbody>
+                @foreach (var e in Model.UpcomingExams)
+                {
+                    var isToday = e.Date == DateOnly.FromDateTime(DateTime.Today);
+                    var isInvigilator = Model.Teacher != null && e.InvigilatorTeacherId == Model.Teacher.Id;
+                    <tr class="@(isToday ? "table-danger fw-semibold" : "")">
+                        <td>
+                            @e.Date.ToString("dd MMM (ddd)")
+                            @if (isToday) { <span class="badge bg-danger ms-1">Today</span> }
+                        </td>
+                        <td>@e.StartTime.ToString("HH:mm")-@e.EndTime.ToString("HH:mm")</td>
+                        <td>@e.Examination?.Name</td>
+                        <td>@e.Subject?.Name <span class="small text-muted">(@e.Subject?.Code)</span></td>
+                        <td>@(e.Classroom?.Name ?? "-")</td>
+                        <td>
+                            @if (isInvigilator)
+                            {
+                                <span class="badge bg-primary">Invigilator</span>
+                            }
+                            else if (Model.Teacher != null && e.Subject?.TeacherId == Model.Teacher.Id)
+                            {
+                                <span class="badge bg-info-subtle text-info-emphasis">Subject Teacher</span>
+                            }
+                            else
+                            {
+                                <span class="badge bg-secondary-subtle text-secondary-emphasis">Department Paper</span>
+                            }
+                        </td>
+                    </tr>
+                }
+                @if (Model.UpcomingExams.Count == 0) { <tr><td colspan="6" class="text-muted text-center py-3">No announced exam papers scheduled.</td></tr> }
+                </tbody>
+            </table></div>
+        </div>
+    </div>
+    <div class="col-12">
+        <div class="card">
+            <div class="card-header">Recent Notices</div>
+            <div class="list-group list-group-flush">
+                @foreach (var n in Model.Notices)
+                {
+                    <div class="list-group-item bg-transparent">
+                        <div class="d-flex justify-content-between"><strong>@n.Title</strong><small class="text-muted">@n.PublishedOn.ToString("dd MMM yyyy")</small></div>
+                        <div class="small text-muted">@n.Body</div>
+                    </div>
+                }
+                @if (Model.Notices.Count == 0) { <div class="card-body text-muted">No notices.</div> }
+            </div>
+        </div>
+    </div>
+</div>

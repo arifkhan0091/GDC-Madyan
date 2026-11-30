@@ -1,0 +1,460 @@
+/* ==========================================================================
+   GOVERNMENT DEGREE COLLEGE MADYAN SWAT — GLOBAL INSTITUTIONAL DESIGN SYSTEM
+   GIKI-Inspired Premium University Design & Enterprise ERP Design Language
+   "ربِّ زِدْنِي عِلْماً" (Est. 2006)
+   ========================================================================== */
+
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=Noto+Nastaliq+Urdu:wght@400;700&family=Amiri:ital,wght@0,400;0,700;1,400&display=swap');
+
+:root {
+    /* Institutional Brand Color Tokens */
+    --gdc-emerald-dark: #063B13;
+    --gdc-emerald-primary: #0B6623;
+    --gdc-emerald-light: #EAF4EC;
+    --gdc-gold-accent: #D4AF37;
+    --gdc-gold-soft: #FDF6E2;
+    --gdc-slate-dark: #0F172A;
+    --gdc-slate: #475569;
+    --gdc-surface-bg: #F8FAFC;
+    --gdc-white: #FFFFFF;
+    --gdc-border: #E2E8F0;
+    --gdc-danger: #DC2626;
+    --gdc-success: #15803D;
+    --gdc-warning: #D97706;
+    --gdc-info: #0284C7;
+
+    /* Semantic Mappings */
+    --brand: var(--gdc-emerald-primary);
+    --brand-dark: var(--gdc-emerald-dark);
+    --accent: var(--gdc-gold-accent);
+    --accent-soft: var(--gdc-gold-soft);
+    
+    /* Global Typography */
+    --font-sans: 'Inter', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+    --font-urdu: 'Noto Nastaliq Urdu', serif;
+    --font-arabic: 'Amiri', 'Traditional Arabic', serif;
+
+    /* Global Shadows & Elevation */
+    --gdc-shadow-sm: 0 1px 3px rgba(15, 23, 42, 0.08);
+    --gdc-shadow-md: 0 4px 12px rgba(15, 23, 42, 0.08);
+    --gdc-shadow-lg: 0 12px 28px rgba(6, 59, 19, 0.12);
+    --gdc-radius-sm: 6px;
+    --gdc-radius-md: 10px;
+    --gdc-radius-lg: 16px;
+    --gdc-radius-pill: 9999px;
+}
+
+/* Dark Theme Overrides */
+:is([data-theme="dark"], [data-theme="black"], [data-pub-theme="dark"], [data-pub-theme="black"], [data-bs-theme="dark"], .theme-dark, .theme-black),
+:is([data-pub-theme="dark"], [data-pub-theme="black"], [data-theme="dark"], [data-theme="black"], .theme-dark, .theme-black),
+:is([data-bs-theme="dark"], [data-theme="dark"], [data-theme="black"], .theme-dark, .theme-black) {
+    --gdc-surface-bg: #090D16;
+    --gdc-white: #111827;
+    --gdc-slate-dark: #F8FAFC;
+    --gdc-slate: #94A3B8;
+    --gdc-border: #1F2937;
+    --gdc-emerald-light: rgba(11, 102, 35, 0.18);
+    --gdc-gold-soft: rgba(212, 175, 55, 0.15);
+    --gdc-shadow-sm: 0 1px 3px rgba(0, 0, 0, 0.4);
+    --gdc-shadow-md: 0 4px 14px rgba(0, 0, 0, 0.35);
+    --gdc-shadow-lg: 0 12px 30px rgba(0, 0, 0, 0.55);
+}
+
+/* Base resets & typography */
+html, body {
+    font-family: var(--font-sans);
+    color: var(--gdc-slate-dark);
+    background-color: var(--gdc-surface-bg);
+    letter-spacing: -0.011em;
+    -webkit-font-smoothing: antialiased;
+}
+
+.motto-arabic {
+    font-family: var(--font-arabic);
+    direction: rtl;
+    letter-spacing: 0;
+}
+
+.urdu-text {
+    font-family: var(--font-urdu);
+    direction: rtl;
+    line-height: 1.8;
+}
+
+/* Form Focus Styling with Emerald Focus Rings */
+.form-control:focus,
+.form-select:focus,
+.gdc-form-control:focus {
+    border-color: var(--gdc-emerald-primary) !important;
+    box-shadow: 0 0 0 0.25rem rgba(11, 102, 35, 0.22) !important;
+}
+
+.form-check-input:checked {
+    background-color: var(--gdc-emerald-primary) !important;
+    border-color: var(--gdc-emerald-primary) !important;
+}
+
+/* ==========================================================================
+   REUSABLE GDC CORE DESIGN SYSTEM COMPONENTS
+   ========================================================================== */
+
+/* 1. Page Header & Title */
+.gdc-page-header {
+    background: linear-gradient(135deg, var(--gdc-emerald-dark) 0%, var(--gdc-emerald-primary) 100%);
+    color: #ffffff;
+    padding: 2.25rem 1.5rem;
+    border-radius: var(--gdc-radius-lg);
+    box-shadow: var(--gdc-shadow-md);
+    margin-bottom: 2rem;
+    position: relative;
+    overflow: hidden;
+}
+
+.gdc-page-header::after {
+    content: "";
+    position: absolute;
+    width: 250px;
+    height: 250px;
+    right: -60px;
+    top: -80px;
+    border-radius: 50%;
+    background: radial-gradient(circle, rgba(212, 175, 55, 0.20), transparent 70%);
+    pointer-events: none;
+}
+
+.gdc-page-title {
+    font-size: 1.75rem;
+    font-weight: 700;
+    letter-spacing: -0.02em;
+    color: #ffffff;
+    margin-bottom: 0.35rem;
+}
+
+/* 2. Inner Hero Banner */
+.gdc-inner-hero {
+    background: linear-gradient(135deg, var(--gdc-emerald-dark) 0%, #0c4d1d 60%, var(--gdc-emerald-primary) 100%);
+    color: #ffffff;
+    padding: 3rem 1.5rem;
+    border-radius: var(--gdc-radius-lg);
+    margin-bottom: 2.5rem;
+    box-shadow: var(--gdc-shadow-lg);
+    position: relative;
+    overflow: hidden;
+}
+
+.gdc-inner-hero::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: radial-gradient(circle at 90% 10%, rgba(212, 175, 55, 0.22), transparent 50%);
+    pointer-events: none;
+}
+
+/* 3. Institutional Breadcrumb */
+.gdc-breadcrumb {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.5rem;
+    padding: 0.45rem 1rem;
+    border-radius: var(--gdc-radius-pill);
+    background: rgba(255, 255, 255, 0.12);
+    backdrop-filter: blur(8px);
+    border: 1px solid rgba(255, 255, 255, 0.2);
+    font-size: 0.85rem;
+    color: rgba(255, 255, 255, 0.85);
+    margin-bottom: 1rem;
+}
+
+.gdc-breadcrumb a {
+    color: #ffffff;
+    text-decoration: none;
+    font-weight: 500;
+    transition: color 0.15s ease;
+}
+
+.gdc-breadcrumb a:hover {
+    color: var(--gdc-gold-accent);
+}
+
+.gdc-breadcrumb .separator {
+    color: rgba(255, 255, 255, 0.5);
+}
+
+.gdc-breadcrumb .active {
+    color: var(--gdc-gold-accent);
+    font-weight: 600;
+}
+
+/* 4. Section Card */
+.gdc-section-card {
+    background-color: var(--gdc-white);
+    border: 1px solid var(--gdc-border);
+    border-radius: var(--gdc-radius-lg);
+    box-shadow: var(--gdc-shadow-sm);
+    padding: 1.75rem;
+    margin-bottom: 1.75rem;
+    transition: box-shadow 0.2s ease, border-color 0.2s ease;
+}
+
+.gdc-section-card:hover {
+    box-shadow: var(--gdc-shadow-md);
+    border-color: rgba(11, 102, 35, 0.25);
+}
+
+/* 5. Enterprise GDC Table */
+.gdc-table,
+.table.admin-table {
+    width: 100%;
+    margin-bottom: 1rem;
+    border-collapse: separate;
+    border-spacing: 0;
+    border: 1px solid var(--gdc-border);
+    border-radius: var(--gdc-radius-md);
+    overflow: hidden;
+}
+
+.gdc-table thead,
+.table.admin-table thead {
+    background: linear-gradient(135deg, var(--gdc-emerald-dark) 0%, var(--gdc-emerald-primary) 100%) !important;
+    color: #ffffff !important;
+}
+
+.gdc-table thead th,
+.table.admin-table thead th {
+    background: transparent !important;
+    color: #ffffff !important;
+    font-weight: 600;
+    font-size: 0.84rem;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    padding: 0.85rem 1rem;
+    border: none !important;
+    white-space: nowrap;
+}
+
+.gdc-table tbody td,
+.table.admin-table tbody td {
+    padding: 0.85rem 1rem;
+    vertical-align: middle;
+    font-size: 0.9rem;
+    border-top: 1px solid var(--gdc-border);
+    color: var(--gdc-slate-dark);
+}
+
+.gdc-table tbody tr:hover,
+.table.admin-table tbody tr:hover {
+    background-color: var(--gdc-emerald-light) !important;
+}
+
+:is([data-theme="dark"], [data-theme="black"], [data-pub-theme="dark"], [data-pub-theme="black"], [data-bs-theme="dark"], .theme-dark, .theme-black) .gdc-table tbody tr:hover,
+:is([data-theme="dark"], [data-theme="black"], [data-pub-theme="dark"], [data-pub-theme="black"], [data-bs-theme="dark"], .theme-dark, .theme-black) .table.admin-table tbody tr:hover {
+    background-color: rgba(11, 102, 35, 0.25) !important;
+}
+
+/* 6. Status Badges */
+.gdc-status-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    padding: 0.3rem 0.75rem;
+    font-size: 0.78rem;
+    font-weight: 600;
+    border-radius: var(--gdc-radius-pill);
+    letter-spacing: 0.02em;
+    white-space: nowrap;
+}
+
+.gdc-status-badge.badge-approved,
+.gdc-status-badge.badge-enrolled,
+.gdc-status-badge.badge-active,
+.gdc-status-badge.badge-paid {
+    background-color: var(--gdc-emerald-light);
+    color: var(--gdc-emerald-primary);
+    border: 1px solid rgba(11, 102, 35, 0.25);
+}
+
+.gdc-status-badge.badge-pending {
+    background-color: var(--gdc-gold-soft);
+    color: #92400e;
+    border: 1px solid rgba(212, 175, 55, 0.35);
+}
+
+.gdc-status-badge.badge-rejected,
+.gdc-status-badge.badge-inactive,
+.gdc-status-badge.badge-unpaid {
+    background-color: #fef2f2;
+    color: var(--gdc-danger);
+    border: 1px solid rgba(220, 38, 38, 0.25);
+}
+
+/* 7. Buttons */
+.gdc-primary-btn,
+.btn-primary.gdc-btn {
+    background: linear-gradient(135deg, var(--gdc-emerald-primary) 0%, var(--gdc-emerald-dark) 100%) !important;
+    color: #ffffff !important;
+    border: none !important;
+    font-weight: 600;
+    padding: 0.55rem 1.35rem;
+    border-radius: var(--gdc-radius-md);
+    box-shadow: 0 4px 12px rgba(11, 102, 35, 0.25);
+    transition: all 0.2s ease;
+    display: inline-flex;
+    align-items: center;
+    gap: 0.5rem;
+}
+
+.gdc-primary-btn:hover,
+.btn-primary.gdc-btn:hover {
+    background: linear-gradient(135deg, #0f802d 0%, #063B13 100%) !important;
+    transform: translateY(-1px);
+    box-shadow: 0 6px 16px rgba(11, 102, 35, 0.35);
+}
+
+.gdc-secondary-btn {
+    background: transparent;
+    color: var(--gdc-gold-accent);
+    border: 1.5px solid var(--gdc-gold-accent);
+    font-weight: 600;
+    padding: 0.55rem 1.35rem;
+    border-radius: var(--gdc-radius-md);
+    transition: all 0.2s ease;
+    display: inline-flex;
+    align-items: center;
+    gap: 0.5rem;
+}
+
+.gdc-secondary-btn:hover {
+    background: var(--gdc-gold-accent);
+    color: #ffffff;
+    box-shadow: 0 4px 12px rgba(212, 175, 55, 0.25);
+}
+
+/* 8. Dashboard KPI Cards */
+.gdc-dashboard-card,
+.stat-card.gdc-card {
+    background-color: var(--gdc-white);
+    border: 1px solid var(--gdc-border);
+    border-radius: var(--gdc-radius-lg);
+    padding: 1.5rem;
+    box-shadow: var(--gdc-shadow-sm);
+    position: relative;
+    overflow: hidden;
+    transition: transform 0.2s ease, box-shadow 0.2s ease;
+}
+
+.gdc-dashboard-card:hover,
+.stat-card.gdc-card:hover {
+    transform: translateY(-3px);
+    box-shadow: var(--gdc-shadow-md);
+}
+
+.gdc-dashboard-card .card-icon {
+    width: 48px;
+    height: 48px;
+    border-radius: var(--gdc-radius-md);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 1.35rem;
+    background: var(--gdc-emerald-light);
+    color: var(--gdc-emerald-primary);
+}
+
+.gdc-dashboard-card .card-value {
+    font-size: 1.85rem;
+    font-weight: 700;
+    color: var(--gdc-slate-dark);
+    margin-top: 0.5rem;
+    margin-bottom: 0.15rem;
+    line-height: 1.2;
+}
+
+.gdc-dashboard-card .card-label {
+    font-size: 0.85rem;
+    font-weight: 500;
+    color: var(--gdc-slate);
+}
+
+/* 9. Empty State Component */
+.gdc-empty-state {
+    padding: 3rem 1.5rem;
+    text-align: center;
+    color: var(--gdc-slate);
+}
+
+.gdc-empty-state .icon {
+    font-size: 3rem;
+    color: var(--gdc-emerald-primary);
+    opacity: 0.6;
+    margin-bottom: 1rem;
+}
+
+.gdc-empty-state h5 {
+    font-weight: 600;
+    color: var(--gdc-slate-dark);
+}
+
+/* ==========================================================================
+   PRINTABLE DOCUMENT STYLING
+   ========================================================================== */
+@media print {
+    body, .admin-body {
+        background: #ffffff !important;
+        color: #000000 !important;
+        font-size: 12pt;
+    }
+
+    .no-print,
+    .sidebar,
+    .topbar,
+    .admin-footer,
+    .pub-navbar,
+    .pub-topbar,
+    .pub-footer,
+    .btn,
+    #sidebarToggle,
+    #themeToggle {
+        display: none !important;
+    }
+
+    .main-col, .content, .admin-shell {
+        margin: 0 !important;
+        padding: 0 !important;
+        width: 100% !important;
+        max-width: 100% !important;
+    }
+
+    .print-document,
+    .gdc-section-card {
+        box-shadow: none !important;
+        border: none !important;
+        padding: 0 !important;
+    }
+
+    table {
+        page-break-inside: auto !important;
+        width: 100% !important;
+    }
+
+    tr {
+        page-break-inside: avoid !important;
+        page-break-after: auto !important;
+    }
+
+    thead {
+        display: table-header-group !important;
+    }
+
+    .gdc-table thead,
+    .table thead {
+        background: #063B13 !important;
+        color: #ffffff !important;
+        -webkit-print-color-adjust: exact !important;
+        print-color-adjust: exact !important;
+    }
+
+    .gdc-table thead th,
+    .table thead th {
+        color: #ffffff !important;
+    }
+}

@@ -1,0 +1,346 @@
+@model RegisterVm
+@inject SiteService Site
+@{
+    ViewData["Title"] = "Create Account (Sign Up)";
+    var college = Site.Get("CollegeName", "College");
+    var departments = (IEnumerable<CollegeMS.Models.Department>?)ViewBag.Departments ?? Enumerable.Empty<CollegeMS.Models.Department>();
+    var courses = (IEnumerable<CollegeMS.Models.Course>?)ViewBag.Courses ?? Enumerable.Empty<CollegeMS.Models.Course>();
+}
+
+<style>
+    .signup-card {
+        background: var(--pub-card, #ffffff);
+        color: var(--pub-text, #14283d);
+        border: 1px solid var(--pub-border, #dce6f0) !important;
+        border-radius: 18px !important;
+        overflow: hidden;
+    }
+    .signup-header {
+        background: linear-gradient(135deg, var(--gdc-emerald-dark, #063B13) 0%, var(--gdc-emerald-primary, #0B6623) 100%);
+        color: #ffffff;
+    }
+    .role-card-label {
+        display: block;
+        cursor: pointer;
+        border: 2px solid var(--pub-border, #dce6f0);
+        border-radius: 12px;
+        padding: 12px 14px;
+        transition: all 0.2s ease-in-out;
+        background: var(--pub-alt, #f4f7fb);
+        color: var(--pub-text, #14283d);
+        height: 100%;
+    }
+    .role-card-label:hover {
+        border-color: var(--pub-secondary, #457b9d);
+        transform: translateY(-2px);
+    }
+    .role-card-title {
+        color: var(--pub-text, #14283d);
+    }
+    .role-card-sub {
+        color: var(--pub-muted, #5d7083);
+        font-size: 0.75rem;
+    }
+    .btn-check:checked + .role-card-label {
+        border-color: var(--pub-secondary, #1d5c8f);
+        background: rgba(29, 92, 143, 0.14);
+        box-shadow: 0 0 0 1px var(--pub-secondary, #1d5c8f);
+    }
+    :is([data-pub-theme="dark"], [data-pub-theme="black"], [data-theme="dark"], [data-theme="black"], .theme-dark, .theme-black) .btn-check:checked + .role-card-label {
+        border-color: var(--pub-accent, #f4c15d);
+        background: rgba(244, 193, 93, 0.14);
+        box-shadow: 0 0 0 1px var(--pub-accent, #f4c15d);
+    }
+    .role-icon {
+        font-size: 1.5rem;
+        color: var(--pub-secondary, #1d5c8f);
+    }
+    :is([data-pub-theme="dark"], [data-pub-theme="black"], [data-theme="dark"], [data-theme="black"], .theme-dark, .theme-black) .role-icon {
+        color: var(--pub-accent, #f4c15d);
+    }
+</style>
+
+<section class="py-5">
+    <div class="container">
+        <div class="row justify-content-center">
+            <div class="col-md-10 col-lg-8">
+                <div class="card signup-card shadow-lg rounded-4">
+                    <div class="signup-header p-4 text-center">
+                        <div class="rounded-circle bg-white bg-opacity-10 d-inline-flex align-items-center justify-content-center mb-2" style="width:56px;height:56px;border:1px solid rgba(255,255,255,.22);">
+                            <i class="bi bi-person-plus-fill fs-3 text-warning"></i>
+                        </div>
+                        <h3 class="fw-bold mb-1">Create Account (Sign Up)</h3>
+                        <p class="mb-0 opacity-75 small">@college</p>
+                    </div>
+                    <div class="card-body p-4 p-md-5">
+
+                        <div asp-validation-summary="ModelOnly" class="alert alert-danger py-2 small"></div>
+
+                        <form method="post" asp-action="Register" id="registerForm">
+                            <!-- Role Selection -->
+                            <div class="mb-4">
+                                <label class="form-label fw-bold d-block mb-2">
+                                    <i class="bi bi-person-badge me-1"></i>I want to Sign Up as: *
+                                </label>
+                                <div class="row g-2">
+                                    <!-- Student -->
+                                    <div class="col-6 col-md-3">
+                                        <input type="radio" class="btn-check" name="Role" id="roleStudent" value="Student" checked="@(Model.Role == Roles.Student || string.IsNullOrEmpty(Model.Role))" />
+                                        <label class="role-card-label text-center" for="roleStudent">
+                                            <i class="bi bi-mortarboard role-icon d-block mb-1"></i>
+                                            <span class="fw-bold d-block role-card-title small">Student</span>
+                                            <span class="role-card-sub">Admitted student</span>
+                                        </label>
+                                    </div>
+
+                                    <!-- Teacher -->
+                                    <div class="col-6 col-md-3">
+                                        <input type="radio" class="btn-check" name="Role" id="roleTeacher" value="Teacher" checked="@(Model.Role == Roles.Teacher)" />
+                                        <label class="role-card-label text-center" for="roleTeacher">
+                                            <i class="bi bi-person-workspace role-icon d-block mb-1"></i>
+                                            <span class="fw-bold d-block role-card-title small">Teacher</span>
+                                            <span class="role-card-sub">Faculty lecturer</span>
+                                        </label>
+                                    </div>
+
+                                    <!-- HOD -->
+                                    <div class="col-6 col-md-3">
+                                        <input type="radio" class="btn-check" name="Role" id="roleHOD" value="HOD" checked="@(Model.Role == Roles.HOD)" />
+                                        <label class="role-card-label text-center" for="roleHOD">
+                                            <i class="bi bi-award role-icon d-block mb-1"></i>
+                                            <span class="fw-bold d-block role-card-title small">HOD</span>
+                                            <span class="role-card-sub">Department head</span>
+                                        </label>
+                                    </div>
+
+                                    <!-- Accountant -->
+                                    <div class="col-6 col-md-3">
+                                        <input type="radio" class="btn-check" name="Role" id="roleAccountant" value="Accountant" checked="@(Model.Role == Roles.Accountant)" />
+                                        <label class="role-card-label text-center" for="roleAccountant">
+                                            <i class="bi bi-cash-coin role-icon d-block mb-1"></i>
+                                            <span class="fw-bold d-block role-card-title small">Accountant</span>
+                                            <span class="role-card-sub">Accounts &amp; fees</span>
+                                        </label>
+                                    </div>
+                                </div>
+                                <span asp-validation-for="Role" class="text-danger small"></span>
+                            </div>
+
+                            <hr class="my-4 text-muted" />
+
+                            <div class="row g-3">
+                                <!-- Full Name (All) -->
+                                <div class="col-md-6">
+                                    <label asp-for="FullName" class="form-label fw-semibold">Full Name *</label>
+                                    <input asp-for="FullName" class="form-control" placeholder="e.g. Ahmad Khan" required />
+                                    <span asp-validation-for="FullName" class="text-danger small"></span>
+                                </div>
+
+                                <!-- Father Name (Student) -->
+                                <div class="col-md-6" id="fieldFatherName">
+                                    <label asp-for="FatherName" class="form-label fw-semibold">Father Name *</label>
+                                    <input asp-for="FatherName" class="form-control" placeholder="e.g. Fazal Karim" />
+                                    <span asp-validation-for="FatherName" class="text-danger small"></span>
+                                </div>
+
+                                <!-- Email (All) -->
+                                <div class="col-md-6">
+                                    <label asp-for="Email" class="form-label fw-semibold">Email Address *</label>
+                                    <input asp-for="Email" type="email" class="form-control" placeholder="you@example.com" required />
+                                    <span asp-validation-for="Email" class="text-danger small"></span>
+                                </div>
+
+                                <!-- Username (All optional) -->
+                                <div class="col-md-6">
+                                    <label asp-for="UserName" class="form-label fw-semibold">Username / Login ID (optional)</label>
+                                    <input asp-for="UserName" class="form-control" placeholder="Leave blank to use Email" />
+                                    <span asp-validation-for="UserName" class="text-danger small"></span>
+                                </div>
+
+                                <!-- Gender (All) -->
+                                <div class="col-md-6">
+                                    <label asp-for="Gender" class="form-label fw-semibold">Gender</label>
+                                    <select asp-for="Gender" class="form-select">
+                                        @foreach (var g in Enum.GetNames<Gender>()) { <option value="@g">@g</option> }
+                                    </select>
+                                </div>
+
+                                <!-- Phone (All) -->
+                                <div class="col-md-6">
+                                    <label asp-for="Phone" class="form-label fw-semibold">Phone Number</label>
+                                    <input asp-for="Phone" class="form-control" placeholder="0345-0000000" />
+                                    <span asp-validation-for="Phone" class="text-danger small"></span>
+                                </div>
+
+                                <!-- Department (Student, Teacher, HOD) -->
+                                <div class="col-md-6" id="fieldDepartment">
+                                    <label asp-for="DepartmentId" class="form-label fw-semibold" id="labelDepartment">Department *</label>
+                                    <select asp-for="DepartmentId" class="form-select" id="deptDropdown">
+                                        <option value="">-- Select Department --</option>
+                                        @foreach (var d in departments)
+                                        {
+                                            <option value="@d.Id" selected="@(Model.DepartmentId == d.Id)">@d.Name (@d.Code)</option>
+                                        }
+                                    </select>
+                                    <span asp-validation-for="DepartmentId" class="text-danger small"></span>
+                                </div>
+
+                                <!-- Course / Degree Program (Student Only) -->
+                                <div class="col-md-6" id="fieldCourse">
+                                    <label asp-for="CourseId" class="form-label fw-semibold">Degree Program / Course *</label>
+                                    <select asp-for="CourseId" class="form-select" id="courseDropdown">
+                                        <option value="">-- Select Program --</option>
+                                        @foreach (var c in courses)
+                                        {
+                                            <option value="@c.Id" data-dept-id="@c.DepartmentId" selected="@(Model.CourseId == c.Id)">@c.Name (@c.Code)</option>
+                                        }
+                                    </select>
+                                    <span asp-validation-for="CourseId" class="text-danger small"></span>
+                                </div>
+
+                                <!-- Designation (Teacher) -->
+                                <div class="col-md-6" id="fieldDesignation">
+                                    <label asp-for="Designation" class="form-label fw-semibold">Designation</label>
+                                    <input asp-for="Designation" class="form-control" placeholder="e.g. Lecturer, Assistant Professor" />
+                                    <span asp-validation-for="Designation" class="text-danger small"></span>
+                                </div>
+
+                                <!-- Qualification (Teacher, HOD) -->
+                                <div class="col-md-6" id="fieldQualification">
+                                    <label asp-for="Qualification" class="form-label fw-semibold">Highest Qualification</label>
+                                    <input asp-for="Qualification" class="form-control" placeholder="e.g. MS / M.Phil Computer Science, PhD" />
+                                    <span asp-validation-for="Qualification" class="text-danger small"></span>
+                                </div>
+
+                                <!-- Password (All) -->
+                                <div class="col-md-6">
+                                    <label asp-for="Password" class="form-label fw-semibold">Password *</label>
+                                    <div class="input-group">
+                                        <input asp-for="Password" type="password" id="regPw" class="form-control" autocomplete="new-password" placeholder="Min 8 chars (e.g. College@123)" required />
+                                        <button class="btn btn-outline-secondary" type="button" id="toggleRegPw" title="Show / Hide Password"><i class="bi bi-eye"></i></button>
+                                    </div>
+                                    <span asp-validation-for="Password" class="text-danger small"></span>
+                                </div>
+
+                                <!-- Confirm Password (All) -->
+                                <div class="col-md-6">
+                                    <label asp-for="ConfirmPassword" class="form-label fw-semibold">Confirm Password *</label>
+                                    <div class="input-group">
+                                        <input asp-for="ConfirmPassword" type="password" id="regPw2" class="form-control" autocomplete="new-password" placeholder="Repeat password" required />
+                                        <button class="btn btn-outline-secondary" type="button" id="toggleRegPw2" title="Show / Hide Password"><i class="bi bi-eye"></i></button>
+                                    </div>
+                                    <span asp-validation-for="ConfirmPassword" class="text-danger small"></span>
+                                </div>
+                            </div>
+
+                            <div class="form-text mt-2">Password must be at least 8 characters with uppercase, lowercase and a digit (e.g. <code>College@123</code>).</div>
+
+                            <!-- Admin Verification Notice Alert -->
+                            <div class="alert alert-info border-0 rounded-3 d-flex align-items-center mt-3 py-2 small">
+                                <i class="bi bi-shield-check fs-4 me-2 text-primary"></i>
+                                <div>
+                                    <strong>Admin Approval Required:</strong> Your sign-up details will be reviewed and verified by the College Administrator. Once approved, your account will be activated and you can log in.
+                                </div>
+                            </div>
+
+                            <button class="btn btn-brand w-100 py-2 fw-semibold mt-3" type="submit">
+                                <i class="bi bi-person-check me-1"></i>Submit Sign Up Request
+                            </button>
+                        </form>
+
+                        <hr class="my-4" />
+                        <div class="text-center small">
+                            Already have an account? <a asp-action="Login" class="fw-semibold text-decoration-none">Sign In here</a>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</section>
+
+@section Scripts {
+<script>
+  (function () {
+    // Password show/hide toggle
+    function bindToggle(btnId, inpId) {
+      const btn = document.getElementById(btnId), inp = document.getElementById(inpId);
+      btn?.addEventListener('click', function () {
+        const show = inp.type === 'password';
+        inp.type = show ? 'text' : 'password';
+        btn.querySelector('i').className = show ? 'bi bi-eye-slash' : 'bi bi-eye';
+      });
+    }
+    bindToggle('toggleRegPw', 'regPw');
+    bindToggle('toggleRegPw2', 'regPw2');
+
+    // Role-dependent field toggle
+    const roleRadios = document.querySelectorAll('input[name="Role"]');
+    const fieldFather = document.getElementById('fieldFatherName');
+    const fieldDept = document.getElementById('fieldDepartment');
+    const labelDept = document.getElementById('labelDepartment');
+    const fieldCourse = document.getElementById('fieldCourse');
+    const fieldDesignation = document.getElementById('fieldDesignation');
+    const fieldQualification = document.getElementById('fieldQualification');
+    const deptDropdown = document.getElementById('deptDropdown');
+    const courseDropdown = document.getElementById('courseDropdown');
+
+    function syncRoleFields() {
+      let role = 'Student';
+      roleRadios.forEach(r => { if (r.checked) role = r.value; });
+
+      // Father Name: Student only
+      if (fieldFather) fieldFather.style.display = (role === 'Student') ? '' : 'none';
+
+      // Department: Student, Teacher, HOD
+      if (fieldDept) {
+        if (role === 'Student' || role === 'Teacher' || role === 'HOD') {
+          fieldDept.style.display = '';
+          if (role === 'HOD') {
+            labelDept.textContent = 'Department you Head *';
+          } else {
+            labelDept.textContent = 'Department *';
+          }
+        } else {
+          fieldDept.style.display = 'none';
+        }
+      }
+
+      // Course: Student only
+      if (fieldCourse) fieldCourse.style.display = (role === 'Student') ? '' : 'none';
+
+      // Designation: Teacher only (HOD is fixed as Head of Department)
+      if (fieldDesignation) fieldDesignation.style.display = (role === 'Teacher') ? '' : 'none';
+
+      // Qualification: Teacher and HOD
+      if (fieldQualification) fieldQualification.style.display = (role === 'Teacher' || role === 'HOD') ? '' : 'none';
+
+      filterCoursesByDepartment();
+    }
+
+    function filterCoursesByDepartment() {
+      if (!deptDropdown || !courseDropdown) return;
+      const selectedDeptId = deptDropdown.value;
+      let hasVisible = false;
+
+      for (let i = 1; i < courseDropdown.options.length; i++) {
+        const opt = courseDropdown.options[i];
+        const deptId = opt.getAttribute('data-dept-id');
+        if (!selectedDeptId || deptId === selectedDeptId) {
+          opt.style.display = '';
+          hasVisible = true;
+        } else {
+          opt.style.display = 'none';
+          if (opt.selected) opt.selected = false;
+        }
+      }
+    }
+
+    roleRadios.forEach(r => r.addEventListener('change', syncRoleFields));
+    deptDropdown?.addEventListener('change', filterCoursesByDepartment);
+
+    // Initial run
+    syncRoleFields();
+  })();
+</script>
+}

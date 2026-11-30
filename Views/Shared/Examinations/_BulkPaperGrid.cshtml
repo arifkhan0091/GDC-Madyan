@@ -1,0 +1,313 @@
+@model CollegeMS.ViewModels.ExamBulkGridVm
+<details class="card mb-4 no-print border-primary shadow-sm overflow-hidden" id="add-paper" style="max-width:100%;min-width:0;">
+    <summary class="card-header bg-primary text-white fw-semibold" style="cursor:pointer">
+        <div class="d-flex justify-content-between align-items-center flex-wrap gap-2">
+            <span><i class="bi bi-calendar-plus me-2"></i>New Exam Schedule (Saved as Draft — Not Announced)</span>
+            <span class="small badge bg-light text-primary">Save as draft first, then Announce when ready</span>
+        </div>
+    </summary>
+    <div class="card-body p-3" style="max-width:100%;min-width:0;overflow-x:hidden;">
+        <div id="ex-errors" class="alert alert-danger py-2 small" hidden></div>
+        <div id="ex-dept-notice" class="alert alert-warning py-2 small" hidden></div>
+        <form id="ex-bulk-form" method="post" asp-area="@Model.Area" asp-controller="@Model.Controller" asp-action="BulkAddPapers" novalidate>
+            @Html.AntiForgeryToken()
+            <div class="row g-2 align-items-end mb-2">
+                <div class="col-12 col-md-4">
+                    @if (Model.ExamFixed)
+                    {
+                        <input type="hidden" id="ex-exam" value="@Model.ExaminationId" />
+                        <div class="small text-muted">Examination</div>
+                        <div class="fw-semibold">@Model.ExamName</div>
+                    }
+                    else
+                    {
+                        <label class="form-label small fw-bold text-primary mb-1">Examination <span class="text-danger">*</span></label>
+                        <select class="form-select border-primary" id="ex-exam"></select>
+                    }
+                </div>
+                <div class="col-12 col-md-4">
+                    <label class="form-label small fw-bold text-primary mb-1"><i class="bi bi-layers me-1"></i>Filter by Academic Session</label>
+                    <select class="form-select border-primary" id="ex-session-filter">
+                        <option value="">-- All Active Sessions --</option>
+                    </select>
+                </div>
+                <div class="col-12 col-md-4 small text-muted">
+                    Choose <b>Department</b> &amp; <b>Semester</b>: subjects and HOD invigilator load automatically. 4 sessions can be scheduled on the same date with HOD supervision.
+                </div>
+            </div>
+            <div class="table-responsive" style="max-height:60vh;max-width:100%;">
+                <table class="table table-sm align-middle ex-grid mb-2 w-100">
+                    <thead>
+                        <tr>
+                            <th style="width:30px">#</th>
+                            <th style="width:160px;min-width:145px">Department</th>
+                            <th style="width:170px;min-width:150px">Program</th>
+                            <th style="width:130px;min-width:115px">Semester</th>
+                            <th style="width:230px;min-width:190px">Subject</th>
+                            <th style="width:85px;min-width:75px">Code</th>
+                            <th style="width:130px;min-width:125px">Date</th>
+                            <th style="width:95px;min-width:90px">Start</th>
+                            <th style="width:95px;min-width:90px">End</th>
+                            <th style="width:130px;min-width:115px">Room</th>
+                            <th style="width:170px;min-width:150px">Invigilator</th>
+                            <th style="width:36px"></th>
+                        </tr>
+                    </thead>
+                    <tbody id="ex-rows"></tbody>
+                </table>
+            </div>
+            <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 pt-2 border-top">
+                <div class="d-flex gap-2">
+                    <button type="button" class="btn btn-outline-primary btn-sm" id="ex-add-row"><i class="bi bi-plus-lg me-1"></i>Add row</button>
+                    <button type="button" class="btn btn-outline-secondary btn-sm" id="ex-copy-row"><i class="bi bi-files me-1"></i>Copy last row</button>
+                </div>
+                <div class="d-flex gap-2">
+                    <button type="button" class="btn btn-outline-secondary" onclick="document.getElementById('add-paper').open = false;">Cancel</button>
+                    <button type="submit" class="btn btn-success px-4" id="ex-save"><i class="bi bi-check2-circle me-1"></i>Save Draft Schedule (0 papers)</button>
+                </div>
+            </div>
+        </form>
+    </div>
+</details>
+<style>
+    .ex-grid td { padding: .25rem .3rem; }
+    .ex-grid th { font-size: .72rem; text-transform: uppercase; letter-spacing: .05em; white-space: nowrap; }
+    .ex-grid tr.row-error > td { background: rgba(220,53,69,.12); }
+    .ex-grid .r-code { font-weight: 600; font-size: .8rem; white-space: nowrap; }
+</style>
+<script>
+(function () {
+    const exams = @Html.Raw(System.Text.Json.JsonSerializer.Serialize(Model.Exams));
+    const sessions = @Html.Raw(System.Text.Json.JsonSerializer.Serialize(Model.Sessions));
+    const departments = @Html.Raw(System.Text.Json.JsonSerializer.Serialize(Model.Departments));
+    const courses = @Html.Raw(System.Text.Json.JsonSerializer.Serialize(Model.Courses));
+    const subjects = @Html.Raw(System.Text.Json.JsonSerializer.Serialize(Model.Subjects));
+    const teachers = @Html.Raw(System.Text.Json.JsonSerializer.Serialize(Model.Teachers));
+    const rooms = @Html.Raw(System.Text.Json.JsonSerializer.Serialize(Model.Classrooms));
+    const scheduled = new Set(@Html.Raw(System.Text.Json.JsonSerializer.Serialize(Model.Scheduled)));
+    const deptStatuses = @Html.Raw(System.Text.Json.JsonSerializer.Serialize(Model.DeptStatuses));
+    const selectedDeptId = @(Model.SelectedDepartmentId.HasValue ? Model.SelectedDepartmentId.Value.ToString() : "null");
+    const redirectUrl = '@Html.Raw(Model.RedirectUrl)';
+
+    const body = document.getElementById('ex-rows'), form = document.getElementById('ex-bulk-form');
+    if (!body || !form) return;
+    const examEl = document.getElementById('ex-exam'), sessionFilter = document.getElementById('ex-session-filter'), errBox = document.getElementById('ex-errors'), noticeBox = document.getElementById('ex-dept-notice'), saveBtn = document.getElementById('ex-save');
+    let counter = 0;
+    const q = function (tr, c) { return tr.querySelector('.' + c); };
+    function esc(t) { return String(t).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'); }
+    function opts(items, ph, label) { return '<option value="">' + ph + '</option>' + items.map(function (i) { return '<option value="' + i.Id + '">' + esc(label(i)) + '</option>'; }).join(''); }
+    function fill(sel, items, ph, label) {
+        const cur = sel.value; sel.innerHTML = opts(items, ph, label);
+        if (cur && items.some(function (i) { return String(i.Id) === cur; })) sel.value = cur;
+    }
+    function curExam() { const id = parseInt(examEl.value); return exams.find(function (e) { return e.Id === id; }) || exams[0]; }
+
+    if (examEl.tagName === 'SELECT') {
+        examEl.innerHTML = exams.map(function (e) { return '<option value="' + e.Id + '">' + esc(e.Name) + ' (' + e.Start + ' → ' + e.End + ')</option>'; }).join('');
+        examEl.value = '@Model.ExaminationId';
+    }
+
+    if (sessionFilter && sessions.length > 0) {
+        sessionFilter.innerHTML = '<option value="">-- All Active Sessions (2023-27, 2024-28, 2025-29, 2026-30) --</option>' + sessions.map(function (s) {
+            return '<option value="' + s.Id + '">Session ' + esc(s.Name) + (s.IsCurrent ? ' (Current)' : '') + '</option>';
+        }).join('');
+        sessionFilter.addEventListener('change', function () {
+            Array.from(body.children).forEach(function (tr) { onDept(tr); });
+        });
+    }
+
+    function updateDeptNotice() {
+        if (!noticeBox) return;
+        const ex = curExam();
+        if (!ex) { noticeBox.hidden = true; return; }
+        const picked = new Set();
+        Array.from(body.children).forEach(function (tr) {
+            const v = parseInt(q(tr, 'r-dept').value);
+            if (v) picked.add(v);
+        });
+        if (picked.size === 0 && selectedDeptId) picked.add(selectedDeptId);
+        const hits = deptStatuses.filter(function (s) { return s.ExamId === ex.Id && picked.has(s.DepartmentId); });
+        if (hits.length === 0) { noticeBox.hidden = true; noticeBox.innerHTML = ''; return; }
+        noticeBox.hidden = false;
+        noticeBox.innerHTML = hits.map(function (s) {
+            var creator = esc(s.CreatedByRole) + (s.CreatedByName ? ' (' + esc(s.CreatedByName) + ')' : '');
+            var status = s.IsFullyAnnounced ? 'Announced' : 'Draft — Not Announced';
+            return '<div><i class="bi bi-info-circle-fill me-1"></i><strong>Schedule Already Created:</strong> <b>' + esc(s.DepartmentName) + '</b> already has <b>' + s.PaperCount + '</b> paper(s) created by <b>' + creator + '</b> (' + status + '). Already-scheduled subjects are disabled to prevent duplicates.</div>';
+        }).join('');
+    }
+
+    function addRow(preset) {
+        counter++;
+        const ex = curExam();
+        const tr = document.createElement('tr');
+        tr.innerHTML =
+            '<td class="text-muted">' + counter + '</td>' +
+            '<td><select class="form-select form-select-sm r-dept" style="font-size:0.82rem;"></select></td>' +
+            '<td><select class="form-select form-select-sm r-course" style="font-size:0.82rem;"></select></td>' +
+            '<td><select class="form-select form-select-sm r-sem" style="font-size:0.82rem;"></select></td>' +
+            '<td><select class="form-select form-select-sm r-subject" style="font-size:0.82rem;"></select></td>' +
+            '<td class="r-code text-muted small fw-semibold">-</td>' +
+            '<td><input type="date" class="form-control form-control-sm r-date" style="font-size:0.82rem;max-width:130px;"></td>' +
+            '<td><input type="time" class="form-control form-control-sm r-start" value="09:00" style="font-size:0.82rem;"></td>' +
+            '<td><input type="time" class="form-control form-control-sm r-end" value="12:00" style="font-size:0.82rem;"></td>' +
+            '<td><select class="form-select form-select-sm r-room" style="font-size:0.82rem;"></select></td>' +
+            '<td><select class="form-select form-select-sm r-inv" style="font-size:0.82rem;"></select></td>' +
+            '<td><button type="button" class="btn btn-sm btn-outline-danger r-del" title="Remove row"><i class="bi bi-trash"></i></button></td>';
+        body.appendChild(tr);
+        q(tr, 'r-dept').innerHTML = opts(departments, 'Select department...', function (d) { return d.Name; });
+        q(tr, 'r-room').innerHTML = opts(rooms, 'Select room...', function (r) { return r.Name + (r.Capacity ? ' (cap ' + r.Capacity + ')' : ''); });
+        q(tr, 'r-date').value = ex ? ex.Start : '';
+        if (departments.length === 1) q(tr, 'r-dept').value = departments[0].Id;
+        else if (selectedDeptId && departments.some(function (d) { return d.Id === selectedDeptId; })) q(tr, 'r-dept').value = selectedDeptId;
+        if (preset) {
+            q(tr, 'r-dept').value = preset.dept; onDept(tr);
+            q(tr, 'r-course').value = preset.course; q(tr, 'r-sem').value = preset.sem; refresh(tr);
+            q(tr, 'r-date').value = preset.date; q(tr, 'r-start').value = preset.start; q(tr, 'r-end').value = preset.end;
+            q(tr, 'r-room').value = preset.room;
+        } else onDept(tr);
+        updateDeptNotice();
+        updateCount();
+    }
+    function semestersFor(d) {
+        const sessId = sessionFilter ? parseInt(sessionFilter.value) || null : null;
+        const list = [], seen = {};
+        subjects.forEach(function (s) {
+            if ((!d || s.DepartmentId === d) && s.SemesterId && (!sessId || s.SessionId === sessId) && !seen[s.SemesterId]) {
+                seen[s.SemesterId] = 1;
+                list.push(s.SemesterId);
+            }
+        });
+        return list;
+    }
+    const semList = @Html.Raw(System.Text.Json.JsonSerializer.Serialize(Model.Semesters));
+    function onDept(tr) {
+        const d = parseInt(q(tr, 'r-dept').value) || null;
+        fill(q(tr, 'r-course'), d ? courses.filter(function (c) { return c.DepartmentId === d; }) : [], d ? 'All programs' : '—', function (c) { return c.Name + ' (' + c.Code + ')'; });
+        const ids = semestersFor(d);
+        const sems = ids.map(function (id) {
+            const s = semList.find(function (x) { return x.Id === id; });
+            return s || { Id: id, Name: 'Semester ' + id };
+        });
+        fill(q(tr, 'r-sem'), d ? sems : [], d ? 'Any semester' : '—', function (s) { return s.Name; });
+        refresh(tr);
+        updateDeptNotice();
+    }
+    function refresh(tr) {
+        const d = parseInt(q(tr, 'r-dept').value) || null;
+        const c = parseInt(q(tr, 'r-course').value) || null;
+        const s = parseInt(q(tr, 'r-sem').value) || null;
+        const sessId = sessionFilter ? parseInt(sessionFilter.value) || null : null;
+        const ex = curExam();
+
+        let subs = subjects.filter(function (x) { return d && x.DepartmentId === d; });
+        if (sessId) subs = subs.filter(function (x) { return !x.SessionId || x.SessionId === sessId; });
+        if (c) subs = subs.filter(function (x) { return x.CourseId === c; });
+        if (s) {
+            const semObj = semList.find(function (x) { return x.Id === s; });
+            subs = subs.filter(function (x) {
+                return x.SemesterId === s || (semObj && x.SemNumber === semObj.Number);
+            });
+        }
+        const cur = q(tr, 'r-subject').value;
+        q(tr, 'r-subject').innerHTML = '<option value="">' + (d ? (subs.length ? 'Select subject...' : 'No subjects in this semester') : 'Choose department first') + '</option>' + subs.map(function (x) {
+            const done = ex && scheduled.has(ex.Id + ':' + x.Id);
+            var label = (x.Code ? x.Code + ' — ' : '') + esc(x.Name);
+            if (x.IsLab) label += ' (Lab)';
+            return '<option value="' + x.Id + '"' + (done ? ' disabled' : '') + '>' + label + (done ? ' (already scheduled)' : '') + '</option>';
+        }).join('');
+        if (cur && subs.some(function (x) { return String(x.Id) === cur; })) q(tr, 'r-subject').value = cur;
+        else if (!subs.some(function (x) { return String(x.Id) === cur; })) q(tr, 'r-subject').value = '';
+
+        refreshInv(tr);
+        const sub = subjects.find(function (x) { return String(x.Id) === q(tr, 'r-subject').value; });
+        q(tr, 'r-code').textContent = sub ? sub.Code : '-';
+    }
+    function refreshInv(tr) {
+        const d = parseInt(q(tr, 'r-dept').value) || null;
+        const sub = subjects.find(function (x) { return String(x.Id) === q(tr, 'r-subject').value; });
+        const eligibleTeachers = d ? teachers.filter(function (t) { return t.DepartmentId === d && (!sub || t.Id !== sub.TeacherId); }) : [];
+        fill(q(tr, 'r-inv'), eligibleTeachers, d ? 'Select invigilator...' : '—', function (t) { return t.Name; });
+        
+        // Default to HOD as invigilator
+        if (!q(tr, 'r-inv').value && eligibleTeachers.length > 0) {
+            const hod = eligibleTeachers.find(function (t) { return t.IsHod; });
+            if (hod) q(tr, 'r-inv').value = hod.Id;
+        }
+    }
+    body.addEventListener('change', function (e) {
+        const tr = e.target.closest('tr'); if (!tr) return;
+        tr.classList.remove('row-error');
+        const c = e.target.classList;
+        if (c.contains('r-dept')) onDept(tr);
+        else if (c.contains('r-course')) refresh(tr);
+        else if (c.contains('r-sem')) {
+            q(tr, 'r-subject').value = '';
+            refresh(tr);
+        }
+        else if (c.contains('r-subject')) {
+            const sub = subjects.find(function (x) { return String(x.Id) === e.target.value; });
+            q(tr, 'r-code').textContent = sub ? sub.Code : '-';
+            if (sub) {
+                if (!q(tr, 'r-course').value && sub.CourseId) q(tr, 'r-course').value = sub.CourseId;
+                if (!q(tr, 'r-sem').value && sub.SemesterId) q(tr, 'r-sem').value = sub.SemesterId;
+            }
+            refreshInv(tr);
+        }
+        updateCount();
+    });
+    body.addEventListener('click', function (e) {
+        const b = e.target.closest('.r-del'); if (!b) return;
+        b.closest('tr').remove();
+        Array.from(body.children).forEach(function (r, i) { r.firstElementChild.textContent = i + 1; });
+        updateDeptNotice();
+        updateCount();
+    });
+    examEl.addEventListener('change', function () {
+        const ex = curExam();
+        Array.from(body.children).forEach(function (tr) { if (ex) q(tr, 'r-date').value = ex.Start; refresh(tr); });
+        updateDeptNotice();
+    });
+    document.getElementById('ex-add-row').addEventListener('click', function () { addRow(); });
+    document.getElementById('ex-copy-row').addEventListener('click', function () {
+        const l = body.lastElementChild; if (!l) { addRow(); return; }
+        addRow({ dept: q(l, 'r-dept').value, course: q(l, 'r-course').value, sem: q(l, 'r-sem').value, date: q(l, 'r-date').value, start: q(l, 'r-start').value, end: q(l, 'r-end').value, room: q(l, 'r-room').value });
+    });
+    function filled(tr) { return !!q(tr, 'r-subject').value || !!q(tr, 'r-inv').value; }
+    function updateCount() { saveBtn.innerHTML = '<i class="bi bi-check2-circle me-1"></i>Save Draft Schedule (' + Array.from(body.children).filter(filled).length + ' papers)'; }
+
+    form.addEventListener('submit', function (e) {
+        e.preventDefault();
+        errBox.hidden = true;
+        Array.from(body.children).forEach(function (r) { r.classList.remove('row-error'); });
+        const fd = new FormData();
+        fd.append('__RequestVerificationToken', form.querySelector('input[name="__RequestVerificationToken"]').value);
+        fd.append('examinationId', examEl.value);
+        let k = 0;
+        Array.from(body.children).forEach(function (tr, i) {
+            if (!filled(tr)) return;
+            const add = function (n, v) { if (v !== '' && v != null) fd.append('rows[' + k + '].' + n, v); };
+            add('RowNo', i + 1); add('SubjectId', q(tr, 'r-subject').value); add('Date', q(tr, 'r-date').value);
+            add('StartTime', q(tr, 'r-start').value); add('EndTime', q(tr, 'r-end').value);
+            add('ClassroomId', q(tr, 'r-room').value); add('InvigilatorTeacherId', q(tr, 'r-inv').value);
+            k++;
+        });
+        saveBtn.disabled = true;
+        fetch(form.action, { method: 'POST', body: fd, credentials: 'same-origin' })
+            .then(function (r) { return r.json(); })
+            .then(function (res) {
+                if (res.ok) {
+                    var target = redirectUrl.replace('__EXAM__', examEl.value).replace('__DEPT__', res.departmentId || (selectedDeptId || ''));
+                    location.href = target;
+                    return;
+                }
+                saveBtn.disabled = false; errBox.hidden = false;
+                errBox.innerHTML = '<b>Nothing was saved. Please fix these and press Save again:</b><ul class="mb-0">' +
+                    res.errors.map(function (er) { return '<li>' + (er.row ? 'Row ' + er.row + ': ' : '') + esc(er.message) + '</li>'; }).join('') + '</ul>';
+                res.errors.forEach(function (er) { const tr = body.children[er.row - 1]; if (tr) tr.classList.add('row-error'); });
+                errBox.scrollIntoView({ behavior: 'smooth', block: 'center' });
+            })
+            .catch(function () { saveBtn.disabled = false; errBox.hidden = false; errBox.textContent = 'Could not save the exam schedule. Please try again.'; });
+    });
+    for (let i = 0; i < 5; i++) addRow();
+})();
+</script>

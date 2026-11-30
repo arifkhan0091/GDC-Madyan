@@ -1,0 +1,80 @@
+@model AdminAdmissionDetailsVm
+@{
+    var e = Model.EnrollForm;
+}
+<div class="row g-2">
+    @if (Model.DepartmentCourses.Count > 0)
+    {
+        <div class="col-12">
+            <label class="form-label small fw-semibold mb-1">Academic Program (Department: @(Model.Application.Department?.Name ?? "-")) *</label>
+            <select class="form-select form-select-sm" name="CourseId" required>
+                @foreach (var c in Model.DepartmentCourses)
+                {
+                    <option value="@c.Id" selected="@(e.CourseId == c.Id)">@c.Name (@c.Code) &mdash; @c.DurationYears Years</option>
+                }
+            </select>
+        </div>
+    }
+    else
+    {
+        <div class="col-12">
+            <div class="alert alert-info py-2 px-3 small mb-1">
+                No program created yet under <strong>@(Model.Application.Department?.Name ?? "this department")</strong>. Enrolling will automatically create <strong>BS @(Model.Application.Department?.Name)</strong> in this transaction.
+            </div>
+        </div>
+    }
+    <div class="col-md-6">
+        <label class="form-label small fw-semibold mb-1">Starting Semester *</label>
+        <select class="form-select form-select-sm" name="SemesterId" required>
+            @foreach (var s in Model.Semesters)
+            {
+                <option value="@s.Id" selected="@(e.SemesterId == s.Id)">@s.Name</option>
+            }
+        </select>
+    </div>
+    <div class="col-md-6">
+        <label class="form-label small fw-semibold mb-1">Academic Session *</label>
+        <select class="form-select form-select-sm" name="AcademicSessionId" required>
+            @foreach (var ses in Model.Sessions)
+            {
+                <option value="@ses.Id" selected="@(e.AcademicSessionId == ses.Id)">@ses.Name</option>
+            }
+        </select>
+    </div>
+    <div class="col-12">
+        <label class="form-label small fw-semibold mb-1">Roll No (Optional)</label>
+        <input class="form-control form-control-sm" name="RollNo" value="@e.RollNo" placeholder="Optional class roll no (auto-assigned if blank)" />
+    </div>
+    <div class="col-12">
+        <div class="form-check form-switch mt-1">
+            <input class="form-check-input" type="checkbox" name="AutoEnrollSubjects" value="true" id="autoEnrollChk_@Model.Application.Id" checked="@e.AutoEnrollSubjects" />
+            <input type="hidden" name="AutoEnrollSubjects" value="false" />
+            <label class="form-check-label small fw-semibold" for="autoEnrollChk_@Model.Application.Id">
+                Auto-enroll into matching program subjects (@Model.MatchingSubjectCount subject(s) in current semester)
+            </label>
+        </div>
+    </div>
+    @if (Model.ApplicableFeeStructures.Count > 0)
+    {
+        <div class="col-12">
+            <label class="form-label small fw-semibold mb-1">Generate Initial Fee Invoice(s)</label>
+            <div class="border rounded p-2 bg-light" style="max-height:140px;overflow-y:auto">
+                @foreach (var fs in Model.ApplicableFeeStructures)
+                {
+                    <div class="form-check small">
+                        <input class="form-check-input" type="checkbox" name="FeeStructureIds" value="@fs.Id" id="fs_@fs.Id" checked="@e.FeeStructureIds.Contains(fs.Id)" />
+                        <label class="form-check-label" for="fs_@fs.Id">@fs.Name — <strong>Rs @fs.Amount.ToString("N0")</strong> (@fs.Frequency)</label>
+                    </div>
+                }
+            </div>
+        </div>
+    }
+    <div class="col-12">
+        <label class="form-label small fw-semibold mb-1">Student Portal Login Password (delivered to Applicant Tracker &amp; Email)</label>
+        <input type="text" class="form-control form-control-sm" name="CustomPassword" placeholder="Enter password for student (or leave blank to auto-generate strong password)" />
+    </div>
+    <div class="col-12">
+        <label class="form-label small fw-semibold mb-1">Enrollment Notes (Optional)</label>
+        <input class="form-control form-control-sm" name="AdminNotes" value="@e.AdminNotes" placeholder="Internal enrollment remarks" />
+    </div>
+</div>

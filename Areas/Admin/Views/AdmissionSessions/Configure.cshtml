@@ -1,0 +1,131 @@
+@model AdmissionSessionCycle
+@{
+    Layout = "~/Views/Shared/_AdminLayout.cshtml";
+    ViewData["Title"] = $"Configure Session — {Model.Name}";
+    var courses = ViewBag.Courses as List<Course> ?? new();
+    var configs = ViewBag.Configs as Dictionary<int, AdmissionSessionProgram> ?? new();
+    var mc = ViewBag.MeritCriterion as MeritCriterion ?? new MeritCriterion { AdmissionSessionCycleId = Model.Id };
+}
+
+<div class="page-head">
+    <div>
+        <h1>Configure: @Model.Name <code>@Model.Code</code></h1>
+        <div class="text-muted small">Configure configurable Merit Formula, Eligibility Criteria, Tie-Breakers, and Seat Allocations.</div>
+    </div>
+    <div class="d-flex gap-2">
+        <a class="btn btn-sm btn-outline-primary" asp-area="Admin" asp-controller="SeatManagement" asp-action="Index" asp-route-cycleId="@Model.Id"><i class="bi bi-grid-3x3-gap me-1"></i>Edit Program Seats</a>
+        <a class="btn btn-sm btn-outline-secondary" asp-area="Admin" asp-controller="AdmissionSessions" asp-action="Index">Back to Sessions</a>
+    </div>
+</div>
+
+<div class="row g-3">
+    <div class="col-lg-6">
+        <div class="card">
+            <div class="card-header fw-semibold"><i class="bi bi-calculator me-2 text-primary"></i>Merit Formula &amp; Eligibility Rules</div>
+            <div class="card-body">
+                <form method="post" asp-area="Admin" asp-controller="AdmissionSessions" asp-action="SaveMeritCriterion">
+                    @Html.AntiForgeryToken()
+                    <input type="hidden" name="admissionSessionCycleId" value="@Model.Id" />
+                    <div class="row g-2 mb-3">
+                        <div class="col-4">
+                            <label class="form-label small fw-semibold">Matric % Weight</label>
+                            <input type="number" step="0.5" name="matricWeightagePercent" value="@mc.MatricWeightagePercent" class="form-control" required />
+                        </div>
+                        <div class="col-4">
+                            <label class="form-label small fw-semibold">Inter % Weight</label>
+                            <input type="number" step="0.5" name="interWeightagePercent" value="@mc.InterWeightagePercent" class="form-control" required />
+                        </div>
+                        <div class="col-4">
+                            <label class="form-label small fw-semibold">Entry Test %</label>
+                            <input type="number" step="0.5" name="entryTestWeightagePercent" value="@mc.EntryTestWeightagePercent" class="form-control" required />
+                        </div>
+                    </div>
+                    <div class="row g-2 mb-3">
+                        <div class="col-6">
+                            <label class="form-label small fw-semibold">Min Matric % Required</label>
+                            <input type="number" step="0.5" name="minMatricPercentage" value="@mc.MinMatricPercentage" class="form-control" required />
+                        </div>
+                        <div class="col-6">
+                            <label class="form-label small fw-semibold">Min Inter % Required</label>
+                            <input type="number" step="0.5" name="minInterPercentage" value="@mc.MinInterPercentage" class="form-control" required />
+                        </div>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label small fw-semibold">Allowed Districts (optional CSV, blank = Any)</label>
+                        <input name="eligibleDistricts" value="@mc.EligibleDistricts" class="form-control" placeholder="e.g. Swat, Shangla" />
+                    </div>
+                    <div class="row g-2 mb-3">
+                        <div class="col-4">
+                            <label class="form-label small fw-semibold">Tie-Breaker 1</label>
+                            <select name="tieBreaker1" class="form-select form-select-sm">
+                                @foreach (var tb in Enum.GetValues<TieBreakerRule>())
+                                {
+                                    <option value="@tb" selected="@(mc.TieBreaker1 == tb)">@tb</option>
+                                }
+                            </select>
+                        </div>
+                        <div class="col-4">
+                            <label class="form-label small fw-semibold">Tie-Breaker 2</label>
+                            <select name="tieBreaker2" class="form-select form-select-sm">
+                                @foreach (var tb in Enum.GetValues<TieBreakerRule>())
+                                {
+                                    <option value="@tb" selected="@(mc.TieBreaker2 == tb)">@tb</option>
+                                }
+                            </select>
+                        </div>
+                        <div class="col-4">
+                            <label class="form-label small fw-semibold">Tie-Breaker 3</label>
+                            <select name="tieBreaker3" class="form-select form-select-sm">
+                                @foreach (var tb in Enum.GetValues<TieBreakerRule>())
+                                {
+                                    <option value="@tb" selected="@(mc.TieBreaker3 == tb)">@tb</option>
+                                }
+                            </select>
+                        </div>
+                    </div>
+                    <div class="d-flex gap-3 mb-3">
+                        <div class="form-check">
+                            <input type="checkbox" class="form-check-input" id="reqVer" name="requireVerifiedStatus" value="true" checked="@mc.RequireVerifiedStatus" />
+                            <label class="form-check-label small" for="reqVer">Require Verified Status for Merit</label>
+                        </div>
+                        <div class="form-check">
+                            <input type="checkbox" class="form-check-input" id="reqDoc" name="requireQuotaDocument" value="true" checked="@mc.RequireQuotaDocument" />
+                            <label class="form-check-label small" for="reqDoc">Require Quota Docs</label>
+                        </div>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label small fw-semibold">Formula Description / Notes</label>
+                        <textarea name="notes" rows="2" class="form-control">@mc.FormulaDescription</textarea>
+                    </div>
+                    <button type="submit" class="btn btn-primary btn-sm"><i class="bi bi-save me-1"></i>Save Merit Formula</button>
+                </form>
+            </div>
+        </div>
+    </div>
+
+    <div class="col-lg-6">
+        <div class="card">
+            <div class="card-header d-flex justify-content-between align-items-center fw-semibold">
+                <span><i class="bi bi-mortarboard me-2 text-success"></i>Session Programs Summary</span>
+                <a class="btn btn-sm btn-outline-primary" asp-area="Admin" asp-controller="SeatManagement" asp-action="Index" asp-route-cycleId="@Model.Id">Edit Seats</a>
+            </div>
+            <div class="table-responsive">
+                <table class="table table-sm mb-0">
+                    <thead class="table-light"><tr><th>Program</th><th>Department</th><th>Seats</th><th>Intake</th></tr></thead>
+                    <tbody>
+                        @foreach (var c in courses)
+                        {
+                            configs.TryGetValue(c.Id, out var cfg);
+                            <tr>
+                                <td><strong>@c.Name</strong></td>
+                                <td class="small">@c.Department?.Name</td>
+                                <td>@(cfg?.TotalSeats ?? 0)</td>
+                                <td><span class="badge @(cfg?.IsEnabled == true ? "text-bg-success" : "text-bg-secondary")">@(cfg?.IsEnabled == true ? "Enabled" : "Disabled")</span></td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+</div>

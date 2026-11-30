@@ -1,0 +1,243 @@
+@model LoginVm
+@inject SiteService Site
+@{
+    ViewData["Title"] = "Portal Login";
+    var college = Site.Get("CollegeName", "Government Degree College Madyan, Swat");
+    var logo = Site.Get("Logo");
+}
+
+<div class="gdc-auth-container py-4 py-lg-5">
+    <div class="container-xl">
+        <div class="row justify-content-center">
+            <div class="col-12 col-xl-11">
+                <div class="gdc-auth-card shadow-lg rounded-4 overflow-hidden border">
+                    <div class="row g-0 align-items-stretch">
+                        <!-- Left Split-Screen Column: Institutional Branding & Campus Heritage -->
+                        <div class="col-lg-6 gdc-auth-branding p-4 p-md-5 d-flex flex-column justify-content-between text-white position-relative">
+                            <div class="gdc-auth-bg-overlay"></div>
+                            
+                            <!-- Top Government Crest & Affiliation -->
+                            <div class="position-relative z-2">
+                                <div class="d-flex align-items-center gap-2 mb-4">
+                                    <span class="badge rounded-pill px-3 py-1.5 text-white" style="background: rgba(255,255,255,0.15); backdrop-filter: blur(8px); border: 1px solid rgba(255,255,255,0.25); font-size: 0.78rem;">
+                                        <i class="bi bi-shield-check text-warning me-1.5"></i>Khyber Pakhtunkhwa &bull; HED
+                                    </span>
+                                    <span class="badge rounded-pill text-white border border-white-50 px-2.5 py-1" style="background: rgba(0,0,0,0.2); font-size: 0.72rem;">
+                                        Est. 2006
+                                    </span>
+                                </div>
+
+                                <div class="d-flex align-items-center gap-3 mb-4">
+                                    @if (!string.IsNullOrEmpty(logo))
+                                    {
+                                        <div class="gdc-auth-logo-frame">
+                                            <img src="@logo" alt="@college" class="gdc-auth-logo" />
+                                        </div>
+                                    }
+                                    else
+                                    {
+                                        <div class="gdc-auth-logo-icon">
+                                            <i class="bi bi-bank2"></i>
+                                        </div>
+                                    }
+                                    <div>
+                                        <h4 class="fw-bold mb-1 text-white lh-sm">@college</h4>
+                                        <div class="small text-white-50">Centralized Academic &amp; Campus ERP Platform</div>
+                                    </div>
+                                </div>
+
+                                <div class="my-4 p-3 rounded-3" style="background: rgba(255,255,255,0.08); border-left: 3px solid var(--gdc-gold-accent, #D4AF37);">
+                                    <div class="motto-arabic fs-4 fw-bold mb-1 text-white" style="color: #ffffff !important;">رَبِّ زِدْنِي عِلْماً</div>
+                                    <div class="small opacity-75 fst-italic">"O my Lord! Advance me in Knowledge."</div>
+                                </div>
+                            </div>
+
+                            <!-- Middle Key Institutional Badges -->
+                            <div class="position-relative z-2 my-3">
+                                <div class="d-flex flex-column gap-2.5 small">
+                                    <div class="d-flex align-items-center gap-2.5 text-white-90">
+                                        <i class="bi bi-check-circle-fill text-warning fs-5"></i>
+                                        <span>Affiliated with <strong>University of Swat</strong> &amp; Recognized by HEC</span>
+                                    </div>
+                                    <div class="d-flex align-items-center gap-2.5 text-white-90">
+                                        <i class="bi bi-mortarboard-fill text-warning fs-5"></i>
+                                        <span>One Person, One Identity &mdash; Single Unified Student &amp; Faculty Portal</span>
+                                    </div>
+                                    <div class="d-flex align-items-center gap-2.5 text-white-90">
+                                        <i class="bi bi-shield-lock-fill text-warning fs-5"></i>
+                                        <span>Role-Based Secure Access for Students, Teachers, HODs, &amp; Admin</span>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <!-- Bottom Institutional Footer -->
+                            <div class="position-relative z-2 pt-3 border-top border-white-20 small text-white-50 d-flex justify-content-between align-items-center">
+                                <span>&copy; @DateTime.Now.Year GDC Madyan Swat</span>
+                                <a asp-controller="Home" asp-action="Index" class="text-white text-decoration-none fw-semibold">
+                                    <i class="bi bi-globe me-1"></i>Visit Public Website
+                                </a>
+                            </div>
+                        </div>
+
+                        <!-- Right Split-Screen Column: Clean Authentication Form -->
+                        <div class="col-lg-6 p-4 p-md-5 bg-card d-flex flex-column justify-content-between">
+                            <div>
+                                <div class="d-flex justify-content-between align-items-center mb-4">
+                                    <div>
+                                        <h3 class="fw-bold mb-1 text-dark">Portal Sign In</h3>
+                                        <p class="text-muted small mb-0">Enter your official credentials to access your dashboard.</p>
+                                    </div>
+                                    <span class="badge rounded-pill px-3 py-1.5" style="background: var(--gdc-emerald-light, #EAF4EC); color: var(--gdc-emerald-primary, #0B6623); font-weight: 600;">
+                                        <i class="bi bi-shield-check me-1"></i>Secure SSL
+                                    </span>
+                                </div>
+
+                                <div asp-validation-summary="ModelOnly" class="alert alert-danger py-2 small mb-4 rounded-3"></div>
+
+                                <form method="post" asp-action="Login" id="loginForm">
+                                    <input type="hidden" asp-for="ReturnUrl" />
+
+                                    <div class="mb-3">
+                                        <label asp-for="UserName" class="form-label fw-semibold small text-dark">
+                                            <i class="bi bi-person-badge me-1" style="color: var(--gdc-emerald-primary, #0B6623);"></i>Email or Phone Number *
+                                        </label>
+                                        <div class="input-group">
+                                            <span class="input-group-text bg-light text-muted border-end-0"><i class="bi bi-envelope-at"></i></span>
+                                            <input asp-for="UserName" id="loginUsername" class="form-control border-start-0 ps-1" autocomplete="username" autofocus placeholder="e.g. name@gdcms.edu.pk or 03001234567" required />
+                                        </div>
+                                        <span asp-validation-for="UserName" class="text-danger small mt-1 d-block"></span>
+                                    </div>
+
+                                    <div class="mb-3">
+                                        <div class="d-flex justify-content-between align-items-center mb-1">
+                                            <label asp-for="Password" class="form-label fw-semibold small text-dark mb-0">
+                                                <i class="bi bi-shield-lock me-1" style="color: var(--gdc-emerald-primary, #0B6623);"></i>Password *
+                                            </label>
+                                        </div>
+                                        <div class="input-group">
+                                            <span class="input-group-text bg-light text-muted border-end-0"><i class="bi bi-lock-fill"></i></span>
+                                            <input asp-for="Password" type="password" id="loginPassword" class="form-control border-start-0 border-end-0 ps-1" autocomplete="current-password" placeholder="Enter your secret password" required />
+                                            <button class="btn btn-outline-secondary border-start-0" type="button" id="toggleLoginPw" title="Show / Hide Password" aria-label="Show or hide password">
+                                                <i class="bi bi-eye" id="toggleLoginPwIcon"></i>
+                                            </button>
+                                        </div>
+                                        <span asp-validation-for="Password" class="text-danger small mt-1 d-block"></span>
+                                    </div>
+
+                                    <div class="d-flex justify-content-between align-items-center mb-4">
+                                        <div class="form-check">
+                                            <input asp-for="RememberMe" class="form-check-input" id="rememberMeCheck" />
+                                            <label asp-for="RememberMe" class="form-check-label small user-select-none text-muted" for="rememberMeCheck">Keep me signed in</label>
+                                        </div>
+                                        <a asp-controller="Account" asp-action="ForgotPassword" class="small text-decoration-none fw-semibold" style="color: var(--gdc-emerald-primary, #0B6623);">
+                                            Forgot password?
+                                        </a>
+                                    </div>
+
+                                    <button type="submit" class="btn w-100 py-2.5 fw-semibold d-flex align-items-center justify-content-center gap-2 shadow-sm gdc-primary-btn" id="loginSubmitBtn">
+                                        <span>Sign In to Portal</span>
+                                        <i class="bi bi-arrow-right"></i>
+                                    </button>
+                                </form>
+                            </div>
+
+                            <div class="pt-4 mt-4 border-top">
+                                <div class="text-center small d-flex flex-column gap-2">
+                                    <div>
+                                        Don’t have an account? 
+                                        <a asp-action="Register" class="fw-bold text-decoration-none" style="color: var(--gdc-emerald-primary, #0B6623);">
+                                            Create Account (Sign Up) &rarr;
+                                        </a>
+                                    </div>
+                                    <div>
+                                        Applied for Admission? 
+                                        <a asp-controller="Admissions" asp-action="Track" class="text-muted text-decoration-none fw-semibold">
+                                            <i class="bi bi-compass me-1"></i>Track Admission Application
+                                        </a>
+                                    </div>
+                                    <div class="mt-2">
+                                        <a asp-controller="Home" asp-action="Index" class="text-muted text-decoration-none">
+                                            <i class="bi bi-arrow-left me-1"></i>Back to College Website
+                                        </a>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<style>
+    .gdc-auth-container {
+        min-height: calc(100vh - 160px);
+        display: flex;
+        align-items: center;
+        background: radial-gradient(circle at 10% 20%, rgba(11, 102, 35, 0.05) 0%, rgba(6, 59, 19, 0.08) 90%);
+    }
+    .gdc-auth-card {
+        background: var(--gdc-white, #ffffff);
+        border: 1px solid var(--gdc-border, #E2E8F0) !important;
+        border-radius: 20px !important;
+    }
+    .gdc-auth-branding {
+        background: linear-gradient(135deg, var(--gdc-emerald-dark, #063B13) 0%, #0c4d1d 55%, var(--gdc-emerald-primary, #0B6623) 100%);
+        min-height: 520px;
+        overflow: hidden;
+    }
+    .gdc-auth-bg-overlay {
+        position: absolute;
+        inset: 0;
+        background-image: radial-gradient(circle at 85% 15%, rgba(212, 175, 55, 0.25), transparent 60%),
+                          radial-gradient(circle at 10% 85%, rgba(255, 255, 255, 0.08), transparent 50%);
+        pointer-events: none;
+    }
+    .gdc-auth-logo-frame {
+        width: 58px;
+        height: 58px;
+        flex: 0 0 58px;
+        border-radius: 14px;
+        background: #ffffff;
+        padding: 4px;
+        box-shadow: 0 4px 14px rgba(0, 0, 0, 0.25);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+    }
+    .gdc-auth-logo {
+        max-width: 100%;
+        max-height: 100%;
+        object-fit: contain;
+    }
+    .gdc-auth-logo-icon {
+        width: 58px;
+        height: 58px;
+        flex: 0 0 58px;
+        border-radius: 14px;
+        background: rgba(255, 255, 255, 0.15);
+        border: 1px solid rgba(255, 255, 255, 0.3);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        font-size: 1.75rem;
+        color: var(--gdc-gold-accent, #D4AF37);
+    }
+</style>
+
+@section Scripts {
+<script>
+    (function () {
+        // Toggle password visibility
+        const btn = document.getElementById('toggleLoginPw');
+        const inp = document.getElementById('loginPassword');
+        const icon = document.getElementById('toggleLoginPwIcon');
+        btn?.addEventListener('click', function () {
+            const show = inp.type === 'password';
+            inp.type = show ? 'text' : 'password';
+            icon.className = show ? 'bi bi-eye-slash' : 'bi bi-eye';
+        });
+    })();
+</script>
+}

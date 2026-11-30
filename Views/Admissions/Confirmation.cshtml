@@ -1,0 +1,136 @@
+@model Admission
+@inject SiteService Site
+@{
+    ViewData["Title"] = "Application Submitted";
+    var college = Site.Get("CollegeName", "Government Degree College Madyan, Swat");
+}
+
+<section class="pub-page-banner">
+    <div class="container py-4 text-white position-relative">
+        <nav class="page-breadcrumb" aria-label="breadcrumb">
+            <a href="/"><i class="bi bi-house-door-fill me-1"></i>Home</a><span>/</span>
+            <a href="/p/admissions">Admissions</a><span>/</span>
+            <strong>Confirmation</strong>
+        </nav>
+        <div class="page-hero-content mt-3">
+            <div class="page-hero-icon"><i class="bi bi-check2-circle"></i></div>
+            <div>
+                <div class="page-hero-kicker">@college</div>
+                <h1 class="h2 fw-bold mb-1">Admission Application Confirmed</h1>
+                <p class="mb-0 opacity-90">Your application has been recorded in PostgreSQL and forwarded to the Admission Office.</p>
+            </div>
+        </div>
+    </div>
+</section>
+
+<section class="py-5">
+    <div class="container">
+        <div class="row justify-content-center">
+            <div class="col-lg-10">
+                <div class="pub-card rounded-4 p-4 p-md-5 mb-4 border-success">
+                    <div class="d-flex flex-wrap justify-content-between align-items-center gap-3 pb-4 border-bottom">
+                        <div>
+                            <div class="small text-uppercase fw-bold text-success mb-1"><i class="bi bi-database-check me-1"></i>Saved &amp; Confirmed</div>
+                            <h2 class="fw-bold mb-1">Tracking ID: <span class="text-brand font-monospace">@(Model.TrackingId ?? Model.ApplicationNo)</span></h2>
+                            <div class="fw-semibold text-primary mb-1">Primary Application ID: <span class="font-monospace">@Model.ApplicationNo</span></div>
+                            <div class="text-muted small">Keep your Tracking ID and CNIC / Form-B safe to track merit list selection, download challans, or respond to document requests.</div>
+                        </div>
+                        <div class="text-md-end">
+                            <span class="badge @AdmissionService.StatusBadgeClass(Model.Status) fs-6 px-3 py-2">@AdmissionService.StatusLabel(Model.Status)</span>
+                            <div class="small text-muted mt-1">Submitted: @Model.AppliedOn.ToString("dd MMM yyyy")</div>
+                        </div>
+                    </div>
+
+                    <div class="row g-4 pt-4">
+                        <div class="col-md-6">
+                            <h6 class="fw-bold text-brand text-uppercase small mb-3">Applicant Summary</h6>
+                            <dl class="row small mb-0">
+                                <dt class="col-5 text-muted">Applicant Name</dt><dd class="col-7 fw-semibold">@Model.ApplicantName</dd>
+                                <dt class="col-5 text-muted">Father Name</dt><dd class="col-7">@Model.FatherName</dd>
+                                <dt class="col-5 text-muted">CNIC / Form-B</dt><dd class="col-7 font-monospace">@(Model.Cnic ?? "-")</dd>
+                                <dt class="col-5 text-muted">Phone</dt><dd class="col-7">@Model.Phone</dd>
+                                <dt class="col-5 text-muted">Email</dt><dd class="col-7">@(Model.Email ?? "-")</dd>
+                                <dt class="col-5 text-muted">City / Tehsil</dt><dd class="col-7">@(Model.City ?? "-")</dd>
+                            </dl>
+                        </div>
+                        <div class="col-md-6">
+                            <h6 class="fw-bold text-brand text-uppercase small mb-3">Department &amp; Academic Record</h6>
+                            <dl class="row small mb-0">
+                                <dt class="col-5 text-muted">Department</dt><dd class="col-7 fw-semibold">@(Model.Department?.Name ?? Model.Course?.Department?.Name ?? "-")</dd>
+                                <dt class="col-5 text-muted">Program</dt><dd class="col-7">@(Model.Course != null ? $"{Model.Course.Name} ({Model.Course.Code})" : "Assigned on Enrollment")</dd>
+                                <dt class="col-5 text-muted">Session</dt><dd class="col-7">@(Model.AcademicSession?.Name ?? "-")</dd>
+                                <dt class="col-5 text-muted">Qualification</dt><dd class="col-7">@(Model.PreviousQualification ?? "-") (@(Model.PassingYear?.ToString() ?? "-"))</dd>
+                                <dt class="col-5 text-muted">Board / Univ.</dt><dd class="col-7">@(Model.BoardOrUniversity ?? "-")</dd>
+                                <dt class="col-5 text-muted">Marks / %</dt>
+                                <dd class="col-7 fw-semibold">
+                                    @if (Model.TotalMarks.HasValue && Model.ObtainedMarks.HasValue)
+                                    {
+                                        <span>@Model.ObtainedMarks.Value.ToString("0.##") / @Model.TotalMarks.Value.ToString("0.##") (@Model.PreviousPercentage.ToString("0.00")%)</span>
+                                    }
+                                    else
+                                    {
+                                        <span>@Model.PreviousPercentage.ToString("0.00")%</span>
+                                    }
+                                </dd>
+                            </dl>
+                        </div>
+                    </div>
+
+                    @if (ViewBag.SiblingApplications is List<Admission> siblings && siblings.Count > 1)
+                    {
+                        <div class="mt-4 pt-3 border-top">
+                            <h6 class="fw-bold text-brand text-uppercase small mb-2">All Applications Submitted Under Tracking ID @Model.TrackingId</h6>
+                            <div class="table-responsive">
+                                <table class="table table-sm table-bordered mb-0">
+                                    <thead class="table-light"><tr><th>Application ID</th><th>Department</th><th>Program</th><th>Status</th></tr></thead>
+                                    <tbody>
+                                        @foreach (var sa in siblings)
+                                        {
+                                            <tr><td><code>@sa.ApplicationNo</code></td><td>@(sa.Department?.Name)</td><td>@(sa.Course?.Name)</td><td>@sa.Status</td></tr>
+                                        }
+                                    </tbody>
+                                </table>
+                            </div>
+                        </div>
+                    }
+
+                    @if (Model.Documents.Count > 0)
+                    {
+                        <div class="mt-4 pt-4 border-top">
+                            <h6 class="fw-bold text-brand text-uppercase small mb-3">Uploaded Documents (@Model.Documents.Count)</h6>
+                            <div class="row g-2">
+                                @foreach (var d in Model.Documents)
+                                {
+                                    <div class="col-md-6">
+                                        <div class="border rounded-3 p-2 px-3 d-flex justify-content-between align-items-center bg-light">
+                                            <div class="small text-truncate me-2">
+                                                <i class="bi bi-file-earmark-check text-success me-1"></i>
+                                                <strong>@d.DocumentType:</strong> @d.OriginalFileName
+                                            </div>
+                                            <a class="btn btn-sm btn-outline-primary flex-shrink-0"
+                                               asp-controller="Admissions" asp-action="Document"
+                                               asp-route-id="@d.Id" asp-route-appNo="@Model.ApplicationNo" asp-route-token="@Model.TrackingToken"
+                                               target="_blank">View</a>
+                                        </div>
+                                    </div>
+                                }
+                            </div>
+                        </div>
+                    }
+
+                    <div class="mt-4 pt-4 border-top d-flex flex-wrap gap-2 justify-content-between align-items-center no-print">
+                        <div class="d-flex flex-wrap gap-2">
+                            <a class="btn btn-brand px-4" asp-controller="Admissions" asp-action="Track" asp-route-appNo="@Model.ApplicationNo" asp-route-token="@Model.TrackingToken">
+                                <i class="bi bi-search me-1"></i>Track Application Status
+                            </a>
+                            <button type="button" class="btn btn-outline-secondary" onclick="window.print()">
+                                <i class="bi bi-printer me-1"></i>Print Slip
+                            </button>
+                        </div>
+                        <a class="btn btn-outline-brand" href="/"><i class="bi bi-house me-1"></i>Return to Homepage</a>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</section>

@@ -1,0 +1,168 @@
+@model DepartmentDetailsVm
+@{
+    Layout = "~/Views/Shared/_AdminLayout.cshtml";
+    var d = Model.Department;
+    ViewData["Title"] = $"Department of {d.Name}";
+}
+
+<div class="page-head">
+    <div>
+        <div class="d-flex flex-wrap align-items-center gap-2">
+            <h1 class="mb-0">@d.Name</h1>
+            <span class="badge text-bg-secondary font-monospace fs-6">@d.Code</span>
+            <span class="badge @(d.IsActive ? "text-bg-success" : "text-bg-danger") fs-6">@(d.IsActive ? "Active" : "Inactive")</span>
+        </div>
+        <div class="text-muted small mt-1">
+            @if (d.HodTeacher != null)
+            {
+                <span><i class="bi bi-person-badge me-1 text-primary"></i>Head of Department: <strong>@d.HodTeacher.FullName</strong> (@(d.HodTeacher.TeacherCode ?? "-"))</span>
+            }
+            else
+            {
+                <span><i class="bi bi-person-exclamation me-1 text-warning"></i>No Head of Department assigned</span>
+            }
+        </div>
+    </div>
+    <div class="d-flex flex-wrap gap-2">
+        <a class="btn btn-sm btn-outline-secondary" asp-area="Admin" asp-controller="Departments" asp-action="Index"><i class="bi bi-arrow-left me-1"></i>All Departments</a>
+        <a class="btn btn-sm btn-primary" asp-area="Admin" asp-controller="Departments" asp-action="Edit" asp-route-id="@d.Id"><i class="bi bi-pencil me-1"></i>Edit Department</a>
+        <a class="btn btn-sm btn-outline-primary" asp-area="Admin" asp-controller="Admissions" asp-action="Index" asp-route-departmentId="@d.Id"><i class="bi bi-person-plus me-1"></i>Admissions</a>
+        <a class="btn btn-sm btn-outline-success" asp-area="Admin" asp-controller="Reports" asp-action="Show" asp-route-key="enrollment" asp-route-departmentId="@d.Id"><i class="bi bi-bar-chart-line me-1"></i>Department Report</a>
+    </div>
+</div>
+
+@if (!string.IsNullOrWhiteSpace(d.Description))
+{
+    <div class="card mb-3">
+        <div class="card-body py-3 small text-muted">@d.Description</div>
+    </div>
+}
+
+<!-- Live Department Statistics -->
+<div class="row g-3 mb-3">
+    <div class="col-6 col-lg-3">
+        <a class="text-decoration-none d-block h-100" asp-area="Admin" asp-controller="Teachers" asp-action="Index" asp-route-DepartmentId="@d.Id">
+            <div class="stat-card bg-g2">
+                <div class="label">Active Faculty (@Model.TotalTeacherCount total)</div>
+                <div class="value">@Model.ActiveTeacherCount</div>
+                <i class="bi bi-person-workspace"></i>
+            </div>
+        </a>
+    </div>
+    <div class="col-6 col-lg-3">
+        <a class="text-decoration-none d-block h-100" asp-area="Admin" asp-controller="Students" asp-action="Index" asp-route-DepartmentId="@d.Id">
+            <div class="stat-card bg-g1">
+                <div class="label">Active Students (@Model.TotalStudentCount total)</div>
+                <div class="value">@Model.ActiveStudentCount</div>
+                <i class="bi bi-mortarboard"></i>
+            </div>
+        </a>
+    </div>
+    <div class="col-6 col-lg-3">
+        <a class="text-decoration-none d-block h-100" asp-area="Admin" asp-controller="Courses" asp-action="Index" asp-route-DepartmentId="@d.Id">
+            <div class="stat-card bg-g4">
+                <div class="label">Courses &amp; Subjects</div>
+                <div class="value">@Model.Courses.Count / @Model.SubjectCount</div>
+                <i class="bi bi-journal-bookmark"></i>
+            </div>
+        </a>
+    </div>
+    <div class="col-6 col-lg-3">
+        <a class="text-decoration-none d-block h-100" asp-area="Admin" asp-controller="Admissions" asp-action="Index" asp-route-departmentId="@d.Id">
+            <div class="stat-card bg-g3">
+                <div class="label">Pending / Enrolled Admissions</div>
+                <div class="value">@Model.AdmissionStats.NewApplications / @Model.AdmissionStats.Enrolled</div>
+                <i class="bi bi-person-plus"></i>
+            </div>
+        </a>
+    </div>
+</div>
+
+<div class="row g-3">
+    <div class="col-lg-6">
+        <div class="card h-100">
+            <div class="card-header d-flex justify-content-between align-items-center">
+                <span><i class="bi bi-mortarboard-fill text-primary me-2"></i>Academic Programs (@Model.Courses.Count)</span>
+                <a class="btn btn-sm btn-outline-primary" asp-area="Admin" asp-controller="Courses" asp-action="Create">Add Program</a>
+            </div>
+            <div class="table-responsive">
+                <table class="table table-sm align-middle mb-0">
+                    <thead><tr><th>Code</th><th>Program Name</th><th>Duration</th><th>Subjects</th><th>Active Students</th></tr></thead>
+                    <tbody>
+                        @foreach (var row in Model.Courses)
+                        {
+                            <tr>
+                                <td class="font-monospace fw-semibold">@row.Course.Code</td>
+                                <td>@row.Course.Name</td>
+                                <td>@row.Course.DurationYears yrs</td>
+                                <td><span class="badge bg-secondary-subtle text-secondary-emphasis">@row.SubjectCount</span></td>
+                                <td><span class="badge text-bg-primary">@row.ActiveStudentCount</span></td>
+                            </tr>
+                        }
+                        @if (Model.Courses.Count == 0) { <tr><td colspan="5" class="text-muted text-center py-3">No courses in this department.</td></tr> }
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+
+    <div class="col-lg-6">
+        <div class="card h-100">
+            <div class="card-header d-flex justify-content-between align-items-center">
+                <span><i class="bi bi-person-workspace text-primary me-2"></i>Department Faculty (@Model.Teachers.Count)</span>
+                <a class="btn btn-sm btn-outline-primary" asp-area="Admin" asp-controller="Teachers" asp-action="Create">Add Teacher</a>
+            </div>
+            <div class="table-responsive">
+                <table class="table table-sm align-middle mb-0">
+                    <thead><tr><th>Teacher ID</th><th>Name</th><th>Designation</th><th>Status</th><th class="text-end">Action</th></tr></thead>
+                    <tbody>
+                        @foreach (var t in Model.Teachers)
+                        {
+                            <tr>
+                                <td class="font-monospace small">@(t.TeacherCode ?? "-")</td>
+                                <td>
+                                    <a class="text-decoration-none fw-semibold" asp-area="Admin" asp-controller="Teachers" asp-action="Details" asp-route-id="@t.Id">@t.FullName</a>
+                                    @if (d.HodTeacherId == t.Id) { <span class="badge text-bg-warning ms-1">HOD</span> }
+                                </td>
+                                <td class="small text-muted">@(t.Designation ?? "Lecturer")</td>
+                                <td><span class="badge @(t.Status == PersonStatus.Active ? "text-bg-success" : "text-bg-secondary")">@t.Status</span></td>
+                                <td class="text-end">
+                                    <a class="btn btn-sm btn-outline-secondary" asp-area="Admin" asp-controller="Teachers" asp-action="Details" asp-route-id="@t.Id">Profile</a>
+                                </td>
+                            </tr>
+                        }
+                        @if (Model.Teachers.Count == 0) { <tr><td colspan="5" class="text-muted text-center py-3">No teachers assigned to this department.</td></tr> }
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+
+    <div class="col-12">
+        <div class="card">
+            <div class="card-header d-flex justify-content-between align-items-center">
+                <span><i class="bi bi-book me-2 text-primary"></i>Department Subjects (@Model.Subjects.Count)</span>
+                <span class="small text-muted">Student Breakdown: Active @Model.ActiveStudentCount &middot; Graduated @Model.GraduatedStudentCount &middot; Suspended/StruckOff @Model.SuspendedOrStruckOffCount</span>
+            </div>
+            <div class="table-responsive">
+                <table class="table table-sm align-middle mb-0">
+                    <thead><tr><th>Code</th><th>Subject Name</th><th>Program</th><th>Semester</th><th>Credit Hrs</th><th>Assigned Teacher</th></tr></thead>
+                    <tbody>
+                        @foreach (var s in Model.Subjects)
+                        {
+                            <tr>
+                                <td class="font-monospace fw-semibold">@s.Code</td>
+                                <td>@s.Name</td>
+                                <td class="small">@(s.Course?.Code ?? "-")</td>
+                                <td class="small">@(s.Semester?.Name ?? "-")</td>
+                                <td>@s.CreditHours</td>
+                                <td class="small">@(s.Teacher?.FullName ?? "-")</td>
+                            </tr>
+                        }
+                        @if (Model.Subjects.Count == 0) { <tr><td colspan="6" class="text-muted text-center py-3">No subjects defined yet.</td></tr> }
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+</div>

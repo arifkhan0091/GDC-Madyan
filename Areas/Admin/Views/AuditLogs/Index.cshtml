@@ -1,0 +1,14 @@
+@model List<AuditLog>
+@{ ViewData["Title"] = "Audit Logs"; int pg = ViewBag.Page, pages = ViewBag.Pages; }
+<div class="page-head"><h1>Audit Logs <span class="badge bg-secondary-subtle text-secondary-emphasis fs-6">@ViewBag.Total</span></h1></div>
+<div class="card mb-3"><div class="card-body py-3"><form method="get" class="row g-2"><div class="col-md-5"><input class="form-control" name="q" value="@ViewBag.Q" placeholder="Search user, action, entity, details..." /></div><div class="col-auto"><button class="btn btn-primary" data-keep>Search</button> <a class="btn btn-light border" asp-action="Index">Reset</a></div></form></div></div>
+<div class="card"><div class="table-responsive"><table class="table table-hover table-sm align-middle">
+    <thead><tr><th>When</th><th>User</th><th>Action</th><th>Entity</th><th>Details</th><th>IP</th></tr></thead>
+    <tbody>
+    @foreach (var a in Model) { <tr><td class="text-nowrap">@a.At.ToLocalTime().ToString("dd MMM yyyy HH:mm:ss")</td><td>@a.UserName</td><td><span class="badge text-bg-secondary">@a.Action</span></td><td>@a.Entity</td><td class="text-muted">@a.Details</td><td>@a.IpAddress</td></tr> }
+    @if (Model.Count == 0) { <tr><td colspan="6" class="text-center text-muted py-4">No logs.</td></tr> }
+    </tbody></table></div>
+    @if (pages > 1) { <div class="card-footer d-flex justify-content-between"><small class="text-muted">Page @pg of @pages</small><div>
+        <a class="btn btn-sm btn-outline-secondary @(pg == 1 ? "disabled" : "")" asp-action="Index" asp-route-q="@ViewBag.Q" asp-route-page="@(pg - 1)">Prev</a>
+        <a class="btn btn-sm btn-outline-secondary @(pg == pages ? "disabled" : "")" asp-action="Index" asp-route-q="@ViewBag.Q" asp-route-page="@(pg + 1)">Next</a></div></div> }
+</div>

@@ -1,0 +1,543 @@
+@model SiteVm
+@{
+    string ReplaceTokens(string? s)
+    {
+        if (string.IsNullOrEmpty(s)) return "";
+        foreach (var (k, v) in Model.Tokens) s = s.Replace(k, v);
+        return s;
+    }
+    string[][] ParseLines(string? raw) => (raw ?? "")
+        .Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+        .Select(l => l.Split('|').Select(p => ReplaceTokens(p.Trim())).ToArray())
+        .ToArray();
+}
+@foreach (var sec in Model.Sections)
+{
+    switch (sec.Type)
+    {
+        case SectionType.Hero:
+            <section class="pub-hero" style="@(!string.IsNullOrEmpty(sec.ImageUrl) ? $"background-image:linear-gradient(120deg,rgba(8,29,56,.93),rgba(13,44,84,.84),rgba(29,92,143,.72)),url('{sec.ImageUrl}');background-size:cover;background-position:center;" : "")">
+                <div class="container-xxl px-3 px-xl-4 py-5 position-relative" style="z-index:1;">
+                    <div class="row align-items-center pub-hero-content py-3 py-lg-4 g-4">
+                        <div class="col-lg-8 text-white">
+                            @if (Model.AdmissionsOpen)
+                            {
+                                <span class="badge rounded-pill text-bg-warning text-dark mb-3 px-3 py-2 fw-bold shadow-sm">
+                                    <i class="bi bi-megaphone-fill me-1"></i>
+                                    @Model.AdmissionAnnouncementText
+                                    @if (Model.ShowSessionSuffixOnBanner && !string.IsNullOrEmpty(Model.CurrentSessionName) && !Model.AdmissionAnnouncementText.Contains(Model.CurrentSessionName, StringComparison.OrdinalIgnoreCase))
+                                    {
+                                        <span>&mdash; Session @Model.CurrentSessionName</span>
+                                    }
+                                </span>
+                            }
+                            <h1 class="display-4 fw-bold mb-3 lh-sm">@sec.Title</h1>
+                            @if (!string.IsNullOrEmpty(sec.Subtitle)) { <p class="lead opacity-90 mb-4">@sec.Subtitle</p> }
+                            @if (!string.IsNullOrEmpty(sec.Body)) { <div class="mb-4 opacity-90">@Html.Raw(sec.Body)</div> }
+                            <div class="d-flex flex-wrap gap-3">
+                                @if (Model.AdmissionsOpen)
+                                {
+                                    <a class="btn btn-accent btn-lg px-4 rounded-pill shadow" href="@(string.IsNullOrEmpty(sec.ButtonUrl) ? "/p/admissions" : sec.ButtonUrl)">
+                                        <i class="bi bi-mortarboard-fill me-2"></i>@(string.IsNullOrEmpty(sec.ButtonText) ? "Apply for Admission" : sec.ButtonText) <i class="bi bi-arrow-right ms-1"></i>
+                                    </a>
+                                    <a class="btn btn-outline-light btn-lg px-4 rounded-pill" asp-controller="Admissions" asp-action="Track">
+                                        <i class="bi bi-compass me-2"></i>Track Application
+                                    </a>
+                                }
+                                else
+                                {
+                                    <a class="btn btn-accent btn-lg px-4 rounded-pill shadow" asp-controller="Admissions" asp-action="Track">
+                                        <i class="bi bi-compass me-2"></i>Track Application
+                                    </a>
+                                    <a class="btn btn-light btn-lg px-4 rounded-pill fw-semibold" asp-controller="MeritLists" asp-action="Index">
+                                        <i class="bi bi-award-fill me-2"></i>View Merit Lists
+                                    </a>
+                                }
+                                <a class="btn btn-outline-light btn-lg px-4 rounded-pill" href="/p/programs"><i class="bi bi-book me-2"></i>Explore Programs</a>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </section>
+            break;
+
+        case SectionType.Slider:
+            {
+                var slides = ParseLines(sec.Items);
+                var cid = $"slider_{sec.Id}";
+                <section class="py-4" style="overflow:hidden;"><div class="container" style="overflow:hidden;">
+                    <div id="@cid" class="carousel slide carousel-fade rounded-4 overflow-hidden shadow" data-bs-ride="carousel" style="max-width:100%;overflow:hidden;">
+                        <div class="carousel-inner" style="overflow:hidden;border-radius:1rem;">
+                            @for (int i = 0; i < slides.Length; i++)
+                            {
+                                var img = slides[i].ElementAtOrDefault(0) ?? sec.ImageUrl ?? "";
+                                var cap = slides[i].ElementAtOrDefault(1) ?? sec.Title;
+                                <div class="carousel-item @(i == 0 ? "active" : "")" style="height:420px;background:#1d3557;overflow:hidden;">
+                                    @if (!string.IsNullOrEmpty(img)) { <img src="@img" class="d-block w-100 h-100" style="object-fit:cover;opacity:.85" alt="@cap" /> }
+                                    <div class="carousel-caption d-none d-md-block" style="background:rgba(0,0,0,0.5);border-radius:12px;backdrop-filter:blur(5px);padding:0.75rem 1.5rem;bottom:1.8rem;max-width:80%;margin:0 auto;"><h3 class="fw-bold mb-0 text-white">@cap</h3></div>
+                                </div>
+                            }
+                            @if (slides.Length == 0)
+                            {
+                                <div class="carousel-item active p-5 text-white text-center" style="background:var(--pub-primary);min-height:300px;">
+                                    <h2 class="fw-bold">@sec.Title</h2><p>@sec.Subtitle</p>
+                                </div>
+                            }
+                        </div>
+                        @if (slides.Length > 1)
+                        {
+                            <button class="carousel-control-prev" type="button" data-bs-target="#@cid" data-bs-slide="prev"><span class="carousel-control-prev-icon"></span></button>
+                            <button class="carousel-control-next" type="button" data-bs-target="#@cid" data-bs-slide="next"><span class="carousel-control-next-icon"></span></button>
+                        }
+                    </div>
+                </div></section>
+            }
+            break;
+
+        case SectionType.Stats:
+            @if (Model.PublicStats.Count > 0)
+            {
+                <section class="pub-stats-banner py-4 py-md-5">
+                    <div class="container-xxl px-3 px-xl-4">
+                        <div class="row g-3 g-md-4 justify-content-center align-items-center">
+                            @foreach (var st in Model.PublicStats)
+                            {
+                                <div class="col-6 col-lg-3">
+                                    <div class="pub-stat-tile p-3 rounded-4 h-100 d-flex align-items-center justify-content-center gap-3 text-start">
+                                        <div class="pub-stat-icon"><i class="bi @st.Icon"></i></div>
+                                        <div>
+                                            <div class="h2 fw-bold text-white lh-1 mb-1">@st.Count.ToString("N0")</div>
+                                            <div class="small text-white-50 fw-semibold">@st.Label</div>
+                                        </div>
+                                    </div>
+                                </div>
+                            }
+                        </div>
+                    </div>
+                </section>
+            }
+            break;
+
+        case SectionType.Message:
+        case SectionType.Text:
+            @if (sec.Type == SectionType.Message && Model.Page == null)
+            {
+                <section class="py-5 position-relative overflow-hidden" id="programs-showcase" style="border-top: 1px solid var(--pub-border, rgba(0,0,0,0.06)); border-bottom: 1px solid var(--pub-border, rgba(0,0,0,0.06)); scroll-margin-top: 110px;">
+                    <div class="container-xxl px-3 px-xl-4 py-lg-3">
+                        <!-- Academic Programs Showcase Panel (Placed First) -->
+                        <div class="pub-programs-panel p-4 p-md-5 rounded-4 shadow-sm border mb-5">
+                            <div class="d-flex justify-content-between align-items-center mb-4 pb-2 border-bottom">
+                                <div>
+                                    <span class="section-badge-pill mb-1">
+                                        <i class="bi bi-book-half me-1"></i> Academic Disciplines
+                                    </span>
+                                    <h4 class="fw-bold mb-0">Featured Undergraduate &amp; Intermediate Programs</h4>
+                                </div>
+                                <a class="small fw-semibold text-brand text-decoration-none" href="/p/programs">View All Programs <i class="bi bi-arrow-right"></i></a>
+                            </div>
+                            <div class="row g-3">
+                                @{
+                                    var progIcons = new[] { "bi-laptop", "bi-graph-up-arrow", "bi-book-half", "bi-mortarboard" };
+                                    int pi = 0;
+                                    var homeCourses = Model.FeaturedCourses;
+                                }
+                                @foreach (var c in homeCourses)
+                                {
+                                    var pIcon = progIcons[pi % progIcons.Length];
+                                    pi++;
+                                    <div class="col-sm-6 col-lg-3">
+                                        <div class="pub-card p-3 rounded-4 h-100 d-flex align-items-start gap-3 shadow-xs">
+                                            <div class="pub-program-icon"><i class="bi @pIcon"></i></div>
+                                            <div class="min-w-0 flex-grow-1">
+                                                <h6 class="fw-bold mb-1 text-truncate" title="@c.Name">@c.Name</h6>
+                                                <div class="small text-muted mb-2">@c.Code &middot; @c.DurationYears Years</div>
+                                                @if (Model.AdmissionsOpen)
+                                                {
+                                                    <a class="small fw-semibold text-brand text-decoration-none" href="/p/admissions?courseId=@c.Id">Apply Now <i class="bi bi-arrow-right"></i></a>
+                                                }
+                                                else
+                                                {
+                                                    <a class="small fw-semibold text-brand text-decoration-none" href="/p/programs">Learn More <i class="bi bi-arrow-right"></i></a>
+                                                }
+                                            </div>
+                                        </div>
+                                    </div>
+                                }
+                                @if (homeCourses.Count == 0)
+                                {
+                                    <div class="col-12 text-muted small">Academic programs will appear once enabled for the homepage in the Admin Panel.</div>
+                                }
+                            </div>
+                        </div>
+
+                        <!-- Message from the Principal (Placed Directly Below Featured Programs) -->
+                        <div id="principal-message" class="pt-2" style="scroll-margin-top: 110px;">
+                            <!-- Section Title Header -->
+                            <div class="section-title-wrap mb-4 text-center text-lg-start">
+                                <span class="section-badge-pill">
+                                    <i class="bi bi-mortarboard-fill me-1"></i> Leadership &amp; Institutional Vision
+                                </span>
+                                <h2 class="section-heading-main mb-1">Message from the Principal</h2>
+                                <p class="section-subheading-lead ms-lg-0 mb-0">
+                                    Empowering the youth of Swat Valley through academic rigor, moral character, and digital innovation.
+                                </p>
+                            </div>
+
+                            <div class="row align-items-center g-4 g-lg-5">
+                                <!-- Left: Rectangular Framed Portrait (University of Swat Style) -->
+                                <div class="col-12 col-lg-5 col-xl-4 text-center text-lg-start">
+                                    <div class="principal-portrait-card mx-auto" style="max-width: 340px;">
+                                        <div class="principal-portrait-frame">
+                                            <div class="overflow-hidden rounded-2 position-relative" style="background-color: #0c1829;">
+                                                <img src="@(string.IsNullOrEmpty(sec.ImageUrl) ? "/images/principal-portrait.jpg" : sec.ImageUrl)" alt="Mr. Rasheed Ahmad, Principal Government Degree College Madyan Swat" class="img-fluid w-100 d-block" style="aspect-ratio: 4/5; object-fit: cover; object-position: center top;" onerror="this.src='/images/principal-rasheed-ahmad.jpg'" />
+                                                
+                                                <!-- Gold Institutional Corner Ribbon -->
+                                                <div class="position-absolute top-0 start-0 m-2.5">
+                                                    <span class="badge bg-dark bg-opacity-75 text-warning border border-warning border-opacity-50 px-2.5 py-1.5 rounded-pill fw-bold" style="font-size: 0.68rem; letter-spacing: 0.5px;">
+                                                        <i class="bi bi-award-fill text-warning me-1"></i> HEAD OF INSTITUTION
+                                                    </span>
+                                                </div>
+                                            </div>
+
+                                            <!-- Formal Nameplate / Credential Block -->
+                                            <div class="principal-nameplate p-3 text-center border-top mt-2">
+                                                <h5 class="fw-bold mb-0 letter-spacing-1">Mr. Rasheed Ahmad</h5>
+                                                <div class="small fw-bold text-uppercase mt-1" style="font-size: 0.78rem; letter-spacing: 0.8px; color: var(--gdc-gold-accent, #D4AF37);">
+                                                    Principal / Director
+                                                </div>
+                                                <div class="text-muted small mt-1" style="font-size: 0.74rem;">
+                                                    Government Degree College Madyan Swat
+                                                </div>
+                                                <div class="badge bg-secondary-subtle text-secondary-emphasis border mt-2 py-1 px-2.5" style="font-size: 0.7rem;">
+                                                    <i class="bi bi-shield-check text-warning me-1"></i> Higher Education Department KP
+                                                </div>
+                                            </div>
+                                        </div>
+                                    </div>
+                                </div>
+
+                                <!-- Right: The Principal's Welcome Address -->
+                                <div class="col-12 col-lg-7 col-xl-8">
+                                    <div class="ps-lg-3">
+                                        <div class="d-inline-flex flex-wrap align-items-center gap-2 mb-2">
+                                            <span class="badge bg-warning bg-opacity-10 text-dark border border-warning border-opacity-25 px-3 py-1.5 rounded-pill fw-bold" style="font-size: 0.76rem;">
+                                                <i class="bi bi-award-fill text-warning me-1"></i> Affiliated with University of Swat
+                                            </span>
+                                            <span class="badge bg-dark bg-opacity-10 text-dark border border-secondary border-opacity-25 px-3 py-1.5 rounded-pill fw-semibold" style="font-size: 0.76rem;">
+                                                BS 4-Year &bull; Intermediate
+                                            </span>
+                                        </div>
+
+                                        <h3 class="fw-bold mb-3" style="font-size: calc(1.2rem + 0.6vw); line-height: 1.3;">
+                                            Empowering the Youth of Swat Valley through Academic Rigor &amp; Character
+                                        </h3>
+
+                                        <!-- Accent Underline Divider -->
+                                        <div class="d-flex align-items-center gap-2 mb-3">
+                                            <div style="height: 3px; width: 60px; background-color: #1e3a5f; border-radius: 2px;"></div>
+                                            <div style="height: 3px; width: 25px; background-color: var(--gdc-gold-accent, #D4AF37); border-radius: 2px;"></div>
+                                        </div>
+
+                                        <!-- Clean University Address Block -->
+                                        <div class="border-start border-3 border-warning ps-3 ps-md-4 py-1 mb-4">
+                                            <p class="fs-6 mb-3 opacity-90" style="line-height: 1.85; text-align: justify;">
+                                                It is an immense honor and privilege to welcome you to <strong>Government Degree College Madyan Swat</strong>, a premier seat of higher learning nestled amidst the breathtaking landscape of Upper Swat. Since our establishment in 2006, our unwavering mission has been to provide accessible, high-caliber education that blends intellectual inquiry with character formation, civic responsibility, and moral discipline.
+                                            </p>
+                                            <p class="fs-6 mb-3 opacity-90" style="line-height: 1.85; text-align: justify;">
+                                                Affiliated with the <strong>University of Swat</strong> for our BS 4-Year degree programs in <strong>Computer Science, Microbiology, English, Urdu, Chemistry, and Botany</strong>, as well as <strong>BISE Swat</strong> for Intermediate disciplines, our campus provides over 5,000+ students with advanced science and computer laboratories, dedicated faculty, a rich digital library, transparent marks-based admissions, and high-concurrency automated campus management.
+                                            </p>
+                                            <p class="fs-6 mb-0 opacity-90" style="line-height: 1.85; text-align: justify;">
+                                                We instill in our students a relentless quest for knowledge, active participation in co-curricular pursuits, and adherence to academic attendance standards. I welcome all aspiring scholars to join us in shaping a luminous future for our nation.
+                                            </p>
+                                        </div>
+
+                                        <!-- Arabic Motto & Action Buttons -->
+                                        <div class="d-flex flex-wrap align-items-center justify-content-between pt-3 border-top gap-3">
+                                            <div class="d-flex align-items-center gap-3">
+                                                <div class="motto-arabic fw-bold fs-4" style="color: #1e3a5f;">
+                                                    رَبِّ زِدْنِي عِلْماً
+                                                </div>
+                                                <span class="small fst-italic border-start ps-3 opacity-75">&bull; "O My Lord! Increase me in knowledge"</span>
+                                            </div>
+                                            <div class="d-flex gap-2">
+                                                <a class="btn btn-outline-secondary btn-sm rounded-pill px-3 fw-semibold shadow-xs" href="/p/programs">
+                                                    <i class="bi bi-journal-bookmark me-1"></i> Admissions Guide
+                                                </a>
+                                                <a class="btn btn-brand btn-sm rounded-pill px-3 fw-bold shadow-xs" href="/p/contact">
+                                                    <i class="bi bi-envelope-paper me-1"></i> Contact Principal Office
+                                                </a>
+                                            </div>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </section>
+            }
+            else
+            {
+                <section class="py-5">
+                    <div class="container">
+                        <div class="row g-4 align-items-center">
+                            @if (!string.IsNullOrEmpty(sec.ImageUrl))
+                            {
+                                <div class="col-md-4 text-center">
+                                    <div class="pub-principal-frame-lg">
+                                        <img src="@sec.ImageUrl" class="pub-principal-photo" alt="@sec.Title" />
+                                    </div>
+                                </div>
+                            }
+                            <div class="@(string.IsNullOrEmpty(sec.ImageUrl) ? "col-12" : "col-md-8")">
+                                <div class="pub-card p-4 p-md-5 rounded-4">
+                                    <span class="text-uppercase small fw-bold text-brand">@(sec.Type == SectionType.Message ? "Leadership Message" : "Overview")</span>
+                                    <h2 class="fw-bold mt-1">@sec.Title</h2>
+                                    @if (!string.IsNullOrEmpty(sec.Subtitle)) { <div class="text-muted mb-3">@sec.Subtitle</div> }
+                                    <div class="lh-lg">@Html.Raw(sec.Body)</div>
+                                    @if (!string.IsNullOrEmpty(sec.ButtonText)) { <a class="btn btn-brand mt-3" href="@sec.ButtonUrl">@sec.ButtonText</a> }
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </section>
+            }
+            break;
+
+        case SectionType.Cards:
+            {
+                var cards = ParseLines(sec.Items);
+                <section class="@(Model.Page == null ? "pub-feature-strip" : "py-4 pub-alt")">
+                    <div class="container-xxl px-3 px-xl-4">
+                        @if (Model.Page != null || !string.IsNullOrEmpty(sec.Title))
+                        {
+                            <div class="text-center mb-3 @(Model.Page == null ? "d-none" : "")">
+                                <h2 class="fw-bold">@sec.Title</h2>
+                                @if (!string.IsNullOrEmpty(sec.Subtitle)) { <p class="text-muted mb-0">@sec.Subtitle</p> }
+                            </div>
+                        }
+                        <div class="row g-3 justify-content-center">
+                            @foreach (var c in cards)
+                            {
+                                var icon = c.ElementAtOrDefault(2);
+                                <div class="col-6 col-lg">
+                                    <div class="pub-card pub-feature-tile h-100 p-3 rounded-4 d-flex align-items-center gap-3 shadow-sm">
+                                        <div class="pub-feature-icon"><i class="bi @(string.IsNullOrEmpty(icon) ? "bi-stars" : icon)"></i></div>
+                                        <div class="min-w-0">
+                                            <h6 class="fw-bold mb-0 small">@(c.ElementAtOrDefault(0))</h6>
+                                            <p class="text-muted mb-0" style="font-size:.76rem;line-height:1.3">@(c.ElementAtOrDefault(1))</p>
+                                        </div>
+                                    </div>
+                                </div>
+                            }
+                        </div>
+                    </div>
+                </section>
+            }
+            break;
+
+        case SectionType.Departments:
+            if (Model.Page == null) break;
+            <section class="py-5">
+                <div class="container">
+                    <div class="d-flex justify-content-between align-items-end mb-4">
+                        <div><h2 class="fw-bold mb-1">@sec.Title</h2>@if (!string.IsNullOrEmpty(sec.Subtitle)) { <p class="text-muted mb-0">@sec.Subtitle</p> }</div>
+                        <a class="btn btn-sm btn-outline-brand" href="/p/departments">All Departments</a>
+                    </div>
+                    <div class="row g-4">
+                        @foreach (var d in Model.Departments.Take(6))
+                        {
+                            <div class="col-md-6 col-lg-4">
+                                <div class="pub-card h-100 p-4 rounded-4">
+                                    @if (!string.IsNullOrEmpty(d.ImageUrl)) { <img src="@d.ImageUrl" class="img-fluid rounded-3 mb-3" style="height:160px;width:100%;object-fit:cover" alt="@d.Name" /> }
+                                    <span class="badge text-bg-secondary mb-2">@d.Code</span>
+                                    <h5 class="fw-bold">@d.Name</h5>
+                                    <p class="text-muted small mb-0">@d.Description</p>
+                                </div>
+                            </div>
+                        }
+                    </div>
+                </div>
+            </section>
+            break;
+
+        case SectionType.News:
+            <section class="py-5 pub-alt">
+                <div class="container">
+                    <div class="d-flex justify-content-between align-items-end mb-4">
+                        <div><h2 class="fw-bold mb-0">@sec.Title</h2></div>
+                        <a class="btn btn-sm btn-outline-brand" href="/p/news">All Notices</a>
+                    </div>
+                    <div class="row g-3">
+                        @foreach (var n in Model.Notices)
+                        {
+                            <div class="col-md-6 col-lg-4">
+                                <div class="pub-card h-100 p-4 rounded-4">
+                                    <div class="small text-brand fw-semibold mb-1"><i class="bi bi-calendar3 me-1"></i>@n.PublishedOn.ToString("dd MMM yyyy")</div>
+                                    <h6 class="fw-bold">@n.Title</h6>
+                                    <p class="text-muted small mb-0">@n.Body</p>
+                                </div>
+                            </div>
+                        }
+                        @if (Model.Notices.Count == 0) { <div class="col-12 text-muted">No announcements at the moment.</div> }
+                    </div>
+                </div>
+            </section>
+            break;
+
+        case SectionType.Events:
+            <section class="py-5">
+                <div class="container">
+                    <h2 class="fw-bold mb-4">@sec.Title</h2>
+                    <div class="row g-3">
+                        @foreach (var e in Model.Events)
+                        {
+                            <div class="col-md-6">
+                                <div class="pub-card p-4 rounded-4 d-flex gap-3 align-items-start">
+                                    <div class="date-badge text-center rounded-3 p-2">
+                                        <div class="fw-bold fs-4 lh-1">@e.StartDate.Day</div>
+                                        <div class="small text-uppercase">@e.StartDate.ToString("MMM")</div>
+                                    </div>
+                                    <div>
+                                        <h6 class="fw-bold mb-1">@e.Title</h6>
+                                        @if (!string.IsNullOrEmpty(e.Venue)) { <div class="small text-brand"><i class="bi bi-geo-alt me-1"></i>@e.Venue</div> }
+                                        <p class="text-muted small mb-0 mt-1">@e.Description</p>
+                                    </div>
+                                </div>
+                            </div>
+                        }
+                        @if (Model.Events.Count == 0) { <div class="col-12 text-muted">No upcoming events scheduled.</div> }
+                    </div>
+                </div>
+            </section>
+            break;
+
+        case SectionType.Gallery:
+            var homeAlbums = Model.Gallery
+                .GroupBy(g => string.IsNullOrWhiteSpace(g.Caption) ? $"__single_{g.Id}" : g.Caption.Trim())
+                .Select(grp => new {
+                    Title = grp.First().Caption,
+                    Cover = grp.First().Path,
+                    Count = grp.Count(),
+                    Photos = grp.ToList(),
+                    GroupId = "h_album_" + Math.Abs((grp.Key ?? "").GetHashCode())
+                })
+                .ToList();
+            <section class="py-5 pub-alt">
+                <div class="container">
+                    <div class="d-flex justify-content-between align-items-end mb-4">
+                        <div>
+                            <div class="small text-brand fw-bold text-uppercase"><i class="bi bi-images me-1"></i>Campus Memories &amp; Events</div>
+                            <h2 class="fw-bold mb-0">@sec.Title</h2>
+                        </div>
+                        <a class="btn btn-sm btn-outline-brand" href="/p/gallery">Full Gallery</a>
+                    </div>
+                    <div class="row g-3">
+                        @foreach (var alb in homeAlbums)
+                        {
+                            <div class="col-6 col-md-4 col-lg-3">
+                                <div class="pub-card rounded-4 overflow-hidden h-100 shadow-sm position-relative" role="button" data-bs-toggle="modal" data-bs-target="#@alb.GroupId" style="cursor:pointer;transition:transform .2s ease;" onmouseover="this.style.transform='translateY(-4px)'" onmouseout="this.style.transform='none'">
+                                    <div class="position-relative">
+                                        <img src="@alb.Cover" class="img-fluid w-100" style="height:210px;object-fit:cover" alt="@alb.Title" />
+                                        @if (alb.Count > 1)
+                                        {
+                                            <span class="badge text-bg-dark bg-opacity-75 position-absolute bottom-0 end-0 m-2 rounded-pill px-2 py-1 small">
+                                                <i class="bi bi-images me-1"></i>@alb.Count Photos
+                                            </span>
+                                        }
+                                    </div>
+                                    @if (!string.IsNullOrEmpty(alb.Title))
+                                    {
+                                        <div class="p-2 small fw-semibold text-truncate" title="@alb.Title">
+                                            @alb.Title
+                                        </div>
+                                    }
+                                </div>
+                            </div>
+
+                            <!-- Modal for Event Album -->
+                            <div class="modal fade" id="@alb.GroupId" tabindex="-1" aria-hidden="true">
+                                <div class="modal-dialog modal-dialog-centered modal-lg">
+                                    <div class="modal-content border-0 shadow-lg rounded-4 overflow-hidden">
+                                        <div class="modal-header border-bottom py-2 px-3">
+                                            <h6 class="modal-title fw-bold mb-0 text-truncate">
+                                                <i class="bi bi-images text-primary me-2"></i>@(string.IsNullOrEmpty(alb.Title) ? "Campus Photo" : alb.Title)
+                                            </h6>
+                                            <span class="badge bg-primary-subtle text-primary ms-2">@alb.Count @(alb.Count == 1 ? "Photo" : "Photos")</span>
+                                            <button type="button" class="btn-close ms-auto" data-bs-dismiss="modal" aria-label="Close"></button>
+                                        </div>
+                                        <div class="modal-body p-0 bg-black text-center">
+                                            @if (alb.Count == 1)
+                                            {
+                                                <img src="@alb.Cover" class="img-fluid w-100" style="max-height:75vh;object-fit:contain" alt="@alb.Title" />
+                                            }
+                                            else
+                                            {
+                                                <div id="c_@alb.GroupId" class="carousel slide" data-bs-ride="false">
+                                                    <div class="carousel-indicators">
+                                                        @for (int pi = 0; pi < alb.Count; pi++)
+                                                        {
+                                                            <button type="button" data-bs-target="#c_@alb.GroupId" data-bs-slide-to="@pi" class="@(pi == 0 ? "active" : "")" aria-current="@(pi == 0 ? "true" : "false")"></button>
+                                                        }
+                                                    </div>
+                                                    <div class="carousel-inner">
+                                                        @for (int pi = 0; pi < alb.Count; pi++)
+                                                        {
+                                                            <div class="carousel-item @(pi == 0 ? "active" : "")">
+                                                                <img src="@alb.Photos[pi].Path" class="d-block w-100" style="max-height:75vh;object-fit:contain" alt="@alb.Title" />
+                                                                <div class="carousel-caption d-none d-md-block bg-dark bg-opacity-75 rounded-pill py-1 px-3 mb-2" style="max-width:300px;margin:0 auto">
+                                                                    <small>Photo @(pi + 1) of @alb.Count</small>
+                                                                </div>
+                                                            </div>
+                                                        }
+                                                    </div>
+                                                    <button class="carousel-control-prev" type="button" data-bs-target="#c_@alb.GroupId" data-bs-slide="prev">
+                                                        <span class="carousel-control-prev-icon" aria-hidden="true"></span>
+                                                        <span class="visually-hidden">Previous</span>
+                                                    </button>
+                                                    <button class="carousel-control-next" type="button" data-bs-target="#c_@alb.GroupId" data-bs-slide="next">
+                                                        <span class="carousel-control-next-icon" aria-hidden="true"></span>
+                                                        <span class="visually-hidden">Next</span>
+                                                    </button>
+                                                </div>
+                                            }
+                                        </div>
+                                        @if (!string.IsNullOrEmpty(alb.Title))
+                                        {
+                                            <div class="modal-footer justify-content-start py-2 px-3 bg-light">
+                                                <p class="small text-muted mb-0">@alb.Title</p>
+                                            </div>
+                                        }
+                                    </div>
+                                </div>
+                            </div>
+                        }
+                    </div>
+                </div>
+            </section>
+            break;
+
+        case SectionType.CallToAction:
+            <section class="py-5">
+                <div class="container">
+                    <div class="pub-cta p-5 rounded-4 text-white d-flex flex-wrap justify-content-between align-items-center gap-3">
+                        <div>
+                            <h2 class="fw-bold mb-1">@sec.Title</h2>
+                            @if (!string.IsNullOrEmpty(sec.Subtitle)) { <p class="mb-0 opacity-90">@sec.Subtitle</p> }
+                        </div>
+                        @if (!string.IsNullOrEmpty(sec.ButtonText))
+                        {
+                            if (!Model.AdmissionsOpen && string.Equals(sec.ButtonUrl, "/p/admissions", StringComparison.OrdinalIgnoreCase))
+                            {
+                                <a class="btn btn-accent btn-lg px-4" asp-controller="Admissions" asp-action="Track">Track Application</a>
+                            }
+                            else
+                            {
+                                <a class="btn btn-accent btn-lg px-4" href="@(sec.ButtonUrl ?? "#")">@sec.ButtonText</a>
+                            }
+                        }
+                    </div>
+                </div>
+            </section>
+            break;
+    }
+}

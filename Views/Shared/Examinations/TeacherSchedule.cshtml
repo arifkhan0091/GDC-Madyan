@@ -1,0 +1,192 @@
+@model CollegeMS.ViewModels.TeacherExamScheduleVm
+@{
+    Layout = "~/Views/Shared/_AdminLayout.cshtml";
+    ViewData["Title"] = "My Exam Schedule & Duties";
+    var todayDate = DateOnly.FromDateTime(DateTime.Today);
+    var selectedExam = Model.Examinations.FirstOrDefault(e => e.Id == Model.SelectedExaminationId) ?? Model.Examinations.FirstOrDefault();
+}
+
+<div class="page-head d-flex flex-wrap justify-content-between align-items-center gap-3">
+    <div>
+        <div class="text-uppercase small fw-bold text-primary mb-1"><i class="bi bi-person-workspace me-1"></i>Faculty Academic Portal</div>
+        <h1 class="mb-1">My Examination Timetable &amp; Invigilation Duties</h1>
+        <div class="text-muted">Showing announced examination papers for your assigned classes and assigned invigilation slots.</div>
+    </div>
+    <div class="d-flex flex-wrap gap-2 no-print">
+        <button type="button" class="btn btn-outline-secondary" onclick="window.print()">
+            <i class="bi bi-printer me-1"></i>Print Duty Schedule
+        </button>
+        <a class="btn btn-primary" asp-area="Teacher" asp-controller="Dashboard" asp-action="Index">
+            <i class="bi bi-speedometer2 me-1"></i>Teacher Dashboard
+        </a>
+    </div>
+</div>
+
+<!-- Overview Stats Cards -->
+<div class="row g-3 mb-4 no-print">
+    <div class="col-6 col-md-3">
+        <div class="stat-card bg-g1">
+            <div class="label">My Subject Papers</div>
+            <div class="value">@Model.TotalSubjectPapers</div>
+            <div class="small opacity-75 mt-1">Teaching Subjects</div>
+            <i class="bi bi-book"></i>
+        </div>
+    </div>
+    <div class="col-6 col-md-3">
+        <div class="stat-card bg-g6">
+            <div class="label">Invigilation Duties</div>
+            <div class="value">@Model.TotalInvigilations</div>
+            <div class="small opacity-75 mt-1">Supervision Slots</div>
+            <i class="bi bi-person-badge"></i>
+        </div>
+    </div>
+    <div class="col-6 col-md-3">
+        <div class="stat-card bg-g5">
+            <div class="label">Assigned Department</div>
+            <div class="value fs-5">@(Model.Teacher.Department?.Code ?? "Faculty")</div>
+            <div class="small opacity-75 mt-1">@(Model.Teacher.Department?.Name ?? "General")</div>
+            <i class="bi bi-building"></i>
+        </div>
+    </div>
+    <div class="col-6 col-md-3">
+        <div class="stat-card bg-g2">
+            <div class="label">Total Papers Scheduled</div>
+            <div class="value">@Model.Items.Count</div>
+            <div class="small opacity-75 mt-1">@(selectedExam?.Name ?? "Active Term")</div>
+            <i class="bi bi-calendar3"></i>
+        </div>
+    </div>
+</div>
+
+<!-- Filter Bar -->
+<div class="card mb-4 no-print border-0 shadow-sm">
+    <div class="card-body py-2.5 px-3">
+        <form method="get" asp-area="Teacher" asp-controller="ExamSchedules" asp-action="Index" class="row g-2 align-items-end">
+            <div class="col-md-5">
+                <label class="form-label small fw-semibold text-muted mb-1"><i class="bi bi-journal-text me-1"></i>Select Examination</label>
+                <select name="examinationId" class="form-select form-select-sm" onchange="this.form.submit()">
+                    @if (!Model.Examinations.Any())
+                    {
+                        <option value="">No examinations available</option>
+                    }
+                    @foreach (var e in Model.Examinations)
+                    {
+                        <option value="@e.Id" selected="@(e.Id == Model.SelectedExaminationId)">
+                            @e.Name · @e.Type (@e.StartDate.ToString("dd MMM") – @e.EndDate.ToString("dd MMM yyyy"))
+                        </option>
+                    }
+                </select>
+            </div>
+            <div class="col-md-7 text-md-end">
+                <span class="badge bg-body-tertiary text-muted border px-3 py-2 small">
+                    <i class="bi bi-shield-check text-success me-1"></i>Only assigned subjects and invigilation duties are visible
+                </span>
+            </div>
+        </form>
+    </div>
+</div>
+
+<!-- Timetable Table -->
+<div class="card border-0 shadow-sm">
+    <div class="card-header bg-body-tertiary py-3 d-flex justify-content-between align-items-center">
+        <span class="fw-bold"><i class="bi bi-calendar-event text-primary me-2"></i>Scheduled Examination Slots &amp; Invigilations</span>
+        <span class="badge bg-primary-subtle text-primary">@Model.Items.Count Paper(s)</span>
+    </div>
+    <div class="table-responsive">
+        <table class="table table-hover align-middle mb-0">
+            <thead class="table-light">
+                <tr>
+                    <th style="min-width: 140px;">Date &amp; Day</th>
+                    <th style="min-width: 120px;">Time</th>
+                    <th>Examination</th>
+                    <th>Subject</th>
+                    <th>Program &amp; Semester</th>
+                    <th>Room / Hall</th>
+                    <th>Duty / Role</th>
+                    <th class="no-print text-end">Action</th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var item in Model.Items)
+                {
+                    var isToday = item.Schedule.Date == todayDate;
+                    var s = item.Schedule.Subject;
+                    <tr class="@(isToday ? "table-danger fw-semibold" : "")">
+                        <td>
+                            <div class="fw-bold text-dark">@item.Schedule.Date.ToString("dd MMM yyyy")</div>
+                            <div class="small text-muted">@item.Schedule.Date.ToString("dddd")</div>
+                            @if (isToday)
+                            {
+                                <span class="badge bg-danger mt-1">Today's Duty</span>
+                            }
+                        </td>
+                        <td>
+                            <span class="badge bg-light text-dark border">
+                                <i class="bi bi-clock me-1"></i>@item.Schedule.StartTime.ToString("HH:mm") – @item.Schedule.EndTime.ToString("HH:mm")
+                            </span>
+                        </td>
+                        <td>
+                            <div class="fw-semibold text-primary">@item.Schedule.Examination?.Name</div>
+                            <span class="badge bg-secondary-subtle text-secondary-emphasis" style="font-size: 0.7rem;">@item.Schedule.Examination?.Type</span>
+                        </td>
+                        <td>
+                            <div class="fw-bold">@s?.Name</div>
+                            <span class="font-monospace text-muted small">@s?.Code</span>
+                        </td>
+                        <td>
+                            <div>@(s?.Course?.Name ?? "General")</div>
+                            <span class="badge bg-info-subtle text-info-emphasis" style="font-size: 0.72rem;">@(s?.Semester?.Name ?? "Semester " + s?.Semester?.Number)</span>
+                        </td>
+                        <td>
+                            <span class="fw-semibold"><i class="bi bi-door-closed me-1 text-muted"></i>@(item.Schedule.Classroom?.Name ?? "TBA")</span>
+                        </td>
+                        <td>
+                            @if (item.IsSubjectTeacher && item.IsInvigilator)
+                            {
+                                <span class="badge bg-purple-subtle text-purple border border-purple px-2 py-1" style="background:#f3e8ff; color:#7e22ce;">
+                                    <i class="bi bi-stars me-1"></i>Subject Teacher &amp; Invigilator
+                                </span>
+                            }
+                            else if (item.IsSubjectTeacher)
+                            {
+                                <span class="badge bg-primary-subtle text-primary border border-primary-subtle px-2 py-1">
+                                    <i class="bi bi-book me-1"></i>Subject Teacher
+                                </span>
+                            }
+                            else if (item.IsInvigilator)
+                            {
+                                <span class="badge bg-danger-subtle text-danger border border-danger-subtle px-2 py-1">
+                                    <i class="bi bi-eye-fill me-1"></i>Invigilator Duty
+                                </span>
+                            }
+                            else
+                            {
+                                <span class="badge bg-secondary-subtle text-secondary">General Duty</span>
+                            }
+                        </td>
+                        <td class="no-print text-end">
+                            @if (item.IsSubjectTeacher && s != null)
+                            {
+                                <a asp-area="Teacher" asp-controller="Examinations" asp-action="Marks"
+                                   asp-route-examinationId="@item.Schedule.ExaminationId"
+                                   asp-route-subjectId="@s.Id"
+                                   class="btn btn-sm btn-outline-primary rounded-pill px-2.5 py-1">
+                                    <i class="bi bi-pencil-square me-1"></i>Enter Marks
+                                </a>
+                            }
+                        </td>
+                    </tr>
+                }
+                @if (Model.Items.Count == 0)
+                {
+                    <tr>
+                        <td colspan="8" class="text-muted text-center py-5">
+                            <i class="bi bi-calendar2-x fs-1 d-block mb-2 text-muted"></i>
+                            <div>No announced examination papers scheduled for your assigned subjects or invigilation duties.</div>
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+</div>

@@ -1,0 +1,142 @@
+@model List<AdmissionCategory>
+@{
+    Layout = "~/Views/Shared/_AdminLayout.cshtml";
+    ViewData["Title"] = "Admission Categories & Quotas";
+    var cycles = ViewBag.Cycles as List<AdmissionSessionCycle> ?? new();
+    int? cycleId = ViewBag.CycleId;
+    var quotas = ViewBag.Quotas as List<SeatQuota> ?? new();
+}
+
+<div class="page-head">
+    <div>
+        <h1><i class="bi bi-diagram-3 text-primary me-2"></i>Admission Categories &amp; Quota Visibility</h1>
+        <div class="text-muted small">Configure quotas (Open Merit, District Local, College Employee, Disabled Quota, etc.) and show/hide them independently without deleting history.</div>
+    </div>
+    <button class="btn btn-sm btn-primary" data-bs-toggle="modal" data-bs-target="#catModal" onclick="resetCat()"><i class="bi bi-plus-circle me-1"></i>New Category</button>
+</div>
+
+<div class="card mb-4">
+    <div class="card-header fw-semibold">Configured Admission Categories</div>
+    <div class="table-responsive">
+        <table class="table table-hover align-middle mb-0">
+            <thead class="table-light">
+                <tr><th>Order</th><th>Category Name</th><th>Code</th><th>Default Quota %</th><th>Rules</th><th>Status</th><th class="text-end">Actions</th></tr>
+            </thead>
+            <tbody>
+                @foreach (var c in Model)
+                {
+                    <tr>
+                        <td>@c.DisplayOrder</td>
+                        <td><strong>@c.Name</strong><div class="small text-muted">@c.Description</div></td>
+                        <td><code>@c.Code</code></td>
+                        <td>@c.DefaultSeatPercentage.ToString("0.##")%</td>
+                        <td class="small">
+                            @if (c.RequiresDistrictMatch) { <span class="badge bg-info-subtle text-info me-1">District Match</span> }
+                            @if (c.RequiresQuotaDocument) { <span class="badge bg-warning-subtle text-dark">Quota Doc Required</span> }
+                        </td>
+                        <td><span class="badge @(c.IsActive ? "text-bg-success" : "text-bg-secondary")">@(c.IsActive ? "Active" : "Hidden/Disabled")</span></td>
+                        <td class="text-end text-nowrap">
+                            <form method="post" asp-area="Admin" asp-controller="AdmissionCategories" asp-action="ToggleCategoryActive" asp-route-id="@c.Id" class="d-inline">
+                                @Html.AntiForgeryToken()
+                                <button class="btn btn-sm @(c.IsActive ? "btn-outline-warning" : "btn-outline-success")">@(c.IsActive ? "Hide/Disable" : "Enable")</button>
+                            </form>
+                            <button type="button" class="btn btn-sm btn-outline-secondary" data-bs-toggle="modal" data-bs-target="#catModal"
+                                onclick="editCat(@c.Id, '@Html.Raw(c.Name.Replace("'", "\\'"))', '@c.Code', @c.DefaultSeatPercentage, @(c.RequiresDistrictMatch ? "true" : "false"), @(c.RequiresQuotaDocument ? "true" : "false"), @(c.IsActive ? "true" : "false"), @c.DisplayOrder, '@Html.Raw((c.Description ?? "").Replace("'", "\\'"))')">
+                                <i class="bi bi-pencil"></i>
+                            </button>
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+</div>
+
+<div class="card">
+    <div class="card-header d-flex justify-content-between align-items-center fw-semibold">
+        <span>Per-Program &amp; Per-Round Category Show / Hide Control</span>
+        <form method="get" class="d-flex gap-2">
+            <select name="cycleId" class="form-select form-select-sm" onchange="this.form.submit()">
+                @foreach (var s in cycles) { <option value="@s.Id" selected="@(cycleId == s.Id)">@s.Name</option> }
+            </select>
+        </form>
+    </div>
+    <div class="table-responsive">
+        <table class="table table-sm align-middle mb-0">
+            <thead class="table-light"><tr><th>Program</th><th>Category</th><th>Allocated Seats</th><th>Visibility</th><th>Hide in Rounds (CSV e.g. 3,4)</th><th class="text-end">Save</th></tr></thead>
+            <tbody>
+                @foreach (var q in quotas)
+                {
+                    <tr>
+                        <form method="post" asp-area="Admin" asp-controller="AdmissionCategories" asp-action="UpdateQuotaVisibility">
+                            @Html.AntiForgeryToken()
+                            <input type="hidden" name="quotaId" value="@q.Id" />
+                            <input type="hidden" name="cycleId" value="@cycleId" />
+                            <td class="fw-semibold small">@q.Course?.Name</td>
+                            <td class="small">@q.AdmissionCategory?.Name</td>
+                            <td>@q.AllocatedSeats</td>
+                            <td>
+                                <div class="form-check form-switch mb-0">
+                                    <input class="form-check-input" type="checkbox" name="isVisible" value="true" checked="@q.IsVisible" />
+                                    <label class="form-check-label small">@(q.IsVisible ? "Visible" : "Hidden")</label>
+                                </div>
+                            </td>
+                            <td style="max-width:150px"><input name="hiddenInRoundsCsv" value="@q.HiddenInRoundsCsv" class="form-control form-control-sm" placeholder="e.g. 3,4" /></td>
+                            <td class="text-end"><button type="submit" class="btn btn-sm btn-outline-primary">Save</button></td>
+                        </form>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+</div>
+
+<div class="modal fade" id="catModal" tabindex="-1">
+    <div class="modal-dialog">
+        <form method="post" asp-area="Admin" asp-controller="AdmissionCategories" asp-action="SaveCategory" class="modal-content">
+            @Html.AntiForgeryToken()
+            <input type="hidden" id="c_id" name="id" value="0" />
+            <div class="modal-header"><h5 class="modal-title" id="catTitle">Admission Category</h5><button type="button" class="btn-close" data-bs-dismiss="modal"></button></div>
+            <div class="modal-body row g-3">
+                <div class="col-md-8"><label class="form-label small fw-semibold">Category Name</label><input id="c_name" name="name" class="form-control" required /></div>
+                <div class="col-md-4"><label class="form-label small fw-semibold">Code</label><input id="c_code" name="code" class="form-control" required /></div>
+                <div class="col-md-6"><label class="form-label small fw-semibold">Default Quota %</label><input type="number" step="0.5" id="c_pct" name="defaultSeatPercentage" class="form-control" value="10" /></div>
+                <div class="col-md-6"><label class="form-label small fw-semibold">Display Order</label><input type="number" id="c_ord" name="displayOrder" class="form-control" value="5" /></div>
+                <div class="col-12 d-flex flex-wrap gap-3">
+                    <div class="form-check"><input class="form-check-input" type="checkbox" id="c_dist" name="requiresDistrictMatch" value="true" /><label class="form-check-label small" for="c_dist">District Match Required</label></div>
+                    <div class="form-check"><input class="form-check-input" type="checkbox" id="c_doc" name="requiresQuotaDocument" value="true" /><label class="form-check-label small" for="c_doc">Quota Doc Required</label></div>
+                    <div class="form-check"><input class="form-check-input" type="checkbox" id="c_act" name="isActive" value="true" checked /><label class="form-check-label small" for="c_act">Active</label></div>
+                </div>
+                <div class="col-12"><label class="form-label small fw-semibold">Description</label><textarea id="c_desc" name="description" rows="2" class="form-control"></textarea></div>
+            </div>
+            <div class="modal-footer"><button type="button" class="btn btn-light" data-bs-dismiss="modal">Cancel</button><button type="submit" class="btn btn-primary">Save Category</button></div>
+        </form>
+    </div>
+</div>
+
+@section Scripts {
+<script>
+    function resetCat() {
+        document.getElementById('c_id').value = '0';
+        document.getElementById('c_name').value = '';
+        document.getElementById('c_code').value = '';
+        document.getElementById('c_pct').value = '10';
+        document.getElementById('c_ord').value = '5';
+        document.getElementById('c_dist').checked = false;
+        document.getElementById('c_doc').checked = false;
+        document.getElementById('c_act').checked = true;
+        document.getElementById('c_desc').value = '';
+    }
+    function editCat(id, name, code, pct, dist, doc, act, ord, desc) {
+        document.getElementById('c_id').value = id;
+        document.getElementById('c_name').value = name;
+        document.getElementById('c_code').value = code;
+        document.getElementById('c_pct').value = pct;
+        document.getElementById('c_ord').value = ord;
+        document.getElementById('c_dist').checked = dist;
+        document.getElementById('c_doc').checked = doc;
+        document.getElementById('c_act').checked = act;
+        document.getElementById('c_desc').value = desc;
+    }
+</script>
+}

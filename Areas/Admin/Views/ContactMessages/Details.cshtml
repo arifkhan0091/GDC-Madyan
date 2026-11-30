@@ -1,0 +1,146 @@
+@model ContactMessage
+@{
+    Layout = "~/Views/Shared/_AdminLayout.cshtml";
+    ViewData["Title"] = $"Contact Message from {Model.Name}";
+    var defaultSubject = !string.IsNullOrWhiteSpace(Model.ReplySubject)
+        ? Model.ReplySubject
+        : $"Re: {Model.Subject ?? $"Your Inquiry at GDC Madyan, Swat"}";
+    var cleanPhone = new string((Model.Phone ?? "").Where(char.IsDigit).ToArray());
+    if (cleanPhone.StartsWith("03") && cleanPhone.Length == 11) cleanPhone = "92" + cleanPhone[1..];
+}
+
+<div class="page-head">
+    <div>
+        <h1 class="mb-1">
+            <i class="bi bi-envelope-open-fill text-primary me-2"></i>Contact Message Details
+            @if (Model.RepliedAt != null)
+            {
+                <span class="badge text-bg-success fs-6 ms-2"><i class="bi bi-check2-all me-1"></i>Replied</span>
+            }
+            else
+            {
+                <span class="badge text-bg-warning fs-6 ms-2">Awaiting Reply</span>
+            }
+        </h1>
+        <div class="text-muted small">Submitted on @Model.CreatedAt.ToLocalTime().ToString("dddd, dd MMMM yyyy 'at' HH:mm")</div>
+    </div>
+    <div class="d-flex gap-2">
+        <a class="btn btn-sm btn-outline-secondary" asp-action="Index"><i class="bi bi-arrow-left me-1"></i>Back to Contact Messages</a>
+        <a class="btn btn-sm btn-outline-secondary" asp-area="" asp-controller="Account" asp-action="Notifications" asp-route-category="Contact"><i class="bi bi-bell me-1"></i>Notifications</a>
+    </div>
+</div>
+
+<div class="row g-3">
+    <div class="col-lg-5">
+        <div class="card shadow-sm mb-3">
+            <div class="card-header fw-bold">
+                <i class="bi bi-person-vcard text-primary me-2"></i>Sender Details
+            </div>
+            <div class="card-body">
+                <dl class="row small mb-3">
+                    <dt class="col-4 text-muted">Full Name</dt>
+                    <dd class="col-8 fw-bold fs-6">@Model.Name</dd>
+
+                    <dt class="col-4 text-muted">Email Address</dt>
+                    <dd class="col-8">
+                        <a href="mailto:@Model.Email" class="fw-semibold text-decoration-none">
+                            <i class="bi bi-envelope-fill text-primary me-1"></i>@Model.Email
+                        </a>
+                    </dd>
+
+                    <dt class="col-4 text-muted">Phone Number</dt>
+                    <dd class="col-8">@(!string.IsNullOrWhiteSpace(Model.Phone) ? Model.Phone : "Not provided")</dd>
+
+                    <dt class="col-4 text-muted">Received At</dt>
+                    <dd class="col-8">@Model.CreatedAt.ToLocalTime().ToString("dd MMM yyyy, HH:mm")</dd>
+
+                    <dt class="col-4 text-muted">Status</dt>
+                    <dd class="col-8">
+                        @if (Model.RepliedAt != null)
+                        {
+                            <span class="badge text-bg-success">Replied on @Model.RepliedAt.Value.ToLocalTime().ToString("dd MMM yyyy HH:mm")</span>
+                        }
+                        else
+                        {
+                            <span class="badge text-bg-info">Read &middot; Pending Reply</span>
+                        }
+                    </dd>
+                </dl>
+
+                <div class="p-3 rounded-3 bg-body-tertiary border">
+                    <div class="small fw-bold text-uppercase text-muted mb-2">
+                        <i class="bi bi-chat-left-quote-fill text-primary me-1"></i>Message Sent by @Model.Name
+                    </div>
+                    <div style="white-space:pre-wrap" class="fw-normal">@Model.Message</div>
+                </div>
+
+                <div class="d-flex flex-wrap gap-2 mt-3">
+                    <a class="btn btn-sm btn-outline-primary" href="mailto:@Model.Email?subject=@Uri.EscapeDataString(defaultSubject)">
+                        <i class="bi bi-envelope-arrow-up me-1"></i>Open in Email Client (mailto:)
+                    </a>
+                    @if (!string.IsNullOrEmpty(cleanPhone))
+                    {
+                        <a class="btn btn-sm btn-outline-success" target="_blank" rel="noopener" href="https://wa.me/@cleanPhone?text=@Uri.EscapeDataString($"Assalam-o-Alaikum {Model.Name}, regarding your inquiry at Government Degree College Madyan Swat: ")">
+                            <i class="bi bi-whatsapp me-1"></i>Reply via WhatsApp
+                        </a>
+                    }
+                </div>
+            </div>
+        </div>
+
+        @if (Model.RepliedAt != null)
+        {
+            <div class="card border-success shadow-sm mb-3">
+                <div class="card-header bg-success text-white fw-bold">
+                    <i class="bi bi-check2-circle me-2"></i>Last Reply Sent to @Model.Email
+                </div>
+                <div class="card-body small">
+                    <div class="mb-2"><strong>Subject:</strong> @Model.ReplySubject</div>
+                    <div class="mb-2"><strong>Replied By:</strong> @Model.RepliedByName on @Model.RepliedAt.Value.ToLocalTime().ToString("dd MMM yyyy, HH:mm")</div>
+                    <div class="mb-2">
+                        <strong>Delivery Status:</strong>
+                        <span class="badge @(Model.EmailSent ? "text-bg-success" : "text-bg-info")">
+                            @(Model.EmailSent ? "Sent via SMTP" : "Recorded & Queued")
+                        </span>
+                        <div class="text-muted mt-1">@Model.EmailStatusNote</div>
+                    </div>
+                    <div class="p-2 rounded bg-body-tertiary border mt-2" style="white-space:pre-wrap">@Model.AdminReply</div>
+                </div>
+            </div>
+        }
+    </div>
+
+    <div class="col-lg-7">
+        <div class="card border-primary shadow-sm">
+            <div class="card-header bg-primary text-white fw-bold d-flex justify-content-between align-items-center">
+                <span><i class="bi bi-send-fill me-2"></i>Send Email Reply to @Model.Name (@Model.Email)</span>
+                <span class="badge text-bg-light font-monospace">@Model.Email</span>
+            </div>
+            <div class="card-body">
+                <form method="post" asp-action="Reply" asp-route-id="@Model.Id">
+                    @Html.AntiForgeryToken()
+                    <div class="mb-3">
+                        <label class="form-label small fw-bold">Recipient Email</label>
+                        <input type="text" class="form-control bg-body-secondary" value="@Model.Name <@Model.Email>" readonly />
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label small fw-bold">Email Subject *</label>
+                        <input type="text" class="form-control" name="replySubject" value="@defaultSubject" required />
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label small fw-bold">Your Reply Message *</label>
+                        <textarea class="form-control" name="replyMessage" rows="7" placeholder="Type your reply to @Model.Name here... It will be emailed directly to @Model.Email." required>@Model.AdminReply</textarea>
+                    </div>
+                    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2">
+                        <div class="small text-muted">
+                            <i class="bi bi-info-circle me-1"></i>Configure SMTP credentials anytime in <a asp-area="Admin" asp-controller="Settings" asp-action="Index" asp-route-scope="system">System Settings</a> for live SMTP delivery.
+                        </div>
+                        <button type="submit" class="btn btn-primary px-4">
+                            <i class="bi bi-send-check-fill me-1"></i>Send Reply to Email
+                        </button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+</div>

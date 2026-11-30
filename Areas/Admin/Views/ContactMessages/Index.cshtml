@@ -1,0 +1,154 @@
+@model List<ContactMessage>
+@{
+    Layout = "~/Views/Shared/_AdminLayout.cshtml";
+    ViewData["Title"] = "Website Contact Messages";
+    var status = (ViewBag.Status as string) ?? "all";
+    var q = ViewBag.Q as string;
+    int totalCount = ViewBag.TotalCount ?? 0;
+    int unreadCount = ViewBag.UnreadCount ?? 0;
+    int repliedCount = ViewBag.RepliedCount ?? 0;
+}
+
+<div class="page-head">
+    <div>
+        <h1 class="mb-1">
+            <i class="bi bi-envelope-paper-fill text-primary me-2"></i>Website Contact Messages
+            <span class="badge bg-secondary-subtle text-secondary-emphasis fs-6 ms-1">@Model.Count</span>
+        </h1>
+        <div class="text-muted small">Messages submitted by visitors via the public Contact Us page (/p/contact). Click any message to view full details and send an email reply.</div>
+    </div>
+    <div class="d-flex gap-2">
+        <a class="btn btn-sm btn-outline-primary" asp-area="Admin" asp-controller="Settings" asp-action="Index" asp-route-scope="system">
+            <i class="bi bi-gear me-1"></i>SMTP Email Settings
+        </a>
+        <a class="btn btn-sm btn-outline-secondary" asp-area="" asp-controller="Account" asp-action="Notifications" asp-route-category="Contact">
+            <i class="bi bi-bell me-1"></i>Contact Notifications
+        </a>
+    </div>
+</div>
+
+<div class="row g-3 mb-3">
+    <div class="col-6 col-md-4">
+        <div class="stat-card bg-g1">
+            <div class="label">Total Messages</div>
+            <div class="value">@totalCount</div>
+            <i class="bi bi-inbox-fill"></i>
+        </div>
+    </div>
+    <div class="col-6 col-md-4">
+        <div class="stat-card bg-g4">
+            <div class="label">Unread Messages</div>
+            <div class="value">@unreadCount</div>
+            <i class="bi bi-envelope-exclamation-fill"></i>
+        </div>
+    </div>
+    <div class="col-12 col-md-4">
+        <div class="stat-card bg-g5">
+            <div class="label">Replied via Email</div>
+            <div class="value">@repliedCount</div>
+            <i class="bi bi-reply-all-fill"></i>
+        </div>
+    </div>
+</div>
+
+<div class="card mb-3 shadow-sm">
+    <div class="card-body py-2 d-flex flex-wrap justify-content-between align-items-center gap-2">
+        <div class="d-flex flex-wrap gap-2">
+            <a class="btn btn-sm @(status == "all" ? "btn-primary" : "btn-outline-secondary")" asp-action="Index" asp-route-status="all" asp-route-q="@q">
+                All (@totalCount)
+            </a>
+            <a class="btn btn-sm @(status == "unread" ? "btn-warning" : "btn-outline-secondary")" asp-action="Index" asp-route-status="unread" asp-route-q="@q">
+                Unread (@unreadCount)
+            </a>
+            <a class="btn btn-sm @(status == "pending" ? "btn-info text-white" : "btn-outline-secondary")" asp-action="Index" asp-route-status="pending" asp-route-q="@q">
+                Awaiting Reply
+            </a>
+            <a class="btn btn-sm @(status == "replied" ? "btn-success" : "btn-outline-secondary")" asp-action="Index" asp-route-status="replied" asp-route-q="@q">
+                Replied (@repliedCount)
+            </a>
+        </div>
+        <form method="get" asp-action="Index" class="d-flex gap-2">
+            <input type="hidden" name="status" value="@status" />
+            <div class="input-group input-group-sm" style="min-width:260px">
+                <span class="input-group-text"><i class="bi bi-search"></i></span>
+                <input class="form-control" name="q" value="@q" placeholder="Search name, email, phone or message..." />
+                <button class="btn btn-primary" type="submit">Search</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<div class="card shadow-sm">
+    <div class="table-responsive">
+        <table class="table table-hover align-middle mb-0">
+            <thead>
+                <tr>
+                    <th>Status</th>
+                    <th>Sender Name</th>
+                    <th>Email &amp; Phone</th>
+                    <th>Message Preview</th>
+                    <th>Received</th>
+                    <th class="text-end">Action</th>
+                </tr>
+            </thead>
+            <tbody>
+                @if (Model.Count == 0)
+                {
+                    <tr>
+                        <td colspan="6" class="text-center text-muted py-5">
+                            <i class="bi bi-envelope-open fs-2 d-block mb-2"></i>No contact messages found.
+                        </td>
+                    </tr>
+                }
+                @foreach (var m in Model)
+                {
+                    <tr class="@(!m.IsRead ? "fw-semibold" : "")">
+                        <td>
+                            @if (m.RepliedAt != null)
+                            {
+                                <span class="badge text-bg-success"><i class="bi bi-check2-all me-1"></i>Replied</span>
+                            }
+                            else if (!m.IsRead)
+                            {
+                                <span class="badge text-bg-warning"><i class="bi bi-envelope-fill me-1"></i>New / Unread</span>
+                            }
+                            else
+                            {
+                                <span class="badge bg-secondary-subtle text-secondary-emphasis"><i class="bi bi-envelope-open me-1"></i>Read</span>
+                            }
+                        </td>
+                        <td>
+                            <div class="fw-bold text-primary-emphasis">@m.Name</div>
+                        </td>
+                        <td class="small">
+                            <div><i class="bi bi-envelope text-primary me-1"></i><a href="mailto:@m.Email" class="text-decoration-none">@m.Email</a></div>
+                            @if (!string.IsNullOrEmpty(m.Phone))
+                            {
+                                <div class="text-muted"><i class="bi bi-telephone me-1"></i>@m.Phone</div>
+                            }
+                        </td>
+                        <td style="max-width:360px">
+                            <div class="text-truncate" title="@m.Message">@m.Message</div>
+                            @if (m.RepliedAt != null)
+                            {
+                                <div class="small text-success mt-1 text-truncate">
+                                    <i class="bi bi-reply-fill me-1"></i>Replied @m.RepliedAt.Value.ToLocalTime().ToString("dd MMM HH:mm"): @m.AdminReply
+                                </div>
+                            }
+                        </td>
+                        <td class="small text-muted text-nowrap">@m.CreatedAt.ToLocalTime().ToString("dd MMM yyyy, HH:mm")</td>
+                        <td class="text-end text-nowrap">
+                            <a class="btn btn-sm btn-primary" asp-action="Details" asp-route-id="@m.Id">
+                                <i class="bi bi-eye me-1"></i>View &amp; Reply
+                            </a>
+                            <form method="post" asp-action="Delete" asp-route-id="@m.Id" class="d-inline" data-confirm="Delete this contact message?">
+                                @Html.AntiForgeryToken()
+                                <button class="btn btn-sm btn-outline-danger"><i class="bi bi-trash"></i></button>
+                            </form>
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+</div>

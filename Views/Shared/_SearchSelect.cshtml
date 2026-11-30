@@ -1,0 +1,24 @@
+@model CollegeMS.Services.SearchSelectVm
+@{
+    var sel = !string.IsNullOrEmpty(Model.Selected) ? Model.Options.FirstOrDefault(o => o.Value == Model.Selected) : default;
+    var clearJs = string.Join("", Model.ClearOnChange.Select(n => $"var c=this.form.elements['{n}'];if(c)c.value='';"));
+}
+<div class="searchable-select-wrap position-relative">
+    <div class="input-group input-group-sm">
+        <span class="input-group-text"><i class="bi bi-search"></i></span>
+        <input type="text" class="form-control form-control-sm select-search-input"
+               data-target-select="#@Model.Id" data-autosubmit-select="true"
+               value="@(!string.IsNullOrEmpty(sel.Value) ? sel.Text : "")"
+               placeholder="@Model.AllLabel (@Model.Options.Count)..." autocomplete="off" title="@Model.Placeholder" />
+        <button type="button" class="btn btn-outline-secondary js-ss-clear @(!string.IsNullOrEmpty(sel.Value) ? "" : "d-none")" title="Clear"
+                onclick="document.getElementById('@Model.Id').value='';var txt=this.parentElement.querySelector('.select-search-input');if(txt)txt.value='';this.classList.add('d-none');@Html.Raw(clearJs)if(this.form.dataset.ajaxFilter==='true'){this.form.dispatchEvent(new CustomEvent('ajax-filter-submit',{bubbles:true}));}else{this.form.submit();}"><i class="bi bi-x"></i></button>
+    </div>
+    <select id="@Model.Id" name="@Model.Name" class="d-none" onchange="@Html.Raw(clearJs)if(this.form.dataset.ajaxFilter==='true'){this.form.dispatchEvent(new CustomEvent('ajax-filter-submit',{bubbles:true}));}else{this.form.submit();}">
+        <option value="">@Model.AllLabel</option>
+        @foreach (var o in Model.Options)
+        {
+            <option value="@o.Value" selected="@(o.Value == Model.Selected)">@o.Text</option>
+        }
+    </select>
+    <div class="select-search-results list-group position-absolute w-100 shadow d-none" style="z-index:1060;max-height:240px;overflow-y:auto;top:100%;left:0;"></div>
+</div>

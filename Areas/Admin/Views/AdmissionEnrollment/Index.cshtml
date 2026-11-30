@@ -1,0 +1,70 @@
+@model List<Admission>
+@{
+    Layout = "~/Views/Shared/_AdminLayout.cshtml";
+    ViewData["Title"] = "Student Enrollment";
+    var enrolled = ViewBag.Enrolled as List<Admission> ?? new();
+}
+
+<div class="page-head">
+    <div>
+        <h1><i class="bi bi-person-check-fill text-primary me-2"></i>Controlled Student Enrollment</h1>
+        <div class="text-muted small">Confirm eligible Selected/Approved applicants into Registered Students. Generates random <code>StudentUniqueId</code>, preserves Tracking &amp; Application IDs, creates LMS account &amp; Semester 1 enrollments, and automatically reduces available seats.</div>
+    </div>
+</div>
+
+<div class="card mb-4">
+    <div class="card-header fw-semibold bg-primary-subtle text-primary-emphasis">Ready for Student Enrollment (@Model.Count)</div>
+    <div class="table-responsive">
+        <table class="table table-hover align-middle mb-0">
+            <thead class="table-light"><tr><th>App / Tracking ID</th><th>Applicant</th><th>Department &amp; Program</th><th>Category</th><th>Merit Score</th><th>Status</th><th class="text-end">Action</th></tr></thead>
+            <tbody>
+                @foreach (var a in Model)
+                {
+                    <tr>
+                        <td>
+                            <div class="fw-bold font-monospace">@a.ApplicationNo</div>
+                            <div class="small text-muted font-monospace">@a.TrackingId</div>
+                        </td>
+                        <td><strong>@a.ApplicantName</strong><div class="small text-muted">s/o @a.FatherName &bull; @a.Cnic</div></td>
+                        <td class="small"><strong>@a.Course?.Name</strong><div class="text-muted">@a.Department?.Name</div></td>
+                        <td class="small">@(a.AdmissionCategory?.Name ?? "Open Merit")</td>
+                        <td class="fw-bold">@((a.MeritScore ?? a.PreviousPercentage).ToString("0.00"))%</td>
+                        <td><span class="badge @AdmissionService.StatusBadgeClass(a.Status)">@AdmissionService.StatusLabel(a.Status)</span> <span class="badge bg-light text-dark border">@a.MeritLifecycleStatus</span></td>
+                        <td class="text-end">
+                            <a class="btn btn-sm btn-success" asp-area="Admin" asp-controller="Admissions" asp-action="Details" asp-route-id="@a.Id">
+                                <i class="bi bi-mortarboard me-1"></i>Complete Enrollment
+                            </a>
+                        </td>
+                    </tr>
+                }
+                @if (Model.Count == 0)
+                {
+                    <tr><td colspan="7" class="text-center text-muted py-4">No approved or merit-selected applicants currently awaiting enrollment.</td></tr>
+                }
+            </tbody>
+        </table>
+    </div>
+</div>
+
+<div class="card">
+    <div class="card-header fw-semibold">Recently Enrolled Students (@enrolled.Count)</div>
+    <div class="table-responsive">
+        <table class="table table-sm table-hover align-middle mb-0">
+            <thead class="table-light"><tr><th>Student ID</th><th>Reg No</th><th>Tracking / App ID</th><th>Student Name</th><th>Program</th><th>Enrolled Date</th><th class="text-end">Profile</th></tr></thead>
+            <tbody>
+                @foreach (var a in enrolled)
+                {
+                    <tr>
+                        <td><code>@(a.Student?.StudentUniqueId ?? "-")</code></td>
+                        <td><code class="text-success fw-bold">@a.RegistrationNo</code></td>
+                        <td class="small font-monospace">@a.TrackingId / @a.ApplicationNo</td>
+                        <td><strong>@a.ApplicantName</strong></td>
+                        <td class="small">@a.Course?.Name</td>
+                        <td class="small">@a.EnrolledAt?.ToLocalTime().ToString("dd MMM yyyy")</td>
+                        <td class="text-end"><a class="btn btn-sm btn-outline-primary" asp-area="Admin" asp-controller="Students" asp-action="Details" asp-route-id="@a.StudentId">Student 360</a></td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+</div>

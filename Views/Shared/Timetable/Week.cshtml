@@ -1,0 +1,669 @@
+@model TimetableWeekVm
+@{
+    Layout = "~/Views/Shared/_AdminLayout.cshtml";
+    ViewData["Title"] = Model.Title;
+    var selected = Model.Days.First(d => d.Day == Model.SelectedDay);
+}
+<div class="page-head">
+    <h1>@Model.Title <span class="badge bg-secondary-subtle text-secondary-emphasis fs-6">@Model.Total</span></h1>
+    <div class="d-flex flex-wrap gap-2">
+        @foreach (var t in Model.ToolbarActions)
+        {
+            <form method="post" class="d-inline" asp-area="@Model.Area" asp-controller="@Model.Controller" asp-action="@t.Action" data-confirm="@t.Confirm"><button class="btn btn-sm @t.Css"><i class="bi @t.Icon me-1"></i>@t.Label</button></form>
+        }
+        @if (Model.CanManage) { <button type="button" class="btn btn-sm btn-primary" id="open-manual-timetable" aria-controls="manual-timetable" aria-expanded="false"><i class="bi bi-calendar-plus me-1"></i>New timetable</button> }
+    </div>
+</div>
+
+@if (Model.CanManage)
+{
+    <div class="card mb-3 border-primary shadow-sm" id="manual-timetable" hidden>
+        <div class="card-header bg-primary text-white d-flex flex-wrap justify-content-between align-items-center gap-2">
+            <div>
+                <strong><i class="bi bi-calendar-plus me-2"></i>New Timetable</strong>
+                <div class="small text-white-50">Fill all the classes below, then press <b>Save timetable</b> once - every subject and teacher is saved together.</div>
+            </div>
+            <button type="button" class="btn btn-sm btn-outline-light" id="close-manual-timetable" title="Close"><i class="bi bi-x-lg"></i></button>
+        </div>
+        <div class="card-body p-3">
+            <div id="tt-errors" class="alert alert-danger py-2 small" hidden></div>
+            <div class="small text-muted mb-2">Choose the <b>Department</b> in a row: its programs, subjects, teachers and classrooms load automatically in that row. Choosing a subject fills its code and teacher. Tick <b>several days</b> (e.g. Mon, Tue, Wed) to give the same class on all those days. Press the 🗑 button to remove a row.</div>
+            <form id="tt-bulk-form" method="post" asp-area="@Model.Area" asp-controller="@Model.Controller" asp-action="BulkSave" novalidate>
+                @Html.AntiForgeryToken()
+                <div class="table-responsive tt-grid-wrap">
+                    <table class="table table-sm align-middle tt-grid mb-2">
+                        <thead>
+                            <tr>
+                                <th>#</th><th style="min-width:190px">Department</th><th style="min-width:160px">Program</th><th style="min-width:110px">Sem</th>
+                                <th style="min-width:90px">Code</th><th style="min-width:230px">Subject</th><th style="min-width:190px">Teacher</th>
+                                <th style="min-width:330px">Days (tick one or more)</th><th style="min-width:75px">Period</th><th style="min-width:105px">Start</th><th style="min-width:105px">End</th>
+                                <th style="min-width:165px">Classroom</th><th></th>
+                            </tr>
+                        </thead>
+                        <tbody id="tt-rows"></tbody>
+                    </table>
+                </div>
+                <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 pt-2 border-top">
+                    <div class="d-flex flex-wrap gap-2">
+                        <button type="button" class="btn btn-outline-primary btn-sm" id="tt-add-row"><i class="bi bi-plus-lg me-1"></i>Add row</button>
+                        <button type="button" class="btn btn-outline-secondary btn-sm" id="tt-copy-row" title="Copy the last row (same department, program, semester, classroom)"><i class="bi bi-files me-1"></i>Copy last row</button>
+                    </div>
+                    <div class="d-flex gap-2">
+                        <button type="button" class="btn btn-outline-secondary" onclick="document.getElementById('close-manual-timetable').click();">Cancel</button>
+                        <button type="submit" class="btn btn-success px-4" id="tt-save"><i class="bi bi-check2-circle me-1"></i>Save timetable (0 classes)</button>
+                    </div>
+                </div>
+            </form>
+        </div>
+    </div>
+}
+<style>
+    .tt-grid-wrap { max-height: 60vh; }
+    .tt-grid td { padding: .25rem .3rem; }
+    .tt-grid th { font-size: .72rem; text-transform: uppercase; letter-spacing: .05em; white-space: nowrap; }
+    .tt-grid tr.row-error > td { background: rgba(220,53,69,.12); }
+    .tt-grid .r-code { font-weight: 600; font-size: .8rem; white-space: nowrap; }
+    .tt-day-chip { display: inline-block; margin: 0 .15rem 0 0; cursor: pointer; }
+    .tt-day-chip input { position: absolute; opacity: 0; pointer-events: none; }
+    .tt-day-chip span { display: inline-block; min-width: 2.7rem; text-align: center; padding: .2rem .35rem; border: 1px solid var(--border, #cbd5e1); border-radius: 6px; font-size: .78rem; font-weight: 600; user-select: none; }
+    .tt-day-chip input:checked + span { background: var(--brand2, #457b9d); border-color: var(--brand2, #457b9d); color: #fff; }
+    .tt-day-chip input:focus-visible + span { outline: 2px solid var(--brand2, #457b9d); outline-offset: 1px; }
+</style>
+<script>
+(function () {
+    const departments = @Html.Raw(System.Text.Json.JsonSerializer.Serialize(Model.Departments));
+    const courses = @Html.Raw(System.Text.Json.JsonSerializer.Serialize(Model.Courses));
+    const semesters = @Html.Raw(System.Text.Json.JsonSerializer.Serialize(Model.Semesters));
+    const subjects = @Html.Raw(System.Text.Json.JsonSerializer.Serialize(Model.Subjects));
+    const teachers = @Html.Raw(System.Text.Json.JsonSerializer.Serialize(Model.Teachers));
+    const sections = @Html.Raw(System.Text.Json.JsonSerializer.Serialize(Model.Sections));
+    const rooms = @Html.Raw(System.Text.Json.JsonSerializer.Serialize(Model.Classrooms));
+    const days = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
+
+    const body = document.getElementById('tt-rows');
+    const form = document.getElementById('tt-bulk-form');
+    if (!body || !form) return;
+    const errBox = document.getElementById('tt-errors');
+    const saveBtn = document.getElementById('tt-save');
+    const semNo = {}; semesters.forEach(function (s) { semNo[s.Id] = s.Code; });
+    let counter = 0;
+
+    function esc(t) { return String(t).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'); }
+    function opts(items, placeholder, label) {
+        return '<option value="">' + placeholder + '</option>' + items.map(function (i) { return '<option value="' + i.Id + '">' + esc(label(i)) + '</option>'; }).join('');
+    }
+    function fill(sel, items, placeholder, label) {
+        const cur = sel.value; sel.innerHTML = opts(items, placeholder, label);
+        if (cur && items.some(function (i) { return String(i.Id) === cur; })) sel.value = cur;
+    }
+    function periodTimes(p) {
+        const start = 8 * 60 + 30 + (p - 1) * 45, end = start + 45;
+        const f = function (m) { return String(Math.floor(m / 60)).padStart(2, '0') + ':' + String(m % 60).padStart(2, '0'); };
+        return [f(start), f(end)];
+    }
+    const q = function (tr, c) { return tr.querySelector('.' + c); };
+
+    function addRow(preset) {
+        counter++;
+        const tr = document.createElement('tr');
+        tr.dataset.rowNo = counter;
+        tr.innerHTML =
+            '<td class="text-muted">' + counter + '</td>' +
+            '<td><select class="form-select form-select-sm r-dept"></select></td>' +
+            '<td><select class="form-select form-select-sm r-course"></select></td>' +
+            '<td><select class="form-select form-select-sm r-sem"></select></td>' +
+            '<td class="r-code text-muted">-</td>' +
+            '<td><select class="form-select form-select-sm r-subject"></select></td>' +
+            '<td><select class="form-select form-select-sm r-teacher"></select></td>' +
+            '<td class="r-days text-nowrap">' + days.map(function (d) { return '<label class="tt-day-chip"><input type="checkbox" class="r-day-chk" value="' + d + '"><span>' + d.substring(0, 3) + '</span></label>'; }).join('') + '</td>' +
+            '<td><input type="number" min="1" max="12" class="form-control form-control-sm r-period" value="1"></td>' +
+            '<td><input type="time" class="form-control form-control-sm r-start" value="08:30"></td>' +
+            '<td><input type="time" class="form-control form-control-sm r-end" value="09:15"></td>' +
+            '<td><select class="form-select form-select-sm r-room"></select></td>' +
+            '<td><button type="button" class="btn btn-sm btn-outline-danger r-del" title="Remove row"><i class="bi bi-trash"></i></button></td>';
+        body.appendChild(tr);
+        q(tr, 'r-dept').innerHTML = opts(departments, 'Select department...', function (d) { return d.Name; });
+        q(tr, 'r-sem').innerHTML = opts(semesters, 'Any', function (s) { return s.Name; });
+        q(tr, 'r-room').innerHTML = opts(rooms, 'Classroom TBA', function (r) { return r.Name + (r.Capacity ? ' (cap ' + r.Capacity + ')' : ''); });
+        if (departments.length === 1) q(tr, 'r-dept').value = departments[0].Id;
+        if (preset) {
+            q(tr, 'r-dept').value = preset.dept; onDept(tr);
+            q(tr, 'r-course').value = preset.course; q(tr, 'r-sem').value = preset.sem; refresh(tr);
+            tr.querySelectorAll('.r-day-chk').forEach(function (c) { c.checked = preset.days.indexOf(c.value) >= 0; });
+            const p = Math.min(12, (parseInt(preset.period) || 0) + 1);
+            q(tr, 'r-period').value = p; const t = periodTimes(p); q(tr, 'r-start').value = t[0]; q(tr, 'r-end').value = t[1];
+            q(tr, 'r-room').value = preset.room;
+        } else { onDept(tr); }
+        updateCount();
+        return tr;
+    }
+
+    function onDept(tr) {
+        const d = parseInt(q(tr, 'r-dept').value) || null;
+        fill(q(tr, 'r-course'), d ? courses.filter(function (c) { return c.DepartmentId === d; }) : [], d ? 'All programs' : '—', function (c) { return c.Name + ' (' + c.Code + ')'; });
+        const teacherList = !d ? [] : teachers.filter(function (t) {
+            return t.DepartmentId === d || (Array.isArray(t.DepartmentIds) && t.DepartmentIds.indexOf(d) >= 0);
+        });
+        fill(q(tr, 'r-teacher'), teacherList, d ? 'Select teacher...' : '—', function (t) { return t.Name; });
+        refresh(tr);
+    }
+    function refresh(tr) {
+        const d = parseInt(q(tr, 'r-dept').value) || null, c = parseInt(q(tr, 'r-course').value) || null, s = parseInt(q(tr, 'r-sem').value) || null;
+        let subs = subjects.filter(function (x) { return d && x.DepartmentId === d; });
+        if (c) subs = subs.filter(function (x) { return x.CourseId === c; });
+        if (s) subs = subs.filter(function (x) { return x.SemesterId === s; });
+        fill(q(tr, 'r-subject'), subs, d ? 'Select subject...' : 'Choose department first', function (x) { return x.Name + (x.SemesterId ? ' (Sem ' + (semNo[x.SemesterId] || '') + ')' : ''); });
+        setCode(tr);
+    }
+    function setCode(tr) {
+        const id = parseInt(q(tr, 'r-subject').value);
+        const sub = subjects.find(function (x) { return x.Id === id; });
+        q(tr, 'r-code').textContent = sub ? sub.Code : '-';
+    }
+
+    body.addEventListener('change', function (e) {
+        const tr = e.target.closest('tr'); if (!tr) return;
+        tr.classList.remove('row-error');
+        const c = e.target.classList;
+        if (c.contains('r-dept')) onDept(tr);
+        else if (c.contains('r-course') || c.contains('r-sem')) refresh(tr);
+        else if (c.contains('r-subject')) {
+            setCode(tr);
+            const sub = subjects.find(function (x) { return x.Id === parseInt(e.target.value); });
+            if (sub) {
+                if (sub.TeacherId && Array.from(q(tr, 'r-teacher').options).some(function (o) { return o.value === String(sub.TeacherId); })) q(tr, 'r-teacher').value = sub.TeacherId;
+                if (!q(tr, 'r-course').value && sub.CourseId) q(tr, 'r-course').value = sub.CourseId;
+                if (!q(tr, 'r-sem').value && sub.SemesterId) { q(tr, 'r-sem').value = sub.SemesterId; }
+            }
+        }
+        else if (c.contains('r-period')) { const p = parseInt(e.target.value); if (p >= 1 && p <= 12) { const t = periodTimes(p); q(tr, 'r-start').value = t[0]; q(tr, 'r-end').value = t[1]; } }
+        updateCount();
+    });
+    body.addEventListener('click', function (e) {
+        const b = e.target.closest('.r-del'); if (!b) return;
+        b.closest('tr').remove();
+        Array.from(body.children).forEach(function (r, i) { r.firstElementChild.textContent = i + 1; });
+        updateCount();
+    });
+    document.getElementById('tt-add-row').addEventListener('click', function () { addRow(); });
+    document.getElementById('tt-copy-row').addEventListener('click', function () {
+        const last = body.lastElementChild; if (!last) { addRow(); return; }
+        addRow({ dept: q(last, 'r-dept').value, course: q(last, 'r-course').value, sem: q(last, 'r-sem').value, days: dayList(last), period: q(last, 'r-period').value, room: q(last, 'r-room').value });
+    });
+
+    function dayList(tr) { return Array.from(tr.querySelectorAll('.r-day-chk:checked')).map(function (c) { return c.value; }); }
+    function filled(tr) { return !!q(tr, 'r-subject').value || !!q(tr, 'r-teacher').value; }
+    function updateCount() {
+        const n = Array.from(body.children).filter(filled).reduce(function (a, tr) { return a + dayList(tr).length; }, 0);
+        saveBtn.innerHTML = '<i class="bi bi-check2-circle me-1"></i>Save timetable (' + n + ' classes)';
+    }
+
+    form.addEventListener('submit', function (e) {
+        e.preventDefault();
+        errBox.hidden = true;
+        Array.from(body.children).forEach(function (r) { r.classList.remove('row-error'); });
+        const fd = new FormData();
+        fd.append('__RequestVerificationToken', form.querySelector('input[name="__RequestVerificationToken"]').value);
+        let k = 0; const missing = [];
+        Array.from(body.children).forEach(function (tr, i) {
+            if (!filled(tr)) return;
+            const chosen = dayList(tr);
+            if (chosen.length === 0) { missing.push(i + 1); tr.classList.add('row-error'); return; }
+            chosen.forEach(function (day) {      // one class per ticked day (Mon, Tue, Wed ...)
+                const add = function (n, v) { if (v !== '' && v != null) fd.append('rows[' + k + '].' + n, v); };
+                add('RowNo', i + 1); add('DepartmentId', q(tr, 'r-dept').value); add('SubjectId', q(tr, 'r-subject').value);
+                add('TeacherId', q(tr, 'r-teacher').value); add('ClassroomId', q(tr, 'r-room').value);
+                add('Day', day); add('Period', q(tr, 'r-period').value); add('StartTime', q(tr, 'r-start').value); add('EndTime', q(tr, 'r-end').value);
+                k++;
+            });
+        });
+        if (missing.length) {
+            errBox.hidden = false;
+            errBox.innerHTML = '<b>Nothing was saved.</b><ul class="mb-0">' + missing.map(function (n) { return '<li>Row ' + n + ': tick at least one day.</li>'; }).join('') + '</ul>';
+            errBox.scrollIntoView({ behavior: 'smooth', block: 'center' });
+            return;
+        }
+        saveBtn.disabled = true;
+        fetch(form.action, { method: 'POST', body: fd, credentials: 'same-origin' })
+            .then(function (r) { return r.json(); })
+            .then(function (res) {
+                if (res.ok) { location.href = '@Url.Action("Index", new { area = Model.Area, controller = Model.Controller })'; return; }
+                saveBtn.disabled = false;
+                errBox.hidden = false;
+                errBox.innerHTML = '<b>Nothing was saved. Please fix these and press Save again:</b><ul class="mb-0">' +
+                    res.errors.map(function (er) { return '<li>' + (er.row ? 'Row ' + er.row + ': ' : '') + esc(er.message) + '</li>'; }).join('') + '</ul>';
+                res.errors.forEach(function (er) { const tr = body.children[er.row - 1]; if (tr) tr.classList.add('row-error'); });
+                errBox.scrollIntoView({ behavior: 'smooth', block: 'center' });
+            })
+            .catch(function () { saveBtn.disabled = false; errBox.hidden = false; errBox.textContent = 'Could not save the timetable. Please try again.'; });
+    });
+
+    for (let i = 0; i < 5; i++) addRow();
+})();
+</script>
+
+@if (Model.TeacherOptions.Count > 0)
+{
+    <details class="card card-body py-2 mb-3 no-print">
+        <summary class="fw-semibold" style="cursor:pointer"><i class="bi bi-arrow-left-right me-1"></i>Teacher not seeing his classes? Move classes to the teacher's real account</summary>
+        <form method="post" class="row g-2 align-items-end mt-2" asp-area="@Model.Area" asp-controller="@Model.Controller" asp-action="ReassignTeacher" data-confirm="Move ALL timetable classes and subjects from the first teacher to the second?">
+            <div class="col-12 col-md-5">
+                <label class="form-label small text-muted mb-1">From (teacher who currently has the classes)</label>
+                <select class="form-select" name="fromTeacherId" required><option value="">Select...</option>@foreach (var o in Model.TeacherOptions) { <option value="@o.Value">@o.Text</option> }</select>
+            </div>
+            <div class="col-12 col-md-5">
+                <label class="form-label small text-muted mb-1">To (teacher who should see them)</label>
+                <select class="form-select" name="toTeacherId" required><option value="">Select...</option>@foreach (var o in Model.TeacherOptions) { <option value="@o.Value">@o.Text</option> }</select>
+            </div>
+            <div class="col-auto"><button class="btn btn-primary">Move classes</button></div>
+        </form>
+    </details>
+}
+
+@if (Model.Conflicts.Count > 0)
+{
+    <div class="alert alert-warning no-print">
+        <strong><i class="bi bi-exclamation-triangle me-1"></i>Timetable clashes found (@Model.Conflicts.Count)</strong> - delete the extra/duplicate entry from the day below.
+        <ul class="mb-0 mt-1 small">@foreach (var c in Model.Conflicts) { <li>@c</li> }</ul>
+    </div>
+}
+
+@if (Model.TeacherId != null)
+{
+    <div class="alert alert-info py-2 mb-3 d-flex flex-wrap align-items-center justify-content-between gap-2 no-print">
+        <div class="d-flex flex-wrap align-items-center gap-2">
+            <span><i class="bi bi-person-check-fill me-1 text-primary"></i>Showing timetable for teacher: <strong>@(Model.SelectedTeacherName ?? "Teacher")</strong></span>
+            <span class="badge bg-primary">@Model.Total classes scheduled</span>
+            @if (Model.SelectedTeacherDepartments.Count > 0)
+            {
+                <span class="badge @(Model.SelectedTeacherDepartments.Count > 1 ? "text-bg-warning" : "text-bg-secondary")">
+                    <i class="bi bi-building me-1"></i>Teaches in @Model.SelectedTeacherDepartments.Count Dept(s): @string.Join(", ", Model.SelectedTeacherDepartments)
+                </span>
+            }
+        </div>
+        <div class="d-flex gap-2">
+            <a class="btn btn-sm btn-outline-primary" asp-area="@Model.Area" asp-controller="Subjects" asp-action="Index" asp-route-TeacherId="@Model.TeacherId">
+                <i class="bi bi-book me-1"></i>Assigned Subjects &amp; Load
+            </a>
+            <a class="btn btn-sm btn-light border" asp-area="@Model.Area" asp-controller="@Model.Controller" asp-action="Index">
+                <i class="bi bi-x me-1"></i>Show All Teachers
+            </a>
+        </div>
+    </div>
+}
+
+@if (Model.DepartmentOptions.Count > 0 || Model.SemesterOptions.Count > 0 || Model.TeacherOptions.Count > 0 || Model.SessionOptions.Count > 0)
+{
+    <form method="get" class="card card-body py-2 mb-3 no-print" asp-area="@Model.Area" asp-controller="@Model.Controller" asp-action="Index">
+        <div class="row g-2 align-items-end">
+            @if (Model.DepartmentOptions.Count > 0)
+            {
+                <div class="col-12 col-md-3">
+                    <label class="form-label small text-muted mb-1"><i class="bi bi-building me-1"></i>Department</label>
+                    <select class="form-select form-select-sm" name="departmentId" onchange="var f=this.form;['academicSessionId','semesterId','teacherId'].forEach(function(n){var x=f.elements[n];if(x)x.value='';});f.submit()">
+                        <option value="">All departments</option>
+                        @foreach (var o in Model.DepartmentOptions) { <option value="@o.Value" selected="@(Model.DepartmentId?.ToString() == o.Value)">@o.Text</option> }
+                    </select>
+                </div>
+            }
+            @if (Model.SessionOptions.Count > 0)
+            {
+                <div class="col-12 col-md-3">
+                    <label class="form-label small text-muted mb-1"><i class="bi bi-calendar3 me-1"></i>Academic Session</label>
+                    <partial name="_SearchSelect" model="@(new CollegeMS.Services.SearchSelectVm { Name = "academicSessionId", Id = "ttSessionSelect", AllLabel = "All sessions", Selected = Model.AcademicSessionId?.ToString(), Options = Model.SessionOptions.Select(o => (o.Value, o.Text)).ToList(), ClearOnChange = new[] { "semesterId" } })" />
+                </div>
+            }
+            @if (Model.SemesterOptions.Count > 0)
+            {
+                <div class="col-12 col-md-3">
+                    <label class="form-label small text-muted mb-1"><i class="bi bi-layers me-1"></i>Semester</label>
+                    <partial name="_SearchSelect" model="@(new CollegeMS.Services.SearchSelectVm { Name = "semesterId", Id = "ttSemesterSelect", AllLabel = "All semesters", Selected = Model.SemesterId?.ToString(), Options = Model.SemesterOptions.Select(o => (o.Value, o.Text)).ToList() })" />
+                </div>
+            }
+            @if (Model.TeacherOptions.Count > 0)
+            {
+                <div class="col-12 col-md-4">
+                    <label class="form-label small text-muted mb-1"><i class="bi bi-person-workspace me-1"></i>Teacher</label>
+                    <partial name="_SearchSelect" model="@(new CollegeMS.Services.SearchSelectVm { Name = "teacherId", Id = "ttTeacherSelect", AllLabel = "All teachers", Selected = Model.TeacherId?.ToString(), Options = Model.TeacherOptions.Select(o => (o.Value, o.Text)).ToList() })" />
+                </div>
+            }
+            <div class="col-auto">
+                <input type="hidden" name="day" id="tt-day-field" value="@Model.SelectedDay" />
+                @if (Model.TeacherId != null || Model.DepartmentId != null || Model.SemesterId != null || Model.AcademicSessionId != null)
+                {
+                    <a class="btn btn-sm btn-light border" asp-area="@Model.Area" asp-controller="@Model.Controller" asp-action="Index">
+                        <i class="bi bi-x-circle me-1"></i>Reset filters
+                    </a>
+                }
+            </div>
+        </div>
+    </form>
+}
+
+<ul class="nav nav-pills tt-days mb-3" id="tt-days" role="tablist">
+    @foreach (var d in Model.Days)
+    {
+        <li class="nav-item" role="presentation">
+            <button type="button" class="nav-link @(d.Day == Model.SelectedDay ? "active" : "")" data-day="@d.Day">
+                @d.Day
+                <span class="badge rounded-pill ms-1 @(d.Items.Count > 0 ? "bg-primary" : "bg-secondary") tt-count">@d.Items.Count</span>
+                @if (d.IsToday) { <span class="tt-today">Today</span> }
+            </button>
+        </li>
+    }
+</ul>
+
+@foreach (var d in Model.Days)
+{
+    <div class="tt-panel" data-day="@d.Day" @(d.Day == Model.SelectedDay ? "" : "hidden")>
+        @if (d.Items.Count == 0)
+        {
+            <div class="card"><div class="card-body text-center text-muted py-5"><i class="bi bi-cup-hot fs-3 d-block mb-1"></i>No classes on @d.Day.</div></div>
+        }
+        else
+        {
+            <div class="row g-3">
+                @foreach (var t in d.Items)
+                {
+                    <div class="col-12 col-md-6 col-xl-4" data-bulk-id="@(Model.CanManage ? t.Id.ToString() : null)">
+                        <div class="card h-100 tt-card">
+                            <div class="card-body">
+                                <div class="d-flex justify-content-between align-items-start mb-2">
+                                    <span class="badge text-bg-primary">Period @t.Period</span>
+                                    <span class="small text-muted"><i class="bi bi-clock me-1"></i>@t.StartTime.ToString("HH:mm") - @t.EndTime.ToString("HH:mm")</span>
+                                </div>
+                                <h6 class="mb-1">@(t.Subject?.Name ?? "-")</h6>
+                                <div class="small text-muted mb-2 d-flex flex-wrap gap-1 align-items-center">
+                                    <span>@t.Subject?.Code</span>
+                                    @if (t.Subject?.Course?.Department != null)
+                                    {
+                                        <span class="badge bg-info-subtle text-info-emphasis border border-info-subtle">@t.Subject.Course.Department.Name</span>
+                                    }
+                                    @if (t.Subject?.Semester != null)
+                                    {
+                                        <span class="badge bg-secondary-subtle text-secondary-emphasis">@t.Subject.Semester.Name</span>
+                                    }
+                                </div>
+                                <div class="small">
+                                    @if (Model.ShowTeacher) { <div><i class="bi bi-person-workspace me-1"></i>@(t.Teacher?.FullName ?? "-")</div> }
+                                    <div><i class="bi bi-door-open me-1"></i>Classroom: @(t.Classroom?.Name ?? "Room TBA")</div>
+                                </div>
+                            </div>
+                            @if (Model.CanManage)
+                            {
+                                <div class="card-footer bg-transparent d-flex gap-1 justify-content-end">
+                                    <button type="button" class="btn btn-sm btn-outline-secondary tt-transfer-btn"
+                                            title="Transfer Teacher / Edit Class Timing"
+                                            data-id="@t.Id"
+                                            data-subject-id="@t.SubjectId"
+                                            data-subject-label="@(t.Subject?.Code) — @(t.Subject?.Name)"
+                                            data-dept-id="@(t.Subject?.Course?.DepartmentId ?? 0)"
+                                            data-teacher-id="@t.TeacherId"
+                                            data-teacher-name="@(t.Teacher?.FullName ?? "-")"
+                                            data-day="@t.Day"
+                                            data-period="@t.Period"
+                                            data-start="@t.StartTime.ToString("HH:mm")"
+                                            data-end="@t.EndTime.ToString("HH:mm")"
+                                            data-room-id="@(t.ClassroomId?.ToString() ?? "")">
+                                        <i class="bi bi-arrow-left-right me-1"></i>Transfer
+                                    </button>
+                                    <a class="btn btn-sm btn-outline-primary" title="Edit" asp-area="@Model.Area" asp-controller="@Model.Controller" asp-action="Edit" asp-route-id="@t.Id"><i class="bi bi-pencil"></i></a>
+                                    <form method="post" asp-area="@Model.Area" asp-controller="@Model.Controller" asp-action="Delete" asp-route-id="@t.Id" data-confirm="Delete this class from the timetable?"><button class="btn btn-sm btn-outline-danger" title="Delete"><i class="bi bi-trash"></i></button></form>
+                                </div>
+                            }
+                        </div>
+                    </div>
+                }
+            </div>
+        }
+    </div>
+}
+
+@if ((Model.Area == "Teacher" || Model.TeacherId != null) && Model.Total > 0)
+{
+    var allWeeklyItems = Model.Days
+        .Where(d => d.Items.Count > 0)
+        .SelectMany(d => d.Items.Select(item => (Day: d.Day, Item: item)))
+        .OrderBy(x => ((int)x.Day + 6) % 7)
+        .ThenBy(x => x.Item.Period)
+        .ThenBy(x => x.Item.StartTime)
+        .ToList();
+
+    <div class="card mt-3 shadow-sm">
+        <div class="card-header d-flex flex-wrap justify-content-between align-items-center gap-2">
+            <span class="fw-semibold"><i class="bi bi-calendar-week me-2 text-primary"></i>Complete Weekly Assigned Classes (All Days Overview)</span>
+            <span class="badge bg-primary-subtle text-primary-emphasis border border-primary-subtle">@allWeeklyItems.Count Weekly Class Slot(s)</span>
+        </div>
+        <div class="table-responsive">
+            <table class="table table-sm table-hover align-middle mb-0">
+                <thead>
+                    <tr>
+                        <th>Day</th>
+                        <th>Period</th>
+                        <th>Time</th>
+                        <th>Subject Code &amp; Name</th>
+                        <th>Department / Semester</th>
+                        @if (Model.ShowTeacher) { <th>Assigned Teacher</th> }
+                        <th>Classroom</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var row in allWeeklyItems)
+                    {
+                        var t = row.Item;
+                        <tr>
+                            <td class="fw-semibold">@row.Day</td>
+                            <td><span class="badge text-bg-primary">Period @t.Period</span></td>
+                            <td class="text-nowrap"><i class="bi bi-clock me-1 text-muted"></i>@t.StartTime.ToString("HH:mm") – @t.EndTime.ToString("HH:mm")</td>
+                            <td>
+                                <span class="fw-semibold">@(t.Subject?.Code ?? "-")</span> — @(t.Subject?.Name ?? "-")
+                            </td>
+                            <td>
+                                @if (t.Subject?.Course?.Department != null)
+                                {
+                                    <span class="badge bg-info-subtle text-info-emphasis border border-info-subtle me-1">@t.Subject.Course.Department.Name</span>
+                                }
+                                @if (t.Subject?.Semester != null)
+                                {
+                                    <span class="badge bg-secondary-subtle text-secondary-emphasis">@t.Subject.Semester.Name</span>
+                                }
+                            </td>
+                            @if (Model.ShowTeacher)
+                            {
+                                <td>@(t.Teacher?.FullName ?? "-")</td>
+                            }
+                            <td>@(t.Classroom?.Name ?? "Room TBA")</td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    </div>
+}
+
+@if (Model.CanManage)
+{
+    <div class="modal fade" id="ttTransferModal" tabindex="-1" aria-labelledby="ttTransferModalLabel" aria-hidden="true">
+        <div class="modal-dialog modal-dialog-centered">
+            <div class="modal-content">
+                <form id="tt-transfer-form" method="post" asp-area="@Model.Area" asp-controller="@Model.Controller" asp-action="TransferClass">
+                    @Html.AntiForgeryToken()
+                    <input type="hidden" name="timetableId" id="tr-timetable-id" />
+                    <div class="modal-header">
+                        <h5 class="modal-title" id="ttTransferModalLabel"><i class="bi bi-arrow-left-right me-2 text-primary"></i>Transfer / Edit Class Assignment</h5>
+                        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                    </div>
+                    <div class="modal-body">
+                        <div id="tr-conflict-box" class="alert alert-danger py-2 small" hidden></div>
+                        <div class="mb-2">
+                            <label class="form-label small text-muted mb-1">Subject</label>
+                            <div class="fw-semibold" id="tr-subject-label">-</div>
+                        </div>
+                        <div class="mb-3">
+                            <label class="form-label fw-semibold" for="tr-new-teacher">Assign / Transfer To Teacher <span class="text-danger">*</span></label>
+                            <select class="form-select" name="newTeacherId" id="tr-new-teacher" required></select>
+                            <div class="form-text">Existing day and time are preserved by default unless modified below.</div>
+                        </div>
+                        <div class="form-check form-switch mb-3">
+                            <input class="form-check-input" type="checkbox" role="switch" id="tr-all-slots" name="transferAllSubjectSlots" value="true" checked />
+                            <label class="form-check-label small" for="tr-all-slots">Apply teacher transfer &amp; time across all weekly slots of this subject</label>
+                        </div>
+                        <div class="row g-2">
+                            <div class="col-6">
+                                <label class="form-label small text-muted mb-1" for="tr-day">Day</label>
+                                <select class="form-select form-select-sm" name="day" id="tr-day">
+                                    @foreach (var dayName in Enum.GetNames<DayOfWeek>())
+                                    {
+                                        <option value="@dayName">@dayName</option>
+                                    }
+                                </select>
+                            </div>
+                            <div class="col-6">
+                                <label class="form-label small text-muted mb-1" for="tr-period">Period (1–12)</label>
+                                <input type="number" min="1" max="12" class="form-control form-control-sm" name="period" id="tr-period" required />
+                            </div>
+                            <div class="col-6">
+                                <label class="form-label small text-muted mb-1" for="tr-start">Start Time</label>
+                                <input type="time" class="form-control form-control-sm" name="startTime" id="tr-start" required />
+                            </div>
+                            <div class="col-6">
+                                <label class="form-label small text-muted mb-1" for="tr-end">End Time</label>
+                                <input type="time" class="form-control form-control-sm" name="endTime" id="tr-end" required />
+                            </div>
+                            <div class="col-12">
+                                <label class="form-label small text-muted mb-1" for="tr-room">Classroom</label>
+                                <select class="form-select form-select-sm" name="classroomId" id="tr-room">
+                                    <option value="">-- Keep / Classroom TBA --</option>
+                                    @foreach (var r in Model.Classrooms)
+                                    {
+                                        <option value="@r.Id">@r.Name @(r.Capacity != null ? $"(cap {r.Capacity})" : "")</option>
+                                    }
+                                </select>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="modal-footer">
+                        <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancel</button>
+                        <button type="submit" class="btn btn-primary" id="tr-submit-btn"><i class="bi bi-check2-circle me-1"></i>Save Transfer</button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+}
+
+<style>
+    .tt-days .nav-link { color: var(--text); background: var(--card); border: 1px solid var(--border); margin: 0 .35rem .35rem 0; border-radius: 999px; position: relative; }
+    .tt-days .nav-link.active { background: var(--brand); color: #fff; border-color: var(--brand); }
+    .tt-days .nav-link.active .tt-count { background: #fff !important; color: var(--brand) !important; }
+    .tt-today { font-size: .65rem; text-transform: uppercase; letter-spacing: .04em; margin-left: .4rem; color: #16a34a; font-weight: 700; }
+    .tt-days .nav-link.active .tt-today { color: #bbf7d0; }
+    .tt-card { border-left: 4px solid var(--brand2); }
+</style>
+@if (Model.CanManage)
+{
+<script>
+    (function () {
+        var panel = document.getElementById('manual-timetable');
+        var open = document.getElementById('open-manual-timetable');
+        var close = document.getElementById('close-manual-timetable');
+        if (panel && open) {
+            function setOpen(value) {
+                panel.hidden = !value;
+                open.setAttribute('aria-expanded', value ? 'true' : 'false');
+                if (value) panel.scrollIntoView({ behavior: 'smooth', block: 'start' });
+            }
+            open.addEventListener('click', function () { setOpen(true); });
+            if (close) close.addEventListener('click', function () { setOpen(false); open.focus(); });
+        }
+
+        // Transfer / Edit Class Modal logic
+        var modalEl = document.getElementById('ttTransferModal');
+        var trForm = document.getElementById('tt-transfer-form');
+        var conflictBox = document.getElementById('tr-conflict-box');
+        var submitBtn = document.getElementById('tr-submit-btn');
+        var allTeachers = @Html.Raw(System.Text.Json.JsonSerializer.Serialize(Model.Teachers));
+        if (!modalEl || !trForm) return;
+
+        document.addEventListener('click', function (e) {
+            var btn = e.target.closest('.tt-transfer-btn');
+            if (!btn) return;
+            conflictBox.hidden = true;
+            conflictBox.innerHTML = '';
+            submitBtn.disabled = false;
+
+            document.getElementById('tr-timetable-id').value = btn.dataset.id || '';
+            document.getElementById('tr-subject-label').textContent = btn.dataset.subjectLabel || '-';
+            document.getElementById('tr-day').value = btn.dataset.day || 'Monday';
+            document.getElementById('tr-period').value = btn.dataset.period || '1';
+            document.getElementById('tr-start').value = btn.dataset.start || '08:30';
+            document.getElementById('tr-end').value = btn.dataset.end || '09:15';
+            document.getElementById('tr-room').value = btn.dataset.roomId || '';
+
+            var deptId = parseInt(btn.dataset.deptId) || 0;
+            var curTeacherId = String(btn.dataset.teacherId || '');
+            var sel = document.getElementById('tr-new-teacher');
+            var eligible = allTeachers.filter(function (t) {
+                if (!deptId) return true;
+                return t.DepartmentId === deptId || (Array.isArray(t.DepartmentIds) && t.DepartmentIds.indexOf(deptId) >= 0) || String(t.Id) === curTeacherId;
+            });
+            if (eligible.length === 0) eligible = allTeachers;
+            sel.innerHTML = eligible.map(function (t) {
+                return '<option value="' + t.Id + '">' + t.Name + '</option>';
+            }).join('');
+            sel.value = curTeacherId;
+
+            if (window.bootstrap && bootstrap.Modal) {
+                bootstrap.Modal.getOrCreateInstance(modalEl).show();
+            }
+        });
+
+        trForm.addEventListener('submit', function (e) {
+            e.preventDefault();
+            conflictBox.hidden = true;
+            submitBtn.disabled = true;
+            var fd = new FormData(trForm);
+            if (!document.getElementById('tr-all-slots').checked) {
+                fd.set('transferAllSubjectSlots', 'false');
+            }
+            fetch(trForm.action, { method: 'POST', body: fd, credentials: 'same-origin' })
+                .then(function (r) { return r.json(); })
+                .then(function (res) {
+                    if (res.ok) {
+                        location.reload();
+                        return;
+                    }
+                    submitBtn.disabled = false;
+                    conflictBox.hidden = false;
+                    conflictBox.innerHTML = '<div class="fw-semibold mb-1"><i class="bi bi-exclamation-octagon-fill me-1"></i>' + (res.message || 'Transfer could not be completed.') + '</div>' +
+                        '<div class="small">Choose another teacher, adjust the period/time, or click <b>Cancel</b> below to abort without changing the existing assignment.</div>';
+                })
+                .catch(function () {
+                    submitBtn.disabled = false;
+                    conflictBox.hidden = false;
+                    conflictBox.textContent = 'Could not communicate with the server. Please try again.';
+                });
+        });
+    })();
+</script>
+}
+<script>
+    (function () {
+        var btns = document.querySelectorAll('#tt-days [data-day]');
+        var panels = document.querySelectorAll('.tt-panel');
+        var field = document.getElementById('tt-day-field');
+        function show(day) {
+            btns.forEach(function (b) { b.classList.toggle('active', b.dataset.day === day); });
+            panels.forEach(function (p) { p.hidden = p.dataset.day !== day; });
+            if (field) field.value = day;
+            try { history.replaceState(null, '', '#' + day); } catch (e) { }
+        }
+        btns.forEach(function (b) { b.addEventListener('click', function () { show(b.dataset.day); }); });
+        var h = (location.hash || '').replace('#', '');
+        if (h && Array.prototype.some.call(btns, function (b) { return b.dataset.day === h; })) show(h);
+    })();
+</script>
+@if (Model.CanManage && Model.Total > 0)
+{
+    @await Html.PartialAsync("~/Views/Shared/_BulkBar.cshtml", new CollegeMS.ViewModels.BulkBarVm { Area = Model.Area, Controller = Model.Controller, Noun = "classes" })
+}

@@ -1,0 +1,12 @@
+@model CollegeMS.ViewModels.BulkBarVm
+<form id="bulk-form" method="post" asp-area="@Model.Area" asp-controller="@Model.Controller" asp-action="@Model.Action" class="d-none" data-noun="@Model.Noun">
+    @Html.AntiForgeryToken()
+    @foreach (var h in Model.Hidden) { <input type="hidden" name="@h.Key" value="@h.Value" /> }
+    <div id="bulk-ids"></div>
+</form>
+<div id="bulk-bar" class="bulk-bar no-print" hidden>
+    <span class="bulk-count"><i class="bi bi-check2-square me-1"></i><b id="bulk-count">0</b> @Model.Noun selected</span>
+    <button type="button" id="bulk-delete" class="btn btn-sm btn-danger"><i class="bi bi-trash me-1"></i>Delete selected</button>
+    <button type="button" id="bulk-clear" class="btn btn-sm btn-outline-light">Clear</button>
+    <span class="small bulk-tip d-none d-md-inline">Ctrl+click = pick many · Shift+click = range · Ctrl+A = all</span>
+</div>

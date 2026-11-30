@@ -1,0 +1,184 @@
+@{
+    Layout = "~/Views/Shared/_AdminLayout.cshtml";
+    ViewData["Title"] = "Reports";
+    var area = (string)ViewContext.RouteData.Values["area"]!;
+    var allowed = (string[])ViewBag.Allowed;
+    var departments = (List<Department>)ViewBag.Departments;
+    var sessions = (List<AcademicSession>)ViewBag.Sessions;
+    var courses = (List<Course>)ViewBag.Courses;
+    bool locked = ViewBag.ForcedDept != null;
+    var deptName = ViewBag.DepartmentName as string ?? "Department";
+    var semesters = ViewBag.Semesters as List<Semester> ?? new List<Semester>();
+    var students = ViewBag.Students as List<Student> ?? new List<Student>();
+    var catalogItems = ReportBuilder.Catalog.Where(c => allowed.Contains(c.Key)).ToList();
+}
+<div class="page-head">
+    <h1>@(locked ? $"Department Reports & Analytics — {deptName}" : "Reports & Analytics")</h1>
+</div>
+
+@if (locked)
+{
+    <div class="card mb-3 shadow-sm">
+        <div class="card-body">
+            <div class="d-flex flex-wrap justify-content-between align-items-center mb-3 gap-2">
+                <h6 class="mb-0"><i class="bi bi-funnel me-2 text-primary"></i>Department Report Filters</h6>
+                <span class="badge bg-info-subtle text-info-emphasis border border-info-subtle">
+                    <i class="bi bi-building me-1"></i>Scoped to @deptName
+                </span>
+            </div>
+            <div id="hod-report-alert" class="alert alert-warning py-2 small" hidden></div>
+            <div class="row g-3" id="filters">
+                <div class="col-12 col-md-3">
+                    <label class="form-label small fw-semibold" for="f_dept_fixed">Department (Fixed)</label>
+                    <input type="text" class="form-control form-control-sm" id="f_dept_fixed" value="@deptName" readonly disabled />
+                </div>
+                <div class="col-6 col-md-3">
+                    <label class="form-label small fw-semibold" for="f_report_type">Report Type</label>
+                    <select class="form-select form-select-sm" id="f_report_type">
+                        @foreach (var r in catalogItems)
+                        {
+                            <option value="@r.Key">@r.Title</option>
+                        }
+                    </select>
+                </div>
+                <div class="col-6 col-md-3">
+                    <label class="form-label small fw-semibold" for="f_ses">Academic Session</label>
+                    <select class="form-select form-select-sm" id="f_ses">
+                        <option value="">-- Select Session --</option>
+                        @foreach (var d in sessions)
+                        {
+                            <option value="@d.Id">@d.Name</option>
+                        }
+                    </select>
+                </div>
+                <div class="col-6 col-md-3">
+                    <label class="form-label small fw-semibold" for="f_sem">Semester</label>
+                    <select class="form-select form-select-sm" id="f_sem">
+                        <option value="">-- All Semesters --</option>
+                        @foreach (var s in semesters)
+                        {
+                            <option value="@s.Id">@s.Name</option>
+                        }
+                    </select>
+                </div>
+                <div class="col-6 col-md-3">
+                    <label class="form-label small fw-semibold" for="f_course">Program / Course</label>
+                    <select class="form-select form-select-sm" id="f_course">
+                        <option value="">-- All Department Programs --</option>
+                        @foreach (var c in courses)
+                        {
+                            <option value="@c.Id">@c.Code — @c.Name</option>
+                        }
+                    </select>
+                </div>
+                <div class="col-12 col-md-5">
+                    <label class="form-label small fw-semibold" for="f_student">Individual Student (Optional)</label>
+                    <div class="searchable-select-wrap position-relative">
+                        <div class="input-group input-group-sm mb-1">
+                            <span class="input-group-text"><i class="bi bi-search"></i></span>
+                            <input type="search" class="form-control select-search-input" data-select="#f_student" placeholder="Type Roll No, Reg No, or Student Name..." autocomplete="off" />
+                        </div>
+                        <div class="list-group select-search-results shadow d-none position-absolute w-100" style="z-index:1055;max-height:220px;overflow-y:auto"></div>
+                    </div>
+                    <select class="form-select form-select-sm" id="f_student">
+                        <option value="">-- All Filtered Students --</option>
+                        @foreach (var st in students)
+                        {
+                            <option value="@st.Id">@(st.RollNo ?? st.RegistrationNo) — @st.FullName</option>
+                        }
+                    </select>
+                </div>
+                <div class="col-6 col-md-2">
+                    <label class="form-label small fw-semibold" for="f_from">From Date</label>
+                    <input type="date" class="form-control form-control-sm" id="f_from" />
+                </div>
+                <div class="col-6 col-md-2">
+                    <label class="form-label small fw-semibold" for="f_to">To Date</label>
+                    <input type="date" class="form-control form-control-sm" id="f_to" />
+                </div>
+            </div>
+            <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mt-3 pt-3 border-top">
+                <div class="small text-muted">
+                    <i class="bi bi-info-circle me-1"></i>For the <strong>Student Enrollment Report</strong>, select an <strong>Academic Session</strong>, <strong>Semester</strong>, or <strong>Individual Student</strong> before generating or exporting.
+                </div>
+                <div class="d-flex flex-wrap gap-2">
+                    <button type="button" class="btn btn-sm btn-primary hod-generate-btn" data-format="html"><i class="bi bi-table me-1"></i>Generate Report</button>
+                    <button type="button" class="btn btn-sm btn-outline-danger hod-generate-btn" data-format="pdf"><i class="bi bi-file-earmark-pdf me-1"></i>Export PDF</button>
+                    <button type="button" class="btn btn-sm btn-outline-success hod-generate-btn" data-format="xlsx"><i class="bi bi-file-earmark-excel me-1"></i>Export Excel</button>
+                </div>
+            </div>
+        </div>
+    </div>
+}
+else
+{
+    <div class="card mb-3"><div class="card-body">
+        <h6 class="mb-3">Report filters</h6>
+        <div class="row g-2" id="filters">
+            <div class="col-6 col-md-2"><label class="form-label small">From</label><input type="date" class="form-control" id="f_from" /></div>
+            <div class="col-6 col-md-2"><label class="form-label small">To</label><input type="date" class="form-control" id="f_to" /></div>
+            <div class="col-6 col-md-3"><label class="form-label small">Department</label><select class="form-select" id="f_dept"><option value="">All</option>@foreach (var d in departments) { <option value="@d.Id">@d.Name</option> }</select></div>
+            <div class="col-6 col-md-2"><label class="form-label small">Session</label><select class="form-select" id="f_ses"><option value="">All</option>@foreach (var d in sessions) { <option value="@d.Id">@d.Name</option> }</select></div>
+            <div class="col-6 col-md-3"><label class="form-label small">Program</label><select class="form-select" id="f_course"><option value="">All</option>@foreach (var d in courses) { <option value="@d.Id">@d.Name</option> }</select></div>
+        </div>
+    </div></div>
+}
+
+<div class="row g-3">
+@foreach (var r in catalogItems)
+{
+    <div class="col-md-6 col-xl-4"><div class="card h-100"><div class="card-body">
+        <h6><i class="bi @r.Icon me-2 text-primary"></i>@r.Title</h6>
+        <div class="d-flex gap-2 mt-3">
+            <a class="btn btn-sm btn-primary report-link" data-key="@r.Key" data-format="html">View</a>
+            <a class="btn btn-sm btn-outline-danger report-link" data-key="@r.Key" data-format="pdf"><i class="bi bi-file-earmark-pdf"></i> PDF</a>
+            <a class="btn btn-sm btn-outline-success report-link" data-key="@r.Key" data-format="xlsx"><i class="bi bi-file-earmark-excel"></i> Excel</a>
+        </div></div></div></div>
+}
+</div>
+@section Scripts {
+<script>
+  (function () {
+    const base = '@Url.Action("Show", "Reports", new { area })';
+    const isLocked = @(locked ? "true" : "false");
+    const alertBox = document.getElementById('hod-report-alert');
+
+    function openReport(key, format) {
+      if (alertBox) alertBox.hidden = true;
+      const p = new URLSearchParams({ key: key, format: format });
+      const set = (n, id) => { const el = document.getElementById(id); if (el && el.value) p.set(n, el.value); };
+      set('from', 'f_from');
+      set('to', 'f_to');
+      set('departmentId', 'f_dept');
+      set('sessionId', 'f_ses');
+      set('semesterId', 'f_sem');
+      set('courseId', 'f_course');
+      set('studentId', 'f_student');
+
+      if (isLocked && key === 'enrollment') {
+        if (!p.get('sessionId') && !p.get('semesterId') && !p.get('studentId') && !p.get('courseId') && !p.get('from') && !p.get('to')) {
+          if (alertBox) {
+            alertBox.hidden = false;
+            alertBox.innerHTML = '<i class="bi bi-exclamation-triangle-fill me-1"></i>Please select an <b>Academic Session</b>, <b>Semester</b>, or <b>Individual Student</b> above before generating the Student Enrollment Report.';
+            alertBox.scrollIntoView({ behavior: 'smooth', block: 'center' });
+          }
+          return;
+        }
+      }
+      window.location = base + '?' + p.toString();
+    }
+
+    document.querySelectorAll('.report-link').forEach(a => a.addEventListener('click', () => {
+      const selType = document.getElementById('f_report_type');
+      if (selType && a.dataset.key) selType.value = a.dataset.key;
+      openReport(a.dataset.key, a.dataset.format);
+    }));
+
+    document.querySelectorAll('.hod-generate-btn').forEach(b => b.addEventListener('click', () => {
+      const selType = document.getElementById('f_report_type');
+      const key = selType ? selType.value : 'enrollment';
+      openReport(key, b.dataset.format || 'html');
+    }));
+  })();
+</script>
+}

@@ -1,0 +1,143 @@
+@model CollegeMS.Controllers.ComplaintCreateVm
+@using CollegeMS.Models
+@{
+    Layout = "~/Views/Shared/_AdminLayout.cshtml";
+    ViewData["Title"] = "Submit New Complaint";
+}
+
+<div class="page-head mb-4">
+    <div>
+        <div class="eyebrow text-muted"><i class="bi bi-pencil-square me-1"></i>Complaint Registration</div>
+        <h1 class="mb-1">Submit New Complaint</h1>
+        <p class="text-muted mb-0">Select who you want to address this complaint to. Only that designated authority will receive and review it.</p>
+    </div>
+    <a class="btn btn-outline-secondary" asp-area="@Model.Area" asp-controller="Complaints" asp-action="Index">
+        <i class="bi bi-arrow-left me-1"></i>Back to Complaints
+    </a>
+</div>
+
+@if (TempData["Error"] is string err)
+{
+    <div class="alert alert-danger alert-dismissible fade show mb-4"><i class="bi bi-exclamation-triangle me-2"></i>@err<button type="button" class="btn-close" data-bs-dismiss="alert"></button></div>
+}
+
+<div class="row justify-content-center">
+    <div class="col-lg-8">
+        <div class="card shadow-sm border-0">
+            <div class="card-body p-4">
+                <form method="post" asp-area="@Model.Area" asp-controller="Complaints" asp-action="Create">
+                    @Html.AntiForgeryToken()
+
+                    <div class="row g-3 mb-3">
+                        <div class="col-md-6">
+                            <label class="form-label fw-semibold">Send Complaint To (Target Authority) <span class="text-danger">*</span></label>
+                            <select class="form-select" asp-for="TargetAuthority" id="targetAuthoritySelect" required>
+                                @{
+                                    var allowed = Model.AllowedAuthorities is { Count: > 0 }
+                                        ? Model.AllowedAuthorities
+                                        : new List<ComplaintAuthority>
+                                        {
+                                            ComplaintAuthority.Administration,
+                                            ComplaintAuthority.HOD,
+                                            ComplaintAuthority.Teacher,
+                                            ComplaintAuthority.Accountant
+                                        };
+                                }
+                                @if (allowed.Contains(ComplaintAuthority.Administration) && Model.Area != "Admin")
+                                {
+                                    <option value="@ComplaintAuthority.Administration">Administration (Principal / Admin Office)</option>
+                                }
+                                @if (allowed.Contains(ComplaintAuthority.HOD) && Model.Area != "HOD")
+                                {
+                                    <option value="@ComplaintAuthority.HOD">HOD (Head of Department)</option>
+                                }
+                                @if (allowed.Contains(ComplaintAuthority.Teacher) && Model.Area != "Teacher")
+                                {
+                                    <option value="@ComplaintAuthority.Teacher">Teacher (Subject / Course Teacher)</option>
+                                }
+                                @if (allowed.Contains(ComplaintAuthority.Accountant) && Model.Area != "Accountant")
+                                {
+                                    <option value="@ComplaintAuthority.Accountant">Accountant (Accounts / Fee Office)</option>
+                                }
+                            </select>
+                            <div class="form-text small">Only the selected office has permission to see and respond to this complaint.</div>
+                        </div>
+
+                        <div class="col-md-6">
+                            <label class="form-label fw-semibold">Complaint Category <span class="text-danger">*</span></label>
+                            <select class="form-select" asp-for="Category" required>
+                                <option value="Academic">Academic &amp; Lectures</option>
+                                <option value="Examination">Examinations &amp; Results</option>
+                                <option value="Fee & Finance">Fee &amp; Financial Matters</option>
+                                <option value="Timetable">Timetable &amp; Schedule</option>
+                                <option value="Facilities">Facilities &amp; Infrastructure</option>
+                                <option value="General" selected>General Issue / Support</option>
+                            </select>
+                        </div>
+                    </div>
+
+                    <div class="row g-3 mb-3" id="departmentRow" style="display:none;">
+                        <div class="col-md-12">
+                            <label class="form-label fw-semibold">Specific Department (Optional)</label>
+                            <select class="form-select" asp-for="TargetDepartmentId">
+                                <option value="">-- All / General Department --</option>
+                                @foreach (var d in Model.Departments)
+                                {
+                                    <option value="@d.Id">@d.Name (@d.Code)</option>
+                                }
+                            </select>
+                        </div>
+                    </div>
+
+                    <div class="row g-3 mb-3" id="teacherRow" style="display:none;">
+                        <div class="col-md-12">
+                            <label class="form-label fw-semibold">Specific Teacher (Optional)</label>
+                            <select class="form-select" asp-for="TargetTeacherId">
+                                <option value="">-- Any / Department Teacher --</option>
+                                @foreach (var t in Model.Teachers)
+                                {
+                                    <option value="@t.Id">@t.FullName (@(t.Department?.Name ?? "General"))</option>
+                                }
+                            </select>
+                        </div>
+                    </div>
+
+                    <div class="mb-3">
+                        <label class="form-label fw-semibold">Subject / Title <span class="text-danger">*</span></label>
+                        <input type="text" class="form-control" asp-for="Subject" placeholder="e.g. Fee invoice calculation discrepancy" maxlength="150" required />
+                    </div>
+
+                    <div class="mb-4">
+                        <label class="form-label fw-semibold">Detailed Description <span class="text-danger">*</span></label>
+                        <textarea class="form-control" asp-for="Description" rows="6" placeholder="Provide complete information about your grievance, class, date, or invoice number..." maxlength="2000" required></textarea>
+                        <div class="form-text small">Please be polite and specific so the authority can resolve your issue quickly.</div>
+                    </div>
+
+                    <div class="d-flex justify-content-between align-items-center">
+                        <a class="btn btn-outline-secondary" asp-area="@Model.Area" asp-controller="Complaints" asp-action="Index">Cancel</a>
+                        <button type="submit" class="btn btn-primary px-4">
+                            <i class="bi bi-send-fill me-1"></i>Submit Complaint
+                        </button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+    document.addEventListener('DOMContentLoaded', function () {
+        const sel = document.getElementById('targetAuthoritySelect');
+        const deptRow = document.getElementById('departmentRow');
+        const teacherRow = document.getElementById('teacherRow');
+
+        function updateFields() {
+            const val = sel.value;
+            deptRow.style.display = (val === 'HOD' || val === 'Teacher') ? 'block' : 'none';
+            teacherRow.style.display = (val === 'Teacher') ? 'block' : 'none';
+        }
+
+        sel.addEventListener('change', updateFields);
+        updateFields();
+    });
+</script>

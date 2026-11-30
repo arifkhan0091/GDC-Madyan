@@ -1,0 +1,111 @@
+@model List<MediaFile>
+@{
+    ViewData["Title"] = "Gallery Management (Admin Only)";
+    var teachers = (List<Teacher>?)ViewBag.Teachers ?? new List<Teacher>();
+}
+<div class="page-head">
+    <h1>Gallery Management <span class="badge text-bg-primary fs-6">Admin Only</span></h1>
+    <a class="btn btn-sm btn-outline-primary" href="/p/gallery" target="_blank"><i class="bi bi-box-arrow-up-right me-1"></i>View Public Gallery</a>
+</div>
+
+<div class="card mb-4">
+    <div class="card-header d-flex justify-content-between align-items-center">
+        <span><i class="bi bi-person-workspace me-2"></i>Teachers &amp; Faculty Gallery Cards (Photos uploaded by Teachers or Admin)</span>
+        <span class="badge bg-secondary-subtle text-secondary-emphasis">@teachers.Count Teachers</span>
+    </div>
+    <div class="card-body">
+        <p class="small text-muted mb-3">
+            When a Teacher uploads their photograph from their Teacher Portal (<strong>My Profile &amp; Photo</strong>), it automatically appears here and on the public <strong>Gallery</strong> page. Only the Admin can hide/show or replace any Teacher's photo from the gallery.
+        </p>
+        <div class="row g-3">
+            @foreach (var t in teachers)
+            {
+                <div class="col-md-6 col-xl-4">
+                    <div class="card h-100 p-3">
+                        <div class="d-flex align-items-center gap-3 mb-2">
+                            @if (!string.IsNullOrEmpty(t.Photo))
+                            {
+                                <img src="@t.Photo" class="rounded-circle shadow-sm" style="width:68px;height:68px;object-fit:cover" alt="@t.FullName" />
+                            }
+                            else
+                            {
+                                <div class="rounded-circle bg-primary-subtle text-primary d-flex align-items-center justify-content-center" style="width:68px;height:68px;font-size:1.8rem"><i class="bi bi-person"></i></div>
+                            }
+                            <div class="min-w-0">
+                                <div class="fw-bold text-truncate">@t.FullName</div>
+                                <div class="small text-primary">@(t.Designation ?? "Lecturer") &middot; @t.Department?.Name</div>
+                                <div class="small text-muted text-truncate">@(t.Qualification ?? "-") (@t.ExperienceYears yrs)</div>
+                            </div>
+                        </div>
+                        <form method="post" enctype="multipart/form-data" asp-area="Admin" asp-controller="Media" asp-action="UpdateTeacherGallery" asp-route-id="@t.Id">
+                            <input type="file" name="photo" class="form-control form-control-sm mb-2" accept="image/*" title="Upload or replace teacher photo" />
+                            <div class="d-flex justify-content-between align-items-center">
+                                <div class="form-check form-switch small">
+                                    <input class="form-check-input" type="checkbox" name="showInGallery" value="true" checked="@t.ShowInGallery" id="tg_@t.Id" />
+                                    <input type="hidden" name="showInGallery" value="false" />
+                                    <label class="form-check-label" for="tg_@t.Id">Show in Gallery</label>
+                                </div>
+                                @if (!string.IsNullOrEmpty(t.Photo))
+                                {
+                                    <div class="form-check small">
+                                        <input class="form-check-input" type="checkbox" name="removePhoto" value="true" id="trm_@t.Id" />
+                                        <label class="form-check-label text-danger" for="trm_@t.Id">Remove photo</label>
+                                    </div>
+                                }
+                                <button class="btn btn-sm btn-primary">Save</button>
+                            </div>
+                        </form>
+                    </div>
+                </div>
+            }
+        </div>
+    </div>
+</div>
+
+<div class="card mb-4 shadow-sm">
+    <div class="card-header bg-primary text-white"><i class="bi bi-cloud-upload me-2"></i>Upload Event / Function Gallery Photos (Single or Multi-Photo Album)</div>
+    <div class="card-body">
+        <form method="post" enctype="multipart/form-data" asp-area="Admin" asp-controller="Media" asp-action="Upload" class="row g-3 align-items-end">
+            <div class="col-md-5">
+                <label class="form-label small fw-bold">Select Photo(s) (1 to 15 photos — up to 15 MB each)</label>
+                <input type="file" name="files" class="form-control" multiple accept="image/*" required />
+                <div class="form-text small text-muted">Select 5-6 photos of a function at once.</div>
+            </div>
+            <div class="col-md-5">
+                <label class="form-label small fw-bold">Event Title &amp; Description / Caption (Applies to all selected photos)</label>
+                <textarea class="form-control" name="caption" rows="2" placeholder="e.g. Annual Sports Gala 2026 - Cricket Final and Trophy Ceremony (Detailed descriptions supported)"></textarea>
+                <div class="form-text small text-muted">Photos uploaded together with this caption will automatically be grouped into one single event album on the Website / Campus Memories.</div>
+            </div>
+            <div class="col-md-2">
+                <button class="btn btn-primary w-100 py-2"><i class="bi bi-upload me-1"></i>Upload</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<div class="row g-3">
+@foreach (var m in Model)
+{
+    <div class="col-6 col-md-4 col-xl-3">
+        <div class="card media-card h-100">
+            <img src="@m.Path" alt="@m.FileName" />
+            <div class="card-body p-2">
+                <form method="post" asp-area="Admin" asp-controller="Media" asp-action="Update" asp-route-id="@m.Id">
+                    <textarea class="form-control form-control-sm mb-2" name="caption" rows="2" placeholder="Caption / Description">@m.Caption</textarea>
+                    <div class="d-flex justify-content-between align-items-center">
+                        <div class="form-check form-switch small">
+                            <input class="form-check-input" type="checkbox" name="showInGallery" value="true" checked="@m.ShowInGallery" id="g@(m.Id)" />
+                            <input type="hidden" name="showInGallery" value="false" />
+                            <label class="form-check-label" for="g@(m.Id)">Show in Gallery</label>
+                        </div>
+                        <button class="btn btn-sm btn-outline-primary">Save</button>
+                    </div>
+                </form>
+                <form method="post" asp-area="Admin" asp-controller="Media" asp-action="Delete" asp-route-id="@m.Id" data-confirm="Remove this image from the gallery?" class="mt-2">
+                    <button class="btn btn-sm btn-outline-danger w-100"><i class="bi bi-trash me-1"></i>Delete</button>
+                </form>
+            </div>
+        </div>
+    </div>
+}
+</div>

@@ -1,0 +1,81 @@
+@model CollegeMS.AdminArea.UserFormVm
+@{
+    ViewData["Title"] = Model.Id == null ? "Add User" : "Edit User";
+    var roles = (IEnumerable<string>)ViewBag.Roles;
+    var departments = (IEnumerable<CollegeMS.Models.Department>?)ViewBag.Departments ?? Enumerable.Empty<CollegeMS.Models.Department>();
+    bool needsDept = Model.Role is "Teacher" or "HOD" or "Student";
+}
+<div class="page-head"><h1>@ViewData["Title"]</h1><a class="btn btn-sm btn-outline-secondary" asp-action="Index">Back</a></div>
+<div class="card" style="max-width:760px"><div class="card-body">
+    <div asp-validation-summary="ModelOnly" class="alert alert-danger"></div>
+    <form method="post" asp-action="@(Model.Id == null ? "Create" : "Edit")" asp-route-id="@Model.Id">
+        <div class="row g-3">
+            <div class="col-md-6"><label asp-for="UserName" class="form-label fw-semibold">Username / Login ID *</label><input asp-for="UserName" class="form-control" /><span asp-validation-for="UserName" class="text-danger small"></span></div>
+            <div class="col-md-6"><label asp-for="FullName" class="form-label fw-semibold">Full Name *</label><input asp-for="FullName" class="form-control" /><span asp-validation-for="FullName" class="text-danger small"></span></div>
+            <div class="col-md-6"><label asp-for="Email" class="form-label fw-semibold">Email *</label><input asp-for="Email" class="form-control" /><span asp-validation-for="Email" class="text-danger small"></span></div>
+            <div class="col-md-6"><label asp-for="Role" class="form-label fw-semibold">Role *</label>
+                <select asp-for="Role" class="form-select">@foreach (var r in roles) { <option value="@r" selected="@(r == Model.Role)">@r</option> }</select><span asp-validation-for="Role" class="text-danger small"></span></div>
+            <div class="col-md-6" id="deptBox" style="@(needsDept ? "" : "display:none")">
+                <label asp-for="DepartmentId" class="form-label fw-semibold">Primary Department * <span class="text-muted fw-normal small" id="deptHint">(for HOD: the department this person will head)</span></label>
+                <select asp-for="DepartmentId" class="form-select" id="deptSelect">
+                    <option value="">-- Select Department --</option>
+                    @foreach (var d in departments) { <option value="@d.Id" selected="@(Model.DepartmentId == d.Id)">@d.Name (@d.Code)</option> }
+                </select>
+                <span asp-validation-for="DepartmentId" class="text-danger small"></span>
+            </div>
+            <div class="col-12" id="multiDeptBox" style="@(Model.Role is "Teacher" or "HOD" ? "" : "display:none")">
+                <label class="form-label fw-semibold mb-1">Additional Teaching Departments <span class="text-muted fw-normal small">(Optional — select other departments where this teacher also teaches)</span></label>
+                <div class="d-flex flex-wrap gap-2 p-2 border rounded" style="background:var(--surface2)">
+                    @foreach (var d in departments)
+                    {
+                        var isChecked = Model.AdditionalDepartmentIds != null && Model.AdditionalDepartmentIds.Contains(d.Id);
+                        var chkId = $"add_dept_{d.Id}";
+                        <div class="form-check me-3">
+                            <input class="form-check-input add-dept-chk" type="checkbox" name="AdditionalDepartmentIds" value="@d.Id" id="@chkId" checked="@isChecked" />
+                            <label class="form-check-label small" for="@chkId">@d.Name (@d.Code)</label>
+                        </div>
+                    }
+                </div>
+                <div class="form-text">Teachers assigned to multiple departments appear in each selected department's HOD faculty list, subject assignment, and timetable filters.</div>
+            </div>
+            <div class="col-md-6">
+                <label asp-for="Password" class="form-label fw-semibold">@(Model.Id == null ? "Password *" : "New password (leave blank to keep)")</label>
+                <div class="input-group">
+                    <input asp-for="Password" type="password" class="form-control" id="userPwInput" autocomplete="new-password" placeholder="e.g. College@123" />
+                    <button class="btn btn-outline-secondary" type="button" data-toggle-pw="#userPwInput" title="Show/Hide Password"><i class="bi bi-eye"></i></button>
+                </div>
+                <span asp-validation-for="Password" class="text-danger small"></span>
+            </div>
+            <div class="col-md-6 d-flex align-items-center">
+                <div class="form-check form-switch me-4">
+                    <input asp-for="IsApproved" class="form-check-input" type="checkbox" role="switch" id="isApproved" />
+                    <label class="form-check-label fw-semibold" for="isApproved">Approved by Admin</label>
+                </div>
+                <div class="form-check form-switch">
+                    <input asp-for="IsActive" class="form-check-input" type="checkbox" role="switch" id="isActive" />
+                    <label class="form-check-label fw-semibold" for="isActive">Account active</label>
+                </div>
+            </div>
+        </div>
+        <div class="form-text mt-2">Password rules: at least 8 characters with uppercase, lowercase and a digit (e.g. <code>College@123</code>).</div>
+        <button class="btn btn-primary mt-3"><i class="bi bi-check-lg me-1"></i>Save User</button>
+    </form>
+</div></div>
+<script>
+    (function () {
+        var role = document.querySelector('select[name="Role"]');
+        var box = document.getElementById('deptBox');
+        var multiBox = document.getElementById('multiDeptBox');
+        var sel = document.getElementById('deptSelect');
+        if (!role || !box || !sel) return;
+        function sync() {
+            var need = ['Teacher', 'HOD', 'Student'].indexOf(role.value) >= 0;
+            var isTeacher = ['Teacher', 'HOD'].indexOf(role.value) >= 0;
+            box.style.display = need ? '' : 'none';
+            sel.disabled = !need;   // disabled fields are not posted
+            if (multiBox) multiBox.style.display = isTeacher ? '' : 'none';
+        }
+        role.addEventListener('change', sync);
+        sync();
+    })();
+</script>

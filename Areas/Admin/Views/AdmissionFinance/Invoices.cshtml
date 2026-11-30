@@ -1,0 +1,158 @@
+@model List<StudentFee>
+@{
+    Layout = "~/Views/Shared/_AdminLayout.cshtml";
+    ViewData["Title"] = "Admission Fee Invoices";
+    var cycles = ViewBag.Cycles as List<AdmissionSessionCycle> ?? new();
+    int? cycleId = ViewBag.CycleId;
+    FeeStatus? status = ViewBag.Status;
+    string? q = ViewBag.Q;
+    var structures = ViewBag.FeeStructures as List<FeeStructure> ?? new();
+    var applicants = ViewBag.Applicants as List<Admission> ?? new();
+}
+
+<div class="page-head">
+    <div>
+        <h1><i class="bi bi-receipt-cutoff text-primary me-2"></i>Admission Fee Invoices &amp; Challans</h1>
+        <div class="text-muted small">Issue Admission Fee / Processing Fee challans, apply concessions/scholarships, and record verified payments.</div>
+    </div>
+    <button class="btn btn-sm btn-primary" data-bs-toggle="modal" data-bs-target="#invModal"><i class="bi bi-plus-circle me-1"></i>Issue Admission Invoice</button>
+</div>
+
+<div class="card mb-3">
+    <div class="card-body py-2">
+        <form method="get" class="row g-2 align-items-end">
+            <div class="col-md-4"><input type="search" name="q" value="@q" class="form-control form-control-sm" placeholder="Invoice No, Application ID, Name..." /></div>
+            <div class="col-md-3">
+                <select name="cycleId" class="form-select form-select-sm">
+                    <option value="">All Admission Sessions</option>
+                    @foreach (var s in cycles) { <option value="@s.Id" selected="@(cycleId == s.Id)">@s.Name</option> }
+                </select>
+            </div>
+            <div class="col-md-3">
+                <select name="status" class="form-select form-select-sm">
+                    <option value="">All Statuses</option>
+                    @foreach (var st in Enum.GetValues<FeeStatus>()) { <option value="@st" selected="@(status == st)">@st</option> }
+                </select>
+            </div>
+            <div class="col-md-2"><button type="submit" class="btn btn-sm btn-primary w-100">Filter</button></div>
+        </form>
+    </div>
+</div>
+
+<div class="card">
+    <div class="table-responsive">
+        <table class="table table-hover align-middle mb-0">
+            <thead class="table-light">
+                <tr><th>Invoice</th><th>Applicant / App ID</th><th>Fee Head</th><th>Net</th><th>Paid</th><th>Balance</th><th>Due Date</th><th>Status</th><th class="text-end">Actions</th></tr>
+            </thead>
+            <tbody>
+                @foreach (var f in Model)
+                {
+                    <tr>
+                        <td><code>@f.InvoiceNo</code></td>
+                        <td>
+                            <strong>@(f.Admission?.ApplicantName ?? f.Student?.FullName ?? "-")</strong>
+                            <div class="small text-muted font-monospace">@(f.Admission?.ApplicationNo ?? f.Student?.RegistrationNo)</div>
+                        </td>
+                        <td class="small">@f.FeeStructure?.Name</td>
+                        <td>Rs @f.NetAmount.ToString("N0") @if (f.Discount > 0) { <span class="badge bg-info-subtle text-info">-@f.Discount.ToString("N0")</span> }</td>
+                        <td class="text-success">Rs @f.PaidAmount.ToString("N0")</td>
+                        <td class="fw-bold text-danger">Rs @f.Balance.ToString("N0")</td>
+                        <td class="small">@f.DueDate.ToString("dd MMM yyyy")</td>
+                        <td><span class="badge @(f.Status == FeeStatus.Paid ? "text-bg-success" : f.Status == FeeStatus.Partial ? "text-bg-info" : "text-bg-warning text-dark")">@f.Status</span></td>
+                        <td class="text-end text-nowrap">
+                            @if (f.Balance > 0)
+                            {
+                                <button type="button" class="btn btn-sm btn-success" data-bs-toggle="modal" data-bs-target="#payModal" onclick="openPayModal(@f.Id, '@f.InvoiceNo', @f.Balance)">Receive Payment</button>
+                                <button type="button" class="btn btn-sm btn-outline-secondary" data-bs-toggle="modal" data-bs-target="#discModal" onclick="openDiscModal(@f.Id, '@f.InvoiceNo', @f.Discount)">Concession</button>
+                            }
+                        </td>
+                    </tr>
+                }
+                @if (Model.Count == 0)
+                {
+                    <tr><td colspan="9" class="text-center text-muted py-4">No admission fee invoices generated yet.</td></tr>
+                }
+            </tbody>
+        </table>
+    </div>
+</div>
+
+<!-- Issue Invoice Modal -->
+<div class="modal fade" id="invModal" tabindex="-1">
+    <div class="modal-dialog">
+        <form method="post" asp-area="Admin" asp-controller="AdmissionFinance" asp-action="IssueInvoice" class="modal-content">
+            @Html.AntiForgeryToken()
+            <div class="modal-header"><h5 class="modal-title">Issue Admission Invoice</h5><button type="button" class="btn-close" data-bs-dismiss="modal"></button></div>
+            <div class="modal-body row g-3">
+                <div class="col-12">
+                    <label class="form-label small fw-semibold">Applicant *</label>
+                    <select name="admissionId" class="form-select" required>
+                        @foreach (var a in applicants) { <option value="@a.Id">@a.ApplicationNo — @a.ApplicantName (@a.Cnic)</option> }
+                    </select>
+                </div>
+                <div class="col-12">
+                    <label class="form-label small fw-semibold">Fee Structure *</label>
+                    <select name="feeStructureId" id="fsSel" class="form-select" required onchange="document.getElementById('fsAmt').value = this.options[this.selectedIndex].dataset.amt || 0">
+                        @foreach (var s in structures) { <option value="@s.Id" data-amt="@s.Amount">@s.Name (Rs @s.Amount:N0)</option> }
+                    </select>
+                </div>
+                <div class="col-4"><label class="form-label small fw-semibold">Amount (Rs)</label><input type="number" step="0.01" id="fsAmt" name="amount" class="form-control" value="@(structures.FirstOrDefault()?.Amount ?? 500)" required /></div>
+                <div class="col-4"><label class="form-label small fw-semibold">Discount (Rs)</label><input type="number" step="0.01" name="discount" class="form-control" value="0" /></div>
+                <div class="col-4"><label class="form-label small fw-semibold">Due Date</label><input type="date" name="dueDate" class="form-control" value="@DateOnly.FromDateTime(DateTime.Today.AddDays(10)).ToString("yyyy-MM-dd")" required /></div>
+                <div class="col-12"><label class="form-label small fw-semibold">Remarks</label><input name="remarks" class="form-control" /></div>
+            </div>
+            <div class="modal-footer"><button type="button" class="btn btn-light" data-bs-dismiss="modal">Cancel</button><button type="submit" class="btn btn-primary">Generate Invoice</button></div>
+        </form>
+    </div>
+</div>
+
+<!-- Receive Payment Modal -->
+<div class="modal fade" id="payModal" tabindex="-1">
+    <div class="modal-dialog">
+        <form method="post" enctype="multipart/form-data" asp-area="Admin" asp-controller="AdmissionFinance" asp-action="RecordPayment" class="modal-content">
+            @Html.AntiForgeryToken()
+            <input type="hidden" id="p_feeId" name="studentFeeId" />
+            <div class="modal-header"><h5 class="modal-title">Record Admission Payment (<span id="p_invNo"></span>)</h5><button type="button" class="btn-close" data-bs-dismiss="modal"></button></div>
+            <div class="modal-body row g-3">
+                <div class="col-4"><label class="form-label small fw-semibold">Amount *</label><input type="number" step="0.01" id="p_amt" name="amount" class="form-control" required /></div>
+                <div class="col-4"><label class="form-label small fw-semibold">Method</label><select name="method" class="form-select">@foreach (var m in Enum.GetValues<PaymentMethod>()) { <option value="@m">@m</option> }</select></div>
+                <div class="col-4"><label class="form-label small fw-semibold">Date</label><input type="date" name="paidOn" value="@DateOnly.FromDateTime(DateTime.Today).ToString("yyyy-MM-dd")" class="form-control" required /></div>
+                <div class="col-12"><label class="form-label small fw-semibold">Bank Slip / Evidence Upload (Optional)</label><input type="file" name="evidenceFile" class="form-control" /></div>
+                <div class="col-12"><label class="form-label small fw-semibold">Remarks</label><input name="remarks" class="form-control" /></div>
+            </div>
+            <div class="modal-footer"><button type="button" class="btn btn-light" data-bs-dismiss="modal">Cancel</button><button type="submit" class="btn btn-success">Verify &amp; Record Payment</button></div>
+        </form>
+    </div>
+</div>
+
+<!-- Concession Modal -->
+<div class="modal fade" id="discModal" tabindex="-1">
+    <div class="modal-dialog">
+        <form method="post" asp-area="Admin" asp-controller="AdmissionFinance" asp-action="ApplyConcession" class="modal-content">
+            @Html.AntiForgeryToken()
+            <input type="hidden" id="d_feeId" name="feeId" />
+            <div class="modal-header"><h5 class="modal-title">Fee Concession (<span id="d_invNo"></span>)</h5><button type="button" class="btn-close" data-bs-dismiss="modal"></button></div>
+            <div class="modal-body row g-3">
+                <div class="col-12"><label class="form-label small fw-semibold">Concession / Discount (Rs)</label><input type="number" step="0.01" id="d_amt" name="discount" class="form-control" required /></div>
+                <div class="col-12"><label class="form-label small fw-semibold">Reason / Remarks</label><input name="remarks" class="form-control" /></div>
+            </div>
+            <div class="modal-footer"><button type="button" class="btn btn-light" data-bs-dismiss="modal">Cancel</button><button type="submit" class="btn btn-primary">Save Concession</button></div>
+        </form>
+    </div>
+</div>
+
+@section Scripts {
+<script>
+    function openPayModal(id, inv, bal) {
+        document.getElementById('p_feeId').value = id;
+        document.getElementById('p_invNo').innerText = inv;
+        document.getElementById('p_amt').value = bal;
+    }
+    function openDiscModal(id, inv, disc) {
+        document.getElementById('d_feeId').value = id;
+        document.getElementById('d_invNo').innerText = inv;
+        document.getElementById('d_amt').value = disc;
+    }
+</script>
+}

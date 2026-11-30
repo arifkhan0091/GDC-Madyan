@@ -1,0 +1,384 @@
+@model CollegeMS.ViewModels.ExamCalendarVm
+@{
+    Layout = "~/Views/Shared/_AdminLayout.cshtml";
+    ViewData["Title"] = "Exam Schedules";
+    var selectedExam = Model.Examinations.FirstOrDefault(x => x.Id == Model.ExaminationId) ?? Model.Examinations.FirstOrDefault();
+    var todayDate = DateOnly.FromDateTime(DateTime.Today);
+    var hasTodayPapers = Model.Days.Any(d => d.Date == todayDate);
+    var currentDept = Model.Departments.FirstOrDefault(d => d.Id == Model.DepartmentId);
+    var status = Model.CurrentDeptStatus;
+    var hasDeptSchedule = status?.HasSchedule == true;
+    var createdByOtherRole = hasDeptSchedule && ((Model.IsHod && string.Equals(status!.CreatedByRole, "Admin", StringComparison.OrdinalIgnoreCase)) || (!Model.IsHod && string.Equals(status!.CreatedByRole, "HOD", StringComparison.OrdinalIgnoreCase)));
+}
+
+<div class="page-head">
+    <div>
+        <div class="text-uppercase small fw-bold text-primary mb-1"><i class="bi bi-calendar-event me-1"></i>Examination Management</div>
+        <h1 class="mb-1">Exam Schedules
+            @if (!Model.RequireDepartmentSelection)
+            {
+                <span class="badge bg-secondary-subtle text-secondary-emphasis fs-6">@Model.TotalPapers papers</span>
+            }
+        </h1>
+        <div class="text-muted">Department-wise examination schedules. Saving stores a Draft; students and teachers are notified only when Admin or HOD announces the schedule.</div>
+    </div>
+    <div class="d-flex flex-wrap gap-2 no-print">
+        @if (selectedExam != null && Model.DepartmentId.HasValue && Model.TotalPapers > 0)
+        {
+            <form method="post" asp-area="@Model.Area" asp-controller="@Model.Controller" asp-action="AnnounceSchedule" class="d-inline"
+                  data-confirm="Announce the @(currentDept?.Name ?? "selected") examination schedule for @selectedExam.Name and send notifications to all students, teachers, HOD, and admin?">
+                @Html.AntiForgeryToken()
+                <input type="hidden" name="examinationId" value="@selectedExam.Id" />
+                <input type="hidden" name="departmentId" value="@Model.DepartmentId" />
+                @if (status?.IsFullyAnnounced == true)
+                {
+                    <button type="submit" class="btn btn-sm btn-outline-success"><i class="bi bi-megaphone me-1"></i>Re-Announce &amp; Notify</button>
+                }
+                else
+                {
+                    <button type="submit" class="btn btn-sm btn-success"><i class="bi bi-megaphone-fill me-1"></i>Announce &amp; Send Notifications</button>
+                }
+            </form>
+        }
+        @if (hasDeptSchedule)
+        {
+            if (Model.UnscheduledSubjectCount > 0)
+            {
+                <button class="btn btn-sm btn-outline-primary" type="button" onclick="const p = document.getElementById('add-paper'); p.open = !p.open; if(p.open) p.scrollIntoView({behavior:'smooth'});">
+                    <i class="bi bi-plus-lg me-1"></i>Add Remaining Papers (@Model.UnscheduledSubjectCount left)
+                </button>
+            }
+            else
+            {
+                <span class="btn btn-sm btn-outline-secondary disabled"><i class="bi bi-check2-all me-1"></i>All Subjects Scheduled</span>
+            }
+        }
+        else
+        {
+            <button class="btn btn-sm btn-primary" type="button" onclick="const p = document.getElementById('add-paper'); p.open = !p.open; if(p.open) p.scrollIntoView({behavior:'smooth'});">
+                <i class="bi bi-plus-lg me-1"></i>New Exam Schedule
+            </button>
+        }
+        @if (hasTodayPapers)
+        {
+            <button class="btn btn-sm btn-outline-success" type="button" onclick="document.getElementById('today-section')?.scrollIntoView({behavior:'smooth'})">
+                <i class="bi bi-calendar-check me-1"></i>Jump to Today's Papers
+            </button>
+        }
+        @if (Model.TotalPapers > 0)
+        {
+            <button class="btn btn-sm btn-outline-secondary" onclick="window.print()"><i class="bi bi-printer me-1"></i>Print Schedule</button>
+        }
+    </div>
+</div>
+
+@if (TempData["Success"] is string ok) { <div class="alert alert-success alert-dismissible fade show" role="alert"><i class="bi bi-check-circle me-2"></i>@ok <button type="button" class="btn-close" data-bs-dismiss="alert"></button></div> }
+@if (TempData["Error"] is string err) { <div class="alert alert-danger alert-dismissible fade show" role="alert"><i class="bi bi-exclamation-triangle me-2"></i>@err <button type="button" class="btn-close" data-bs-dismiss="alert"></button></div> }
+
+<form method="get" class="card card-body mb-3 no-print shadow-sm" asp-area="@Model.Area" asp-controller="@Model.Controller" asp-action="Index">
+    <div class="row g-2 align-items-end">
+        <div class="col-md-5">
+            <label class="form-label small fw-semibold"><i class="bi bi-journal-text me-1"></i>Examination</label>
+            <select class="form-select" name="examinationId" onchange="this.form.submit()">
+                @if (!Model.Examinations.Any())
+                {
+                    <option value="">No examinations available</option>
+                }
+                @foreach (var e in Model.Examinations)
+                {
+                    <option value="@e.Id" selected="@(e.Id == Model.ExaminationId)">@e.Name · @e.Type · @e.StartDate.ToString("dd MMM yyyy")</option>
+                }
+            </select>
+        </div>
+        <div class="col-md-4">
+            <label class="form-label small fw-semibold"><i class="bi bi-building me-1"></i>Department</label>
+            @if (Model.IsHod)
+            {
+                <select class="form-select" disabled>
+                    @foreach (var d in Model.Departments)
+                    {
+                        <option value="@d.Id" selected>@d.Name (@d.Code)</option>
+                    }
+                </select>
+                <input type="hidden" name="departmentId" value="@Model.DepartmentId" />
+            }
+            else
+            {
+                <select class="form-select" id="filter-department" name="departmentId" onchange="this.form.submit()">
+                    <option value="">-- Select Department --</option>
+                    @foreach (var d in Model.Departments)
+                    {
+                        var st = Model.DepartmentStatuses.FirstOrDefault(x => x.DepartmentId == d.Id);
+                        var suffix = st != null && st.HasSchedule ? $" — Created by {st.CreatedByRole} ({st.PaperCount})" : "";
+                        <option value="@d.Id" selected="@(d.Id == Model.DepartmentId)">@d.Name (@d.Code)@suffix</option>
+                    }
+                </select>
+            }
+        </div>
+        <div class="col-md-3">
+            <div class="small text-muted">Active Exam: <strong class="text-primary">@(selectedExam?.Name ?? "None")</strong></div>
+            <div class="small text-muted">Department: <strong class="text-dark">@(currentDept?.Name ?? "Not selected")</strong></div>
+        </div>
+    </div>
+</form>
+
+@if (!Model.IsHod && selectedExam != null && Model.DepartmentStatuses.Any())
+{
+    <div class="card mb-3 no-print shadow-sm">
+        <div class="card-header bg-body-tertiary d-flex justify-content-between align-items-center py-2">
+            <span class="small fw-bold"><i class="bi bi-grid-3x3-gap text-primary me-1"></i>Select Department to View Exam Schedule (@selectedExam.Name)</span>
+            @if (Model.DepartmentId.HasValue)
+            {
+                <a class="small text-decoration-none" asp-area="@Model.Area" asp-controller="@Model.Controller" asp-action="Index" asp-route-examinationId="@selectedExam.Id"><i class="bi bi-x-circle me-1"></i>Clear Selection</a>
+            }
+        </div>
+        <div class="card-body py-2">
+            <div class="row g-2">
+                @foreach (var ds in Model.DepartmentStatuses)
+                {
+                    var isSel = Model.DepartmentId == ds.DepartmentId;
+                    <div class="col-6 col-md-4 col-xl-3">
+                        <a asp-area="@Model.Area" asp-controller="@Model.Controller" asp-action="Index"
+                           asp-route-examinationId="@selectedExam.Id" asp-route-departmentId="@ds.DepartmentId"
+                           class="d-block text-decoration-none p-2 rounded border h-100 @(isSel ? "border-primary border-2 bg-primary-subtle" : ds.HasSchedule ? "border-success-subtle bg-body-tertiary" : "bg-body")">
+                            <div class="d-flex justify-content-between align-items-center gap-1">
+                                <strong class="small text-dark text-truncate">@ds.DepartmentName</strong>
+                                <span class="badge bg-secondary-subtle text-secondary-emphasis">@ds.DepartmentCode</span>
+                            </div>
+                            <div class="mt-1">
+                                @if (ds.HasSchedule)
+                                {
+                                    <span class="badge @(ds.IsFullyAnnounced ? "bg-success" : "bg-warning text-dark")">
+                                        @(ds.IsFullyAnnounced ? "Announced" : "Draft") · @ds.PaperCount paper(s)
+                                    </span>
+                                    <div class="small text-muted mt-1 text-truncate" style="font-size:.75rem;">
+                                        <i class="bi bi-person-check me-1"></i>Created by <strong>@ds.CreatedByRole</strong>@(!string.IsNullOrWhiteSpace(ds.CreatedByName) ? $" ({ds.CreatedByName})" : "")
+                                    </div>
+                                }
+                                else
+                                {
+                                    <span class="badge bg-light text-muted border">No schedule yet</span>
+                                }
+                            </div>
+                        </a>
+                    </div>
+                }
+            </div>
+        </div>
+    </div>
+}
+
+@if (hasDeptSchedule)
+{
+    <div class="alert @(createdByOtherRole ? "alert-info border-info" : "alert-secondary border") shadow-sm mb-3 no-print">
+        <div class="d-flex flex-wrap justify-content-between align-items-center gap-2">
+            <div>
+                <i class="bi @(createdByOtherRole ? "bi-check-circle-fill text-primary" : "bi-calendar2-check-fill text-success") me-2"></i>
+                <strong>Exam Schedule Already Created for @(currentDept?.Name ?? "this Department")</strong>
+                <span class="ms-1">— Created by <strong>@status!.CreatedByRole</strong>@(!string.IsNullOrWhiteSpace(status.CreatedByName) ? $" ({status.CreatedByName})" : "") · <strong>@status.PaperCount paper(s)</strong></span>
+                @if (createdByOtherRole)
+                {
+                    <div class="small mt-1">This department's schedule is already created by <strong>@status.CreatedByRole</strong>, so there is no need to recreate a duplicate schedule.</div>
+                }
+            </div>
+            <div>
+                @if (status.IsFullyAnnounced)
+                {
+                    <span class="badge bg-success fs-6"><i class="bi bi-megaphone-fill me-1"></i>Announced</span>
+                    @if (!string.IsNullOrWhiteSpace(status.AnnouncedByName))
+                    {
+                        <div class="small text-muted text-end mt-1">by @status.AnnouncedByRole (@status.AnnouncedByName)</div>
+                    }
+                }
+                else
+                {
+                    <span class="badge bg-warning text-dark fs-6"><i class="bi bi-hourglass-split me-1"></i>Saved (Draft — Not Announced Yet)</span>
+                }
+            </div>
+        </div>
+    </div>
+}
+
+@await Html.PartialAsync("~/Views/Shared/Examinations/_BulkPaperGrid.cshtml", CollegeMS.ViewModels.ExamBulkGridVm.FromCalendar(Model, Url.Action("Index", new { area = Model.Area, controller = Model.Controller, examinationId = "__EXAM__", departmentId = "__DEPT__" })!))
+
+@if (Model.RequireDepartmentSelection)
+{
+    <div class="card shadow-sm">
+        <div class="card-body text-center py-5 text-muted">
+            <i class="bi bi-building-check display-5 text-primary d-block mb-2"></i>
+            <h4 class="text-dark">Select a Department to View Its Exam Schedule</h4>
+            <p class="mb-0">No schedule is displayed by default. Click any department card above or pick a department from the dropdown (for example, <strong>Computer Science</strong>) to view or manage its schedule.</p>
+        </div>
+    </div>
+}
+else if (!Model.Days.Any())
+{
+    <div class="card shadow-sm"><div class="card-body text-center py-5 text-muted"><i class="bi bi-calendar-x display-5 d-block mb-2"></i>No exam papers have been scheduled for <strong>@(currentDept?.Name ?? "this department")</strong> yet. Click <strong>New Exam Schedule</strong> above to create a Draft schedule.</div></div>
+}
+else
+{
+    <div class="exam-days">
+        @foreach (var day in Model.Days)
+        {
+            var isToday = day.Date == todayDate;
+            <section class="exam-day-card mb-4 shadow-sm @(isToday ? "border border-success border-2" : "")" id="@(isToday ? "today-section" : null)">
+                <div class="exam-day-heading @(isToday ? "bg-success-subtle text-success-emphasis" : "")">
+                    <div class="exam-date-number">@day.Date.Day</div>
+                    <div>
+                        <div class="small text-uppercase fw-bold">
+                            @day.Date.ToString("dddd")
+                            @if (isToday)
+                            {
+                                <span class="badge bg-success text-white ms-2"><i class="bi bi-clock me-1"></i>TODAY'S PAPERS</span>
+                            }
+                        </div>
+                        <h4 class="mb-0 fw-bold">@day.Date.ToString("MMMM yyyy")</h4>
+                    </div>
+                    <span class="badge rounded-pill ms-auto @(isToday ? "bg-success text-white" : "bg-primary")">@day.Papers.Count papers</span>
+                </div>
+                <div class="row g-3 p-3">
+                    @foreach (var paper in day.Papers)
+                    {
+                        <div class="col-md-6 col-xl-4" data-bulk-id="@paper.Id">
+                            <div class="paper-card h-100 d-flex flex-column justify-content-between p-3 border rounded shadow-sm">
+                                <div>
+                                    <div class="d-flex justify-content-between align-items-start gap-2">
+                                        <span class="badge bg-info-subtle text-info-emphasis">Semester @(paper.Subject?.Semester?.Number ?? 0)</span>
+                                        <div class="d-flex gap-1">
+                                            <span class="badge @(paper.IsAnnounced ? "bg-success" : "bg-warning text-dark")">@(paper.IsAnnounced ? "Announced" : "Draft")</span>
+                                            <span class="badge bg-secondary-subtle text-secondary-emphasis">@paper.Subject?.Course?.Code</span>
+                                        </div>
+                                    </div>
+                                    <div class="small text-primary fw-semibold mt-2">@paper.Examination?.Name · @paper.Subject?.Course?.Department?.Name</div>
+                                    <h5 class="fw-bold mt-1 mb-1">@paper.Subject?.Name</h5>
+                                    <div class="small text-muted fw-semibold">@paper.Subject?.Code</div>
+                                    <div class="paper-meta my-2 py-2 border-top border-bottom d-flex justify-content-between align-items-center">
+                                        <span><i class="bi bi-clock me-1 text-primary"></i>@paper.StartTime.ToString("HH:mm") – @paper.EndTime.ToString("HH:mm")</span>
+                                        @if (!string.IsNullOrWhiteSpace(paper.CreatedByRole))
+                                        {
+                                            <span class="small text-muted">By @paper.CreatedByRole</span>
+                                        }
+                                    </div>
+                                    <div class="small text-muted"><i class="bi bi-door-open me-1 text-success"></i>Room: <strong>@(paper.Classroom?.Name ?? "Pending")</strong></div>
+                                    <div class="small text-muted mt-1"><i class="bi bi-person-badge me-1 text-info"></i>Invigilator: <strong>@(paper.Invigilator?.FullName ?? "Pending")</strong></div>
+                                </div>
+                                <div class="mt-3 pt-2 border-top d-flex justify-content-end gap-1 no-print">
+                                    <button type="button" class="btn btn-sm btn-outline-primary" title="Edit Paper"
+                                            onclick="openEditPaperModal(@paper.Id, @paper.ExaminationId, '@Html.Raw(System.Web.HttpUtility.JavaScriptStringEncode(paper.Subject?.Name ?? ""))', '@(paper.Subject?.Code ?? "")', '@paper.Date.ToString("yyyy-MM-dd")', '@paper.StartTime.ToString("HH:mm")', '@paper.EndTime.ToString("HH:mm")', @(paper.ClassroomId ?? 0), @(paper.InvigilatorTeacherId ?? 0))">
+                                        <i class="bi bi-pencil me-1"></i>Edit
+                                    </button>
+                                    <form method="post" asp-area="@Model.Area" asp-controller="@Model.Controller" asp-action="DeletePaper" class="d-inline"
+                                          data-confirm="Delete the scheduled paper for '@paper.Subject?.Code - @paper.Subject?.Name' on @paper.Date.ToString("dd MMM yyyy")?">
+                                        @Html.AntiForgeryToken()
+                                        <input type="hidden" name="scheduleId" value="@paper.Id" />
+                                        <input type="hidden" name="examinationId" value="@paper.ExaminationId" />
+                                        <input type="hidden" name="departmentId" value="@Model.DepartmentId" />
+                                        <button type="submit" class="btn btn-sm btn-outline-danger" title="Delete Paper">
+                                            <i class="bi bi-trash"></i>
+                                        </button>
+                                    </form>
+                                </div>
+                            </div>
+                        </div>
+                    }
+                </div>
+            </section>
+        }
+    </div>
+}
+
+<!-- EDIT PAPER MODAL -->
+<div class="modal fade" id="editPaperModal" tabindex="-1" aria-labelledby="editPaperModalLabel" aria-hidden="true">
+    <div class="modal-dialog modal-lg">
+        <div class="modal-content">
+            <div class="modal-header bg-primary text-white">
+                <h5 class="modal-title" id="editPaperModalLabel"><i class="bi bi-pencil-square me-2"></i>Edit Scheduled Exam Paper</h5>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <form method="post" asp-area="@Model.Area" asp-controller="@Model.Controller" asp-action="EditPaper">
+                @Html.AntiForgeryToken()
+                <input type="hidden" name="scheduleId" id="edit-schedule-id" />
+                <input type="hidden" name="examinationId" id="edit-exam-id" />
+                <input type="hidden" name="departmentId" value="@Model.DepartmentId" />
+                <div class="modal-body p-4">
+                    <div class="alert alert-info py-2 mb-3">
+                        <i class="bi bi-info-circle me-1"></i>Subject: <strong id="edit-subject-title"></strong>
+                    </div>
+                    <div class="row g-3">
+                        <div class="col-md-12">
+                            <label class="form-label small fw-bold">Date <span class="text-danger">*</span></label>
+                            <input class="form-control" type="date" name="date" id="edit-date" required />
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label small fw-bold">Start Time <span class="text-danger">*</span></label>
+                            <input class="form-control" type="time" name="startTime" id="edit-start" required />
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label small fw-bold">End Time <span class="text-danger">*</span></label>
+                            <input class="form-control" type="time" name="endTime" id="edit-end" required />
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label small fw-bold">Classroom <span class="text-danger">*</span></label>
+                            <select class="form-select" name="classroomId" id="edit-room" required>
+                                <option value="">Select Classroom...</option>
+                                @foreach (var c in Model.Classrooms)
+                                {
+                                    <option value="@c.Id">@c.Name (capacity @c.Capacity)</option>
+                                }
+                            </select>
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label small fw-bold">Invigilator Teacher <span class="text-danger">*</span></label>
+                            <select class="form-select" name="invigilatorTeacherId" id="edit-invigilator" required>
+                                <option value="">Select Teacher...</option>
+                                @foreach (var t in Model.Teachers)
+                                {
+                                    <option value="@t.Id">@t.FullName (@t.Department?.Code)</option>
+                                }
+                            </select>
+                        </div>
+                    </div>
+                    <div class="small text-muted mt-3">
+                        <i class="bi bi-info-circle me-1 text-primary"></i>Changes will be saved to the exam schedule. Notifications are only sent when Admin or HOD clicks the Announce button.
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancel</button>
+                    <button type="submit" class="btn btn-primary"><i class="bi bi-check2-circle me-1"></i>Save Exam Paper</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<script>
+function openEditPaperModal(id, examId, name, code, date, start, end, roomId, invId) {
+    document.getElementById('edit-schedule-id').value = id;
+    document.getElementById('edit-exam-id').value = examId;
+    document.getElementById('edit-subject-title').textContent = code + ' — ' + name;
+    document.getElementById('edit-date').value = date;
+    document.getElementById('edit-start').value = start;
+    document.getElementById('edit-end').value = end;
+    document.getElementById('edit-room').value = roomId || '';
+    document.getElementById('edit-invigilator').value = invId || '';
+
+    var modal = new bootstrap.Modal(document.getElementById('editPaperModal'));
+    modal.show();
+}
+</script>
+
+@if (Model.TotalPapers > 0)
+{
+    @await Html.PartialAsync("~/Views/Shared/_BulkBar.cshtml", new CollegeMS.ViewModels.BulkBarVm
+    {
+        Area = Model.Area,
+        Controller = Model.Controller,
+        Action = "BulkDeletePapers",
+        Noun = "papers",
+        Hidden = new Dictionary<string, string>
+        {
+            ["examinationId"] = Model.ExaminationId?.ToString() ?? "",
+            ["departmentId"] = Model.DepartmentId?.ToString() ?? ""
+        }
+    })
+}

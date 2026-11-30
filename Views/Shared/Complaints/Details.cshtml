@@ -1,0 +1,164 @@
+@model CollegeMS.Controllers.ComplaintDetailsVm
+@using CollegeMS.Models
+@{
+    Layout = "~/Views/Shared/_AdminLayout.cshtml";
+    ViewData["Title"] = $"Complaint {Model.Complaint.TicketNo}";
+    var c = Model.Complaint;
+}
+
+<div class="page-head mb-4">
+    <div>
+        <div class="eyebrow text-muted font-monospace"><i class="bi bi-ticket-perforated me-1"></i>Ticket @c.TicketNo</div>
+        <h1 class="mb-1">@c.Subject</h1>
+        <div class="d-flex flex-wrap gap-2 align-items-center mt-2">
+            <span class="badge bg-secondary-subtle text-secondary-emphasis">@c.Category</span>
+            <span class="badge bg-primary-subtle text-primary-emphasis">Target: @c.TargetAuthority</span>
+            @if (c.Status == ComplaintStatus.Open) { <span class="badge bg-danger">Open</span> }
+            else if (c.Status == ComplaintStatus.InProgress) { <span class="badge bg-warning text-dark">In Progress</span> }
+            else if (c.Status == ComplaintStatus.Resolved) { <span class="badge bg-success">Resolved</span> }
+            else { <span class="badge bg-secondary">Closed</span> }
+            <span class="text-muted small ms-2"><i class="bi bi-clock me-1"></i>Submitted @c.CreatedAt.ToLocalTime().ToString("dd MMM yyyy, HH:mm")</span>
+        </div>
+    </div>
+    <div class="d-flex gap-2">
+        <a class="btn btn-outline-secondary" asp-area="@Model.Area" asp-controller="Complaints" asp-action="Index">
+            <i class="bi bi-arrow-left me-1"></i>Back to Complaints
+        </a>
+    </div>
+</div>
+
+@if (TempData["Success"] is string ok)
+{
+    <div class="alert alert-success alert-dismissible fade show mb-4"><i class="bi bi-check-circle me-2"></i>@ok<button type="button" class="btn-close" data-bs-dismiss="alert"></button></div>
+}
+@if (TempData["Error"] is string err)
+{
+    <div class="alert alert-danger alert-dismissible fade show mb-4"><i class="bi bi-exclamation-triangle me-2"></i>@err<button type="button" class="btn-close" data-bs-dismiss="alert"></button></div>
+}
+
+<div class="row g-4">
+    <div class="col-lg-8">
+        <!-- Complaint Description Card -->
+        <div class="card shadow-sm border-0 mb-4">
+            <div class="card-header bg-white py-3">
+                <span class="fw-bold"><i class="bi bi-file-text me-2 text-primary"></i>Complaint Description</span>
+            </div>
+            <div class="card-body p-4">
+                <div class="text-secondary" style="white-space: pre-wrap; line-height: 1.7; font-size: 1.05rem;">@c.Description</div>
+            </div>
+        </div>
+
+        <!-- Official Response Card (If Responded) -->
+        @if (!string.IsNullOrEmpty(c.Response))
+        {
+            <div class="card shadow-sm border-0 border-start border-4 border-success mb-4">
+                <div class="card-header bg-success-subtle py-3 d-flex justify-content-between align-items-center">
+                    <div>
+                        <strong class="text-success"><i class="bi bi-chat-dots-fill me-2"></i>Official Response from Authority</strong>
+                        <div class="small text-muted">Responded by: <b>@c.RespondedByName</b> on @c.RespondedAt?.ToLocalTime().ToString("dd MMM yyyy, HH:mm")</div>
+                    </div>
+                    <span class="badge bg-success">Status: @c.Status</span>
+                </div>
+                <div class="card-body p-4 bg-white">
+                    <div style="white-space: pre-wrap; line-height: 1.7; font-size: 1.05rem;" class="text-dark">@c.Response</div>
+                </div>
+            </div>
+        }
+        else if (!Model.CanReply)
+        {
+            <div class="card shadow-sm border-0 bg-light mb-4">
+                <div class="card-body p-4 text-center text-muted">
+                    <i class="bi bi-hourglass-split fs-2 text-warning d-block mb-2"></i>
+                    <h5 class="mb-1">Awaiting Official Response</h5>
+                    <p class="small mb-0">This complaint has been delivered to <b>@c.TargetAuthority</b>. Once reviewed, their response will appear here and you will receive a notification.</p>
+                </div>
+            </div>
+        }
+
+        <!-- Response Action Form (For authorized recipient) -->
+        @if (Model.CanReply)
+        {
+            <div class="card shadow-sm border-0">
+                <div class="card-header bg-white py-3">
+                    <span class="fw-bold"><i class="bi bi-reply-fill me-2 text-primary"></i>Post Official Response / Resolution</span>
+                </div>
+                <div class="card-body p-4">
+                    <form method="post" asp-area="@Model.Area" asp-controller="Complaints" asp-action="Reply">
+                        @Html.AntiForgeryToken()
+                        <input type="hidden" name="id" value="@c.Id" />
+
+                        <div class="mb-3">
+                            <label class="form-label fw-semibold">Update Status</label>
+                            <select class="form-select" name="status" style="max-width: 260px;">
+                                <option value="@ComplaintStatus.InProgress" selected="@(c.Status == ComplaintStatus.InProgress || c.Status == ComplaintStatus.Open)">In Progress (Under Review)</option>
+                                <option value="@ComplaintStatus.Resolved" selected="@(c.Status == ComplaintStatus.Resolved)">Resolved</option>
+                                <option value="@ComplaintStatus.Closed" selected="@(c.Status == ComplaintStatus.Closed)">Closed</option>
+                            </select>
+                        </div>
+
+                        <div class="mb-3">
+                            <label class="form-label fw-semibold">Response Message <span class="text-danger">*</span></label>
+                            <textarea class="form-control" name="response" rows="5" placeholder="Write your response, actions taken, or instructions for the submitter..." required>@c.Response</textarea>
+                            <div class="form-text small">This message will be instantly visible to the submitter (@c.SubmitterName) and an automated notification will be sent.</div>
+                        </div>
+
+                        <button type="submit" class="btn btn-primary px-4">
+                            <i class="bi bi-check2-circle me-1"></i>Submit Response &amp; Notify Submitter
+                        </button>
+                    </form>
+                </div>
+            </div>
+        }
+    </div>
+
+    <!-- Metadata Sidebar -->
+    <div class="col-lg-4">
+        <div class="card shadow-sm border-0 mb-4">
+            <div class="card-header bg-white py-3">
+                <span class="fw-bold"><i class="bi bi-info-circle me-2 text-primary"></i>Ticket Information</span>
+            </div>
+            <div class="card-body">
+                <ul class="list-unstyled mb-0">
+                    <li class="py-2 border-bottom d-flex justify-content-between">
+                        <span class="text-muted small">Ticket Number:</span>
+                        <span class="font-monospace fw-semibold">@c.TicketNo</span>
+                    </li>
+                    <li class="py-2 border-bottom d-flex justify-content-between">
+                        <span class="text-muted small">Target Office:</span>
+                        <span class="fw-semibold">@c.TargetAuthority</span>
+                    </li>
+                    @if (c.TargetDepartment != null)
+                    {
+                        <li class="py-2 border-bottom d-flex justify-content-between">
+                            <span class="text-muted small">Target Dept:</span>
+                            <span>@c.TargetDepartment.Name</span>
+                        </li>
+                    }
+                    @if (c.TargetTeacher != null)
+                    {
+                        <li class="py-2 border-bottom d-flex justify-content-between">
+                            <span class="text-muted small">Target Teacher:</span>
+                            <span>@c.TargetTeacher.FullName</span>
+                        </li>
+                    }
+                    <li class="py-2 border-bottom d-flex justify-content-between">
+                        <span class="text-muted small">Category:</span>
+                        <span>@c.Category</span>
+                    </li>
+                    <li class="py-2 border-bottom d-flex justify-content-between">
+                        <span class="text-muted small">Submitted By:</span>
+                        <span class="fw-semibold">@c.SubmitterName</span>
+                    </li>
+                    <li class="py-2 border-bottom d-flex justify-content-between">
+                        <span class="text-muted small">Submitter Role:</span>
+                        <span class="badge bg-secondary-subtle text-secondary-emphasis">@c.SubmitterRole</span>
+                    </li>
+                    <li class="py-2 d-flex justify-content-between">
+                        <span class="text-muted small">Created Date:</span>
+                        <span>@c.CreatedAt.ToLocalTime().ToString("dd MMM yyyy, HH:mm")</span>
+                    </li>
+                </ul>
+            </div>
+        </div>
+    </div>
+</div>

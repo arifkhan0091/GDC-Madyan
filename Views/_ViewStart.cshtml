@@ -1,0 +1,11 @@
+﻿@{
+    var area = (string?)ViewContext.RouteData.Values["area"];
+    var ctrl = (string?)ViewContext.RouteData.Values["controller"];
+    var act = (string?)ViewContext.RouteData.Values["action"];
+    bool isPortalArea = !string.IsNullOrEmpty(area);
+    bool isPortalAccountPage = string.Equals(ctrl, "Account", StringComparison.OrdinalIgnoreCase)
+        && (string.Equals(act, "Notifications", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(act, "ChangePassword", StringComparison.OrdinalIgnoreCase)
+            || (string.Equals(act, "AccessDenied", StringComparison.OrdinalIgnoreCase) && (User?.Identity?.IsAuthenticated ?? false)));
+    Layout = (isPortalArea || isPortalAccountPage) ? "~/Views/Shared/_AdminLayout.cshtml" : "_PublicLayout";
+}

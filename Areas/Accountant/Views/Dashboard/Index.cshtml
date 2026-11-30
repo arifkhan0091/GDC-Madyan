@@ -1,0 +1,167 @@
+@model CollegeMS.AccountantArea.AccountantDashVm
+@{
+    ViewData["Title"] = "Accountant & Finance Dashboard";
+}
+<div class="page-head">
+    <h1><i class="bi bi-cash-coin text-success me-2"></i>Accountant &amp; Fee Management Dashboard</h1>
+    <div class="d-flex flex-wrap gap-2">
+        <a class="btn btn-sm btn-success" asp-area="Accountant" asp-controller="Payments" asp-action="Create"><i class="bi bi-cash-stack me-1"></i>Receive Fee Payment</a>
+        <a class="btn btn-sm btn-primary" asp-area="Accountant" asp-controller="StudentFees" asp-action="Generate"><i class="bi bi-receipt me-1"></i>Generate Bulk Fee Challans</a>
+        <a class="btn btn-sm btn-outline-primary" asp-area="Accountant" asp-controller="StudentFees" asp-action="Create"><i class="bi bi-plus-lg me-1"></i>New Student Invoice</a>
+        <a class="btn btn-sm btn-outline-primary" asp-area="Accountant" asp-controller="FeeStructures" asp-action="Create"><i class="bi bi-sliders me-1"></i>Add Fee Structure</a>
+        <a class="btn btn-sm btn-outline-secondary" asp-area="Accountant" asp-controller="Reports" asp-action="Index"><i class="bi bi-file-earmark-bar-graph me-1"></i>Financial Reports (PDF/Excel)</a>
+    </div>
+</div>
+
+<div class="row g-3 mb-4">
+    <div class="col-6 col-lg-3">
+        <div class="stat-card bg-g5" title="@MoneyFormatter.Exact(Model.TotalCollected)">
+            <div class="label">Total Fee Collected</div>
+            <div class="value" title="@MoneyFormatter.Exact(Model.TotalCollected)" data-bs-toggle="tooltip">@MoneyFormatter.Compact(Model.TotalCollected)</div>
+            <i class="bi bi-cash-stack"></i>
+        </div>
+    </div>
+    <div class="col-6 col-lg-3">
+        <div class="stat-card bg-g6" title="@MoneyFormatter.Exact(Model.TotalPending)">
+            <div class="label">Pending / Outstanding Dues</div>
+            <div class="value" title="@MoneyFormatter.Exact(Model.TotalPending)" data-bs-toggle="tooltip">@MoneyFormatter.Compact(Model.TotalPending)</div>
+            <i class="bi bi-exclamation-circle"></i>
+        </div>
+    </div>
+    <div class="col-6 col-lg-3">
+        <div class="stat-card bg-g1" title="@MoneyFormatter.Exact(Model.TotalBilled)">
+            <div class="label">Total Net Fee Billed</div>
+            <div class="value" title="@MoneyFormatter.Exact(Model.TotalBilled)" data-bs-toggle="tooltip">@MoneyFormatter.Compact(Model.TotalBilled)</div>
+            <i class="bi bi-receipt-cutoff"></i>
+        </div>
+    </div>
+    <div class="col-6 col-lg-3">
+        <div class="stat-card bg-g2">
+            <div class="label">Paid / Pending Challans</div>
+            <div class="value">@Model.PaidInvoices <small class="fs-6 opacity-75">Paid</small> / @Model.PendingInvoices <small class="fs-6 opacity-75">Due</small></div>
+            <i class="bi bi-check2-circle"></i>
+        </div>
+    </div>
+</div>
+
+<div class="row g-3">
+    <div class="col-lg-7">
+        <div class="card h-100">
+            <div class="card-header d-flex justify-content-between align-items-center">
+                <span><i class="bi bi-exclamation-triangle text-warning me-2"></i>Pending / Unpaid Student Fee Invoices (Receive Payment)</span>
+                <a class="btn btn-sm btn-outline-primary" asp-area="Accountant" asp-controller="StudentFees" asp-action="Index">All Invoices</a>
+            </div>
+            <div class="table-responsive">
+                <table class="table table-hover table-sm align-middle">
+                    <thead>
+                        <tr>
+                            <th>Invoice</th>
+                            <th>Roll / Student</th>
+                            <th>Fee Head</th>
+                            <th>Net</th>
+                            <th>Paid</th>
+                            <th>Balance</th>
+                            <th class="text-end">Action</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                    @foreach (var f in Model.PendingDues)
+                    {
+                        <tr>
+                            <td><code>@f.InvoiceNo</code></td>
+                            <td>
+                                <strong>@(f.Student?.FullName ?? f.Admission?.ApplicantName ?? "Applicant")</strong>
+                                <div class="small text-muted">@(f.Student?.RollNo ?? f.Student?.RegistrationNo ?? f.Admission?.ApplicationNo)</div>
+                            </td>
+                            <td>@f.FeeStructure?.Name</td>
+                            <td>Rs @f.NetAmount.ToString("N0")</td>
+                            <td class="text-success">Rs @f.PaidAmount.ToString("N0")</td>
+                            <td class="text-danger fw-bold">Rs @f.Balance.ToString("N0")</td>
+                            <td class="text-end">
+                                <a class="btn btn-sm btn-success" asp-area="Accountant" asp-controller="Payments" asp-action="Create" asp-route-StudentFeeId="@f.Id">
+                                    <i class="bi bi-cash-coin me-1"></i>Receive
+                                </a>
+                            </td>
+                        </tr>
+                    }
+                    @if (Model.PendingDues.Count == 0)
+                    {
+                        <tr><td colspan="7" class="text-center text-muted py-4">All generated invoices are paid! Click <strong>Generate Bulk Fee Challans</strong> to issue new semester invoices.</td></tr>
+                    }
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+
+    <div class="col-lg-5">
+        <div class="card h-100">
+            <div class="card-header d-flex justify-content-between align-items-center">
+                <span><i class="bi bi-check2-all text-success me-2"></i>Recent Fee Payments &amp; Receipts</span>
+                <a class="btn btn-sm btn-outline-primary" asp-area="Accountant" asp-controller="Payments" asp-action="Index">All Payments</a>
+            </div>
+            <div class="table-responsive">
+                <table class="table table-hover table-sm align-middle">
+                    <thead>
+                        <tr>
+                            <th>Receipt</th>
+                            <th>Student</th>
+                            <th>Amount</th>
+                            <th>Date</th>
+                            <th class="text-end">PDF</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                    @foreach (var p in Model.RecentPayments)
+                    {
+                        <tr>
+                            <td><code>@p.ReceiptNo</code></td>
+                            <td>
+                                <strong>@p.StudentFee?.Student?.FullName</strong>
+                                <div class="small text-muted">@p.Method</div>
+                            </td>
+                            <td class="text-success fw-bold">Rs @p.Amount.ToString("N0")</td>
+                            <td class="small">@p.PaidOn.ToString("dd MMM yyyy")</td>
+                            <td class="text-end">
+                                <a class="btn btn-sm btn-outline-danger" title="Download PDF Receipt" asp-area="Accountant" asp-controller="Payments" asp-action="Receipt" asp-route-id="@p.Id">
+                                    <i class="bi bi-file-earmark-pdf"></i>
+                                </a>
+                            </td>
+                        </tr>
+                    }
+                    @if (Model.RecentPayments.Count == 0)
+                    {
+                        <tr><td colspan="5" class="text-center text-muted py-4">No payments recorded yet.</td></tr>
+                    }
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+
+    <div class="col-12">
+        <div class="card">
+            <div class="card-header d-flex justify-content-between align-items-center">
+                <span><i class="bi bi-list-check text-primary me-2"></i>Active Fee Structures</span>
+                <a class="btn btn-sm btn-outline-primary" asp-area="Accountant" asp-controller="FeeStructures" asp-action="Index">Manage Fee Structures</a>
+            </div>
+            <div class="table-responsive">
+                <table class="table table-sm align-middle">
+                    <thead><tr><th>Fee Title</th><th>Program</th><th>Frequency</th><th>Amount (Rs)</th><th>Description</th></tr></thead>
+                    <tbody>
+                    @foreach (var fs in Model.FeeStructures)
+                    {
+                        <tr>
+                            <td><strong>@fs.Name</strong></td>
+                            <td>@(fs.Course?.Name ?? "All Programs")</td>
+                            <td><span class="badge text-bg-secondary">@fs.Frequency</span></td>
+                            <td class="fw-bold">Rs @fs.Amount.ToString("N0")</td>
+                            <td class="text-muted small">@fs.Description</td>
+                        </tr>
+                    }
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+</div>

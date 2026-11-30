@@ -1,0 +1,844 @@
+@model SiteVm
+@inject SiteService Site
+@{
+    var p = Model.Page!;
+    ViewData["Title"] = p.Title;
+    ViewData["MetaDescription"] = p.MetaDescription;
+    var pageIcon = p.PageType switch
+    {
+        PageType.Departments => "bi-buildings",
+        PageType.Programs => "bi-mortarboard-fill",
+        PageType.Faculty => "bi-people-fill",
+        PageType.Admission => "bi-send-check-fill",
+        PageType.News => "bi-megaphone-fill",
+        PageType.Gallery => "bi-images",
+        PageType.Contact => "bi-chat-dots-fill",
+        _ => "bi-stars"
+    };
+    var pageLead = p.PageType switch
+    {
+        PageType.Departments => "Explore the academic departments shaping tomorrow's leaders.",
+        PageType.Programs => "Find the right program for your next chapter.",
+        PageType.Faculty => "Meet our dedicated teachers and academic mentors.",
+        PageType.Admission => "Your journey to quality higher education starts here.",
+        PageType.News => "Stay connected with the latest college updates and events.",
+        PageType.Gallery => "A closer look at our people, campus and college life.",
+        PageType.Contact => "We are here to answer your questions and welcome you.",
+        _ => "Learn more about our college, our values and our community."
+    };
+}
+@if (p.PageType != PageType.Contact)
+{
+    <section class="pub-page-banner" style="@(!string.IsNullOrEmpty(p.ImageUrl) ? $"background-image:linear-gradient(115deg,rgba(8,35,58,.94),rgba(18,111,125,.82)),url('{p.ImageUrl}');background-size:cover;background-position:center;" : "")">
+        <div class="container py-5 text-white position-relative">
+            <nav class="page-breadcrumb" aria-label="breadcrumb"><a href="/"><i class="bi bi-house-door-fill me-1"></i>Home</a><span>/</span><strong>@p.Title</strong></nav>
+            <div class="page-hero-content mt-4">
+                <div class="page-hero-icon"><i class="bi @pageIcon"></i></div>
+                <div>
+                    <div class="page-hero-kicker">Government Degree College Madyan</div>
+                    <h1 class="display-5 fw-bold mb-2">@p.Title</h1>
+                    <p class="lead mb-0 opacity-90">@pageLead</p>
+                </div>
+            </div>
+        </div>
+    </section>
+}
+
+<section class="@(p.PageType == PageType.Contact ? "py-4 py-lg-5" : "py-5")">
+    <div class="container">
+        @if (p.PageType != PageType.Contact && !string.IsNullOrWhiteSpace(p.Content))
+        {
+            <div class="page-intro-card pub-card p-4 p-md-5 rounded-4 mb-5 lh-lg">@Html.Raw(p.Content)</div>
+        }
+
+        @switch (p.PageType)
+        {
+            case PageType.Departments:
+                <div class="row g-4">
+                    @foreach (var d in Model.Departments)
+                    {
+                        Model.DepartmentStats.TryGetValue(d.Id, out var ds);
+                        <div class="col-md-6 col-lg-4">
+                            <div class="pub-card h-100 p-4 rounded-4 d-flex flex-column justify-content-between">
+                                <div>
+                                    @if (!string.IsNullOrEmpty(d.ImageUrl)) { <img src="@d.ImageUrl" class="img-fluid rounded-3 mb-3" style="height:170px;width:100%;object-fit:cover" alt="@d.Name" /> }
+                                    <span class="badge text-bg-secondary mb-2">@d.Code</span>
+                                    <h5 class="fw-bold">@d.Name</h5>
+                                    <p class="text-muted small mb-3">@d.Description</p>
+                                </div>
+                                <div class="pt-3 border-top d-flex flex-wrap justify-content-between align-items-center gap-2 small">
+                                    <span class="text-muted"><i class="bi bi-book me-1"></i>@(ds?.CourseCount ?? 0) Programs &middot; <i class="bi bi-people me-1"></i>@(ds?.ActiveTeacherCount ?? 0) Faculty &middot; @(ds?.ActiveStudentCount ?? 0) Students</span>
+                                    <div class="d-flex align-items-center gap-3">
+                                        <a class="fw-semibold text-brand text-decoration-none" href="/p/gallery?departmentId=@d.Id#department-teachers">Faculty <i class="bi bi-arrow-right"></i></a>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    }
+                </div>
+                break;
+
+            case PageType.Programs:
+                <div class="row g-4">
+                    @foreach (var c in Model.Courses)
+                    {
+                        <div class="col-md-6">
+                            <div class="pub-card h-100 p-4 rounded-4 d-flex flex-column justify-content-between">
+                                <div>
+                                    <div class="d-flex justify-content-between align-items-center mb-2">
+                                        <span class="badge text-bg-primary">@c.Code</span>
+                                        <span class="small text-muted"><i class="bi bi-clock me-1"></i>@c.DurationYears Years &middot; @c.Department?.Name</span>
+                                    </div>
+                                    <h5 class="fw-bold">@c.Name</h5>
+                                    <p class="text-muted small">@c.Description</p>
+                                </div>
+                                <div>
+                                    @if (Model.AdmissionsOpen)
+                                    {
+                                        <a class="btn btn-sm btn-brand" href="/p/admissions?courseId=@c.Id">Apply Now <i class="bi bi-arrow-right ms-1"></i></a>
+                                    }
+                                    else
+                                    {
+                                        <span class="badge text-bg-secondary">Admissions Closed</span>
+                                    }
+                                </div>
+                            </div>
+                        </div>
+                    }
+                    @if (Model.Courses.Count == 0) { <div class="col-12 text-muted">Programs will be listed soon.</div> }
+                </div>
+                break;
+
+            case PageType.Faculty:
+                {
+                    var activeDepts = Model.Departments
+                        .Where(d => Model.SelectedDepartmentId == null || d.Id == Model.SelectedDepartmentId)
+                        .OrderBy(d => d.Name)
+                        .ToList();
+                }
+                <div class="d-flex flex-wrap align-items-center justify-content-between gap-3 mb-4 pb-3 border-bottom">
+                    <div>
+                        <span class="badge rounded-pill text-bg-primary px-3 py-2 mb-2"><i class="bi bi-people-fill me-1"></i>Department-Wise Academic Faculty</span>
+                        <h4 class="fw-bold mb-1">Heads of Departments (HODs) &amp; Teaching Faculty</h4>
+                        <p class="text-muted small mb-0">Explore each academic department below to view its Head of Department (HOD) and teaching staff.</p>
+                    </div>
+                    <div class="d-flex flex-wrap gap-2">
+                        <a class="btn btn-sm @(Model.SelectedDepartmentId == null ? "btn-brand" : "btn-outline-secondary") rounded-pill px-3"
+                           href="/p/faculty">
+                            All Departments (@Model.Departments.Count)
+                        </a>
+                        @foreach (var fd in Model.Departments)
+                        {
+                            var cnt = Model.Teachers.Count(t => t.DepartmentId == fd.Id || fd.HodTeacherId == t.Id || (Model.TeacherDepartmentIds.TryGetValue(t.Id, out var dset) && dset.Contains(fd.Id)));
+                            <a class="btn btn-sm @(Model.SelectedDepartmentId == fd.Id ? "btn-brand" : "btn-outline-secondary") rounded-pill px-3"
+                               href="/p/faculty?departmentId=@fd.Id">
+                                @fd.Name <span class="badge text-bg-light ms-1">@cnt</span>
+                            </a>
+                        }
+                    </div>
+                </div>
+
+                @foreach (var dept in Model.Departments.Where(d => Model.SelectedDepartmentId == null || d.Id == Model.SelectedDepartmentId))
+                {
+                    var deptTeachers = Model.Teachers
+                        .Where(t => t.DepartmentId == dept.Id || dept.HodTeacherId == t.Id || (Model.TeacherDepartmentIds.TryGetValue(t.Id, out var dset) && dset.Contains(dept.Id)))
+                        .DistinctBy(t => t.Id)
+                        .ToList();
+                    var hod = deptTeachers.FirstOrDefault(t => dept.HodTeacherId == t.Id)
+                              ?? (dept.HodTeacher != null && dept.HodTeacher.Status == PersonStatus.Active ? dept.HodTeacher : null)
+                              ?? deptTeachers.FirstOrDefault(t =>
+                                  (t.Designation ?? "").Contains("HOD", StringComparison.OrdinalIgnoreCase) ||
+                                  (t.Designation ?? "").Contains("Head of Department", StringComparison.OrdinalIgnoreCase));
+                    var otherTeachers = deptTeachers
+                        .Where(t => hod == null || t.Id != hod.Id)
+                        .OrderBy(t => t.FullName)
+                        .ToList();
+
+                    <div class="pub-card rounded-4 p-4 mb-4 shadow-sm" id="dept-faculty-@dept.Id">
+                        <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 pb-3 mb-4 border-bottom">
+                            <div class="d-flex align-items-center gap-3">
+                                <div class="icon-circle"><i class="bi bi-building"></i></div>
+                                <div>
+                                    <div class="d-flex align-items-center gap-2 flex-wrap">
+                                        <h5 class="fw-bold mb-0">Department of @dept.Name</h5>
+                                        <span class="badge text-bg-primary font-monospace">@dept.Code</span>
+                                    </div>
+                                    <div class="small text-muted mt-1">@(dept.Description ?? $"Academic faculty and leadership of the Department of {dept.Name}.")</div>
+                                </div>
+                            </div>
+                            <div class="d-flex align-items-center gap-2">
+                                <span class="badge rounded-pill bg-secondary-subtle text-secondary-emphasis border px-3 py-2">
+                                    <i class="bi bi-person-workspace me-1"></i>@(deptTeachers.Count) Faculty Member(s)
+                                </span>
+                            </div>
+                        </div>
+
+                        <div class="row g-4">
+                            @if (hod != null)
+                            {
+                                <div class="col-md-6 col-lg-3">
+                                    <div class="pub-card h-100 p-4 rounded-4 text-center position-relative" style="border: 2px solid #d97706; background: linear-gradient(180deg, rgba(245,158,11,0.08) 0%, transparent 100%);">
+                                        <div class="mb-2">
+                                            <span class="badge rounded-pill px-3 py-1 fw-bold" style="background:#d97706;color:#fff;font-size:.72rem;letter-spacing:.4px">
+                                                <i class="bi bi-award-fill me-1"></i>HEAD OF DEPARTMENT (HOD)
+                                            </span>
+                                        </div>
+                                        @if (!string.IsNullOrEmpty(hod.Photo))
+                                        {
+                                            <img src="@hod.Photo" class="rounded-circle mb-3 shadow-sm" style="width:96px;height:96px;object-fit:cover;border:3px solid #d97706" alt="@hod.FullName" />
+                                        }
+                                        else
+                                        {
+                                            <div class="icon-circle mx-auto mb-3" style="width:72px;height:72px;background:rgba(217,119,6,.15);color:#d97706"><i class="bi bi-person-badge-fill fs-2"></i></div>
+                                        }
+                                        <h6 class="fw-bold mb-1">@hod.FullName</h6>
+                                        <div class="small fw-semibold" style="color:#d97706">@(string.IsNullOrWhiteSpace(hod.Designation) ? "Head of Department" : hod.Designation)</div>
+                                        <div class="small text-muted">@dept.Name</div>
+                                        @if (!string.IsNullOrEmpty(hod.Qualification))
+                                        {
+                                            <div class="small text-muted mt-1"><i class="bi bi-mortarboard me-1"></i>@hod.Qualification (@hod.ExperienceYears yrs exp.)</div>
+                                        }
+                                        @if (!string.IsNullOrEmpty(hod.Email))
+                                        {
+                                            <div class="small text-muted mt-1 text-truncate" title="@hod.Email"><i class="bi bi-envelope me-1"></i>@hod.Email</div>
+                                        }
+                                    </div>
+                                </div>
+                            }
+
+                            @foreach (var t in otherTeachers)
+                            {
+                                <div class="col-md-6 col-lg-3">
+                                    <div class="pub-card h-100 p-4 rounded-4 text-center">
+                                        <div class="mb-2">
+                                            <span class="badge rounded-pill text-bg-secondary px-2 py-1" style="font-size:.7rem">
+                                                <i class="bi bi-person-video3 me-1"></i>FACULTY MEMBER
+                                            </span>
+                                        </div>
+                                        @if (!string.IsNullOrEmpty(t.Photo))
+                                        {
+                                            <img src="@t.Photo" class="rounded-circle mb-3 shadow-sm" style="width:96px;height:96px;object-fit:cover" alt="@t.FullName" />
+                                        }
+                                        else
+                                        {
+                                            <div class="icon-circle mx-auto mb-3" style="width:72px;height:72px"><i class="bi bi-person fs-2"></i></div>
+                                        }
+                                        <h6 class="fw-bold mb-1">@t.FullName</h6>
+                                        <div class="small text-brand fw-semibold">@(t.Designation ?? "Lecturer")</div>
+                                        @{
+                                            var tDepts = Model.TeacherDepartmentNames.TryGetValue(t.Id, out var dnames) && dnames.Count > 0 ? dnames : new List<string> { dept.Name };
+                                        }
+                                        <div class="small text-muted">@string.Join(" · ", tDepts)</div>
+                                        @if (!string.IsNullOrEmpty(t.Qualification))
+                                        {
+                                            <div class="small text-muted mt-1"><i class="bi bi-mortarboard me-1"></i>@t.Qualification (@t.ExperienceYears yrs exp.)</div>
+                                        }
+                                        @if (!string.IsNullOrEmpty(t.Email))
+                                        {
+                                            <div class="small text-muted mt-1 text-truncate" title="@t.Email"><i class="bi bi-envelope me-1"></i>@t.Email</div>
+                                        }
+                                    </div>
+                                </div>
+                            }
+
+                            @if (hod == null && otherTeachers.Count == 0)
+                            {
+                                <div class="col-12">
+                                    <div class="text-muted small py-2">Faculty members for the Department of @dept.Name will be listed soon.</div>
+                                </div>
+                            }
+                        </div>
+                    </div>
+                }
+                @if (Model.Departments.Count == 0)
+                {
+                    <div class="text-muted">Departments and faculty profiles will appear here once added in the Admin Panel.</div>
+                }
+                break;
+
+            case PageType.Gallery:
+                @if (Model.SelectedDepartmentId is null)
+                {
+                    <div class="gallery-intro mb-5">
+                        <div class="gallery-kicker"><i class="bi bi-stars me-2"></i>Discover our academic community</div>
+                        <h2 class="display-6 fw-bold mb-2">Meet the people behind our college</h2>
+                        <p class="lead mb-0">Explore departments, discover faculty members and see the people who make learning at GDC Madyan special.</p>
+                    </div>
+                    <div class="d-flex justify-content-between align-items-end mb-3">
+                        <div>
+                            <h4 class="fw-bold mb-1"><i class="bi bi-grid-1x2-fill text-brand me-2"></i>Explore Departments</h4>
+                            <p class="text-muted mb-0">Choose a department to meet its faculty.</p>
+                        </div>
+                    </div>
+                    <div class="row g-4 mb-5 gallery-department-grid">
+                        @foreach (var d in Model.Departments)
+                        {
+                            <div class="col-md-6 col-lg-4">
+                                <a class="text-decoration-none" href="/p/gallery?departmentId=@d.Id#department-teachers">
+                                    <div class="pub-card h-100 p-4 rounded-4 department-gallery-card position-relative overflow-hidden">
+                                        <div class="department-card-glow"></div>
+                                        @if (!string.IsNullOrEmpty(d.ImageUrl)) { <img src="@d.ImageUrl" class="img-fluid rounded-3 mb-3" style="height:170px;width:100%;object-fit:cover" alt="@d.Name" /> }
+                                        else { <div class="icon-circle mb-3"><i class="bi bi-building fs-4"></i></div> }
+                                        <span class="badge text-bg-secondary mb-2">@d.Code</span>
+                                        <h5 class="fw-bold mb-1">@d.Name</h5>
+                                        <p class="text-muted small mb-0">@d.Description</p>
+                                        <div class="department-card-footer mt-4"><span class="small fw-semibold"><i class="bi bi-people me-1"></i>@Model.Teachers.Count(t => t.DepartmentId == d.Id || (Model.TeacherDepartmentIds.TryGetValue(t.Id, out var dset) && dset.Contains(d.Id))) faculty profiles</span><span class="stretched-link-label">Explore <i class="bi bi-arrow-up-right ms-1"></i></span></div>
+                                    </div>
+                                </a>
+                            </div>
+                        }
+                        @if (Model.Departments.Count == 0) { <div class="col-12 text-muted">No departments are available yet.</div> }
+                    </div>
+                }
+                else
+                {
+                    var selectedDepartment = Model.Departments.FirstOrDefault(d => d.Id == Model.SelectedDepartmentId);
+                    <div id="department-teachers" class="department-detail-header d-flex flex-wrap justify-content-between align-items-center gap-2 mb-4">
+                        <div>
+                            <a class="small text-decoration-none" href="/p/gallery"><i class="bi bi-arrow-left me-1"></i>All Departments</a>
+                            <div class="gallery-kicker mt-3"><i class="bi bi-building me-2"></i>Department faculty</div>
+                            <h4 class="fw-bold mb-1 mt-1"><i class="bi bi-person-workspace text-brand me-2"></i>@(selectedDepartment?.Name ?? "Department") Teachers</h4>
+                            <p class="text-muted mb-0">Faculty members and their professional details.</p>
+                        </div>
+                    </div>
+                    <div class="row g-4 mb-5">
+                        @foreach (var t in Model.Teachers)
+                        {
+                            <div class="col-md-6 col-lg-3">
+                                <div class="pub-card h-100 rounded-4 overflow-hidden text-center p-4 teacher-profile-card">
+                                    @if (!string.IsNullOrEmpty(t.Photo))
+                                    {
+                                        <a href="@t.Photo" target="_blank"><img src="@t.Photo" class="rounded-circle mb-3 shadow-sm" style="width:120px;height:120px;object-fit:cover" alt="@t.FullName" /></a>
+                                    }
+                                    else { <div class="icon-circle mx-auto mb-3" style="width:96px;height:96px"><i class="bi bi-person fs-1"></i></div> }
+                                    <h6 class="fw-bold mb-1">@t.FullName</h6>
+                                    <div class="small text-brand fw-semibold">@(t.Designation ?? "Lecturer")</div>
+                                    @{
+                                        var galDepts = Model.TeacherDepartmentNames.TryGetValue(t.Id, out var gdnames) && gdnames.Count > 0
+                                            ? gdnames
+                                            : new List<string> { selectedDepartment?.Name ?? t.Department?.Name ?? "Department" };
+                                    }
+                                    <div class="d-flex flex-wrap justify-content-center gap-1 mt-1">
+                                        @foreach (var dn in galDepts)
+                                        {
+                                            <span class="badge bg-secondary-subtle text-secondary-emphasis border" style="font-size:.7rem;">@dn</span>
+                                        }
+                                    </div>
+                                    @if (!string.IsNullOrEmpty(t.Qualification)) { <div class="small text-muted mt-1">@t.Qualification</div> }
+                                    <div class="small text-muted mt-1"><i class="bi bi-briefcase me-1"></i>@t.ExperienceYears years experience</div>
+                                    <div class="small text-muted mt-2"><i class="bi bi-mortarboard me-1"></i>Academic faculty profile</div>
+                                </div>
+                            </div>
+                        }
+                        @if (Model.Teachers.Count == 0) { <div class="col-12 text-muted">No public faculty profiles are available for this department yet.</div> }
+                    </div>
+                }
+
+                @if (!Model.SelectedDepartmentId.HasValue && Model.Gallery.Count > 0)
+                {
+                    var pageAlbums = Model.Gallery
+                        .GroupBy(g => string.IsNullOrWhiteSpace(g.Caption) ? $"__single_{g.Id}" : g.Caption.Trim())
+                        .Select(grp => new {
+                            Title = grp.First().Caption,
+                            Cover = grp.First().Path,
+                            Count = grp.Count(),
+                            Photos = grp.ToList(),
+                            GroupId = "pg_album_" + Math.Abs((grp.Key ?? "").GetHashCode())
+                        })
+                        .ToList();
+
+                    <h4 class="fw-bold mb-3"><i class="bi bi-images text-brand me-2"></i>College Life &amp; Campus Memories</h4>
+                    <div class="row g-3">
+                        @foreach (var alb in pageAlbums)
+                        {
+                            <div class="col-6 col-md-4 col-lg-3">
+                                <div class="pub-card rounded-4 overflow-hidden h-100 shadow-sm position-relative" role="button" data-bs-toggle="modal" data-bs-target="#@alb.GroupId" style="cursor:pointer;transition:transform .2s ease;" onmouseover="this.style.transform='translateY(-4px)'" onmouseout="this.style.transform='none'">
+                                    <div class="position-relative">
+                                        <img src="@alb.Cover" class="img-fluid w-100" style="height:210px;object-fit:cover" alt="@alb.Title" />
+                                        @if (alb.Count > 1)
+                                        {
+                                            <span class="badge text-bg-dark bg-opacity-75 position-absolute bottom-0 end-0 m-2 rounded-pill px-2 py-1 small">
+                                                <i class="bi bi-images me-1"></i>@alb.Count Photos
+                                            </span>
+                                        }
+                                    </div>
+                                    @if (!string.IsNullOrEmpty(alb.Title))
+                                    {
+                                        <div class="p-2 small fw-semibold text-truncate" title="@alb.Title">
+                                            @alb.Title
+                                        </div>
+                                    }
+                                </div>
+                            </div>
+
+                            <!-- Modal for Event Album -->
+                            <div class="modal fade" id="@alb.GroupId" tabindex="-1" aria-hidden="true">
+                                <div class="modal-dialog modal-dialog-centered modal-lg">
+                                    <div class="modal-content border-0 shadow-lg rounded-4 overflow-hidden">
+                                        <div class="modal-header border-bottom py-2 px-3">
+                                            <h6 class="modal-title fw-bold mb-0 text-truncate">
+                                                <i class="bi bi-images text-primary me-2"></i>@(string.IsNullOrEmpty(alb.Title) ? "Campus Photo" : alb.Title)
+                                            </h6>
+                                            <span class="badge bg-primary-subtle text-primary ms-2">@alb.Count @(alb.Count == 1 ? "Photo" : "Photos")</span>
+                                            <button type="button" class="btn-close ms-auto" data-bs-dismiss="modal" aria-label="Close"></button>
+                                        </div>
+                                        <div class="modal-body p-0 bg-black text-center">
+                                            @if (alb.Count == 1)
+                                            {
+                                                <img src="@alb.Cover" class="img-fluid w-100" style="max-height:75vh;object-fit:contain" alt="@alb.Title" />
+                                            }
+                                            else
+                                            {
+                                                <div id="c_@alb.GroupId" class="carousel slide" data-bs-ride="false">
+                                                    <div class="carousel-indicators">
+                                                        @for (int pi = 0; pi < alb.Count; pi++)
+                                                        {
+                                                            <button type="button" data-bs-target="#c_@alb.GroupId" data-bs-slide-to="@pi" class="@(pi == 0 ? "active" : "")" aria-current="@(pi == 0 ? "true" : "false")"></button>
+                                                        }
+                                                    </div>
+                                                    <div class="carousel-inner">
+                                                        @for (int pi = 0; pi < alb.Count; pi++)
+                                                        {
+                                                            <div class="carousel-item @(pi == 0 ? "active" : "")">
+                                                                <img src="@alb.Photos[pi].Path" class="d-block w-100" style="max-height:75vh;object-fit:contain" alt="@alb.Title" />
+                                                                <div class="carousel-caption d-none d-md-block bg-dark bg-opacity-75 rounded-pill py-1 px-3 mb-2" style="max-width:300px;margin:0 auto">
+                                                                    <small>Photo @(pi + 1) of @alb.Count</small>
+                                                                </div>
+                                                            </div>
+                                                        }
+                                                    </div>
+                                                    <button class="carousel-control-prev" type="button" data-bs-target="#c_@alb.GroupId" data-bs-slide="prev">
+                                                        <span class="carousel-control-prev-icon" aria-hidden="true"></span>
+                                                        <span class="visually-hidden">Previous</span>
+                                                    </button>
+                                                    <button class="carousel-control-next" type="button" data-bs-target="#c_@alb.GroupId" data-bs-slide="next">
+                                                        <span class="carousel-control-next-icon" aria-hidden="true"></span>
+                                                        <span class="visually-hidden">Next</span>
+                                                    </button>
+                                                </div>
+                                            }
+                                        </div>
+                                        @if (!string.IsNullOrEmpty(alb.Title))
+                                        {
+                                            <div class="modal-footer justify-content-start py-2 px-3 bg-light">
+                                                <p class="small text-muted mb-0">@alb.Title</p>
+                                            </div>
+                                        }
+                                    </div>
+                                </div>
+                            </div>
+                        }
+                    </div>
+                }
+                break;
+
+            case PageType.News:
+                <div class="row g-4">
+                    <div class="col-lg-7">
+                        <h4 class="fw-bold mb-3">Notices &amp; Announcements</h4>
+                        @foreach (var n in Model.Notices)
+                        {
+                            <div class="pub-card p-4 rounded-4 mb-3">
+                                <div class="small text-brand fw-semibold"><i class="bi bi-calendar3 me-1"></i>@n.PublishedOn.ToString("dd MMM yyyy")</div>
+                                <h5 class="fw-bold mt-1">@n.Title</h5>
+                                <p class="text-muted mb-0" style="white-space:pre-line">@n.Body</p>
+                                @if (!string.IsNullOrEmpty(n.ImageUrl)) { <a class="btn btn-sm btn-outline-brand mt-2" href="@n.ImageUrl" target="_blank"><i class="bi bi-paperclip"></i> Attachment</a> }
+                            </div>
+                        }
+                        @if (Model.Notices.Count == 0) { <div class="text-muted">No announcements.</div> }
+                    </div>
+                    <div class="col-lg-5">
+                        <h4 class="fw-bold mb-3">Upcoming Events</h4>
+                        @foreach (var e in Model.Events)
+                        {
+                            <div class="pub-card p-3 rounded-4 mb-3 d-flex gap-3">
+                                <div class="date-badge text-center rounded-3 p-2"><div class="fw-bold fs-4 lh-1">@e.StartDate.Day</div><div class="small text-uppercase">@e.StartDate.ToString("MMM")</div></div>
+                                <div><h6 class="fw-bold mb-1">@e.Title</h6>@if (!string.IsNullOrEmpty(e.Venue)) { <div class="small text-brand">@e.Venue</div> }<div class="small text-muted">@e.Description</div></div>
+                            </div>
+                        }
+                        @if (Model.Events.Count == 0) { <div class="text-muted">No upcoming events.</div> }
+                    </div>
+                </div>
+                break;
+
+            case PageType.Admission:
+                {
+                    var inp = Model.AdmissionInput ?? new PublicAdmissionInputVm();
+                    <div class="pub-card p-3 px-4 rounded-4 mb-4 d-flex flex-wrap justify-content-between align-items-center gap-3">
+                        <div class="d-flex align-items-center gap-2">
+                            <span class="badge @(Model.AdmissionsOpen ? "text-bg-success" : "text-bg-danger") px-3 py-2">
+                                <i class="bi @(Model.AdmissionsOpen ? "bi-check-circle-fill" : "bi-lock-fill") me-1"></i>
+                                @(Model.AdmissionsOpen ? Model.AdmissionAnnouncementText : "Admissions Currently Closed")
+                            </span>
+                            <span class="small text-muted d-none d-md-inline">Already applied? Track your application status or upload requested corrections.</span>
+                        </div>
+                        <div class="d-flex flex-wrap gap-2">
+                            <a class="btn btn-outline-primary fw-semibold" asp-controller="MeritLists" asp-action="Index">
+                                <i class="bi bi-award me-1"></i>Published Merit Lists
+                            </a>
+                            <a class="btn btn-outline-brand fw-semibold" asp-controller="Admissions" asp-action="Track">
+                                <i class="bi bi-compass me-1"></i>Track Existing Application
+                            </a>
+                        </div>
+                    </div>
+
+                    @if (!Model.AdmissionsOpen)
+                    {
+                        <div class="pub-card p-4 p-md-5 rounded-4 text-center">
+                            <div class="icon-circle mx-auto mb-3"><i class="bi bi-calendar-x fs-2"></i></div>
+                            <h4 class="fw-bold mb-2">Online Admissions Are Currently Closed</h4>
+                            <p class="text-muted mb-4">New online admission applications are not being accepted at this moment. Existing applicants can continue tracking their status below.</p>
+                            <a class="btn btn-brand px-4" asp-controller="Admissions" asp-action="Track"><i class="bi bi-search me-1"></i>Track Application Status</a>
+                        </div>
+                    }
+                    else
+                    {
+                        <div class="pub-card p-4 p-md-5 rounded-4">
+                            <h4 class="fw-bold mb-1">Online Admission Application Form</h4>
+                            <p class="text-muted small mb-4">All fields marked with * are required. Every application is assigned a unique Application ID and saved directly to PostgreSQL.</p>
+                            <div asp-validation-summary="All" class="alert alert-danger small"></div>
+                            <form method="post" enctype="multipart/form-data" asp-controller="Admissions" asp-action="Apply" id="publicAdmissionForm">
+                                <input type="text" name="website" class="d-none" tabindex="-1" autocomplete="off" />
+
+                                <h6 class="fw-bold text-brand text-uppercase small mb-3"><i class="bi bi-mortarboard me-1"></i>1. Admission Session, Department &amp; Program Seat Selection</h6>
+                                <div class="row g-3 mb-3">
+                                    <div class="col-md-4">
+                                        <label class="form-label fw-semibold small">Admission Session Cycle *</label>
+                                        <select class="form-select" id="pubCycleId" name="AdmissionSessionCycleId">
+                                            @foreach (var cyc in Model.AdmissionSessionCycles)
+                                            {
+                                                <option value="@cyc.Id" selected="@(inp.AdmissionSessionCycleId == cyc.Id)">@cyc.Name</option>
+                                            }
+                                        </select>
+                                    </div>
+                                    <div class="col-md-4">
+                                        <label class="form-label fw-semibold small">Department Applying For *</label>
+                                        <select class="form-select" id="pubDeptId" name="DepartmentId" required>
+                                            <option value="">-- Select Department --</option>
+                                            @foreach (var d in Model.Departments)
+                                            {
+                                                <option value="@d.Id" selected="@(inp.DepartmentId == d.Id)">@d.Name (@d.Code)</option>
+                                            }
+                                        </select>
+                                    </div>
+                                    <div class="col-md-4">
+                                        <label class="form-label fw-semibold small">Admission Category / Quota *</label>
+                                        <select class="form-select" name="AdmissionCategoryId">
+                                            @foreach (var cat in Model.AdmissionCategories)
+                                            {
+                                                <option value="@cat.Id" selected="@(inp.AdmissionCategoryId == cat.Id)">@cat.Name</option>
+                                            }
+                                        </select>
+                                    </div>
+                                </div>
+
+                                <!-- Live Department Seat Capacity & Remaining Seats Box -->
+                                <div id="deptSeatPanel" class="alert alert-info border-info-subtle rounded-3 mb-4 d-none">
+                                    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
+                                        <div class="fw-bold"><i class="bi bi-grid-3x3-gap-fill me-2"></i><span id="seatDeptTitle">Department Seat Availability</span></div>
+                                        <div class="small">
+                                            <span class="badge bg-secondary-subtle text-secondary-emphasis border me-1">Total Seats: <span id="seatTotalCount">0</span></span>
+                                            <span class="badge text-bg-secondary me-1">Enrolled: <span id="seatEnrolledCount">0</span></span>
+                                            <span class="badge text-bg-success">Remaining Available: <span id="seatRemainingCount">0</span></span>
+                                        </div>
+                                    </div>
+                                    <div id="deptProgramsBox" class="row g-2"></div>
+                                    <div class="form-text mt-2">Select one or more programs in this department. Remaining seats decrease automatically as students enroll.</div>
+                                </div>
+
+                                <h6 class="fw-bold text-brand text-uppercase small mb-3"><i class="bi bi-person-vcard me-1"></i>2. Personal &amp; Contact Information</h6>
+                                <div class="row g-3 mb-4">
+                                    <div class="col-md-6"><label class="form-label fw-semibold small">Applicant Full Name *</label><input class="form-control" name="ApplicantName" value="@inp.ApplicantName" required /></div>
+                                    <div class="col-md-6"><label class="form-label fw-semibold small">Father Name *</label><input class="form-control" name="FatherName" value="@inp.FatherName" required /></div>
+                                    <div class="col-md-3"><label class="form-label fw-semibold small">Gender *</label><select class="form-select" name="Gender">@foreach (var g in Enum.GetNames<Gender>()) { <option value="@g" selected="@(inp.Gender.ToString() == g)">@g</option> }</select></div>
+                                    <div class="col-md-3"><label class="form-label fw-semibold small">Date of Birth *</label><input type="date" class="form-control" name="DateOfBirth" value="@inp.DateOfBirth.ToString("yyyy-MM-dd")" required /></div>
+                                    <div class="col-md-3"><label class="form-label fw-semibold small">CNIC / Form-B (13 Digits) *</label><input class="form-control" name="Cnic" value="@inp.Cnic" placeholder="15602-1234567-1" required /></div>
+                                    <div class="col-md-3"><label class="form-label fw-semibold small">Mobile Phone *</label><input class="form-control" name="Phone" value="@inp.Phone" placeholder="03xx-xxxxxxx" required /></div>
+                                    <div class="col-md-3"><label class="form-label fw-semibold small">Guardian Phone</label><input class="form-control" name="GuardianPhone" value="@inp.GuardianPhone" /></div>
+                                    <div class="col-md-3"><label class="form-label fw-semibold small">Email Address *</label><input type="email" class="form-control" name="Email" value="@inp.Email" required /></div>
+                                    <div class="col-md-3"><label class="form-label fw-semibold small">District / Domicile *</label><input class="form-control" name="District" value="@(inp.District ?? inp.Domicile)" placeholder="e.g. Swat" required /></div>
+                                    <div class="col-md-3"><label class="form-label fw-semibold small">City / Tehsil</label><input class="form-control" name="City" value="@inp.City" /></div>
+                                    <div class="col-12"><label class="form-label fw-semibold small">Complete Postal Address *</label><input class="form-control" name="Address" value="@inp.Address" required /></div>
+                                </div>
+
+                                <h6 class="fw-bold text-brand text-uppercase small mb-3"><i class="bi bi-journal-text me-1"></i>3. Previous Academic Records (Matric &amp; Intermediate)</h6>
+                                <div class="row g-3 mb-4">
+                                    <div class="col-md-4"><label class="form-label fw-semibold small">Last Qualification *</label><input class="form-control" name="PreviousQualification" value="@inp.PreviousQualification" placeholder="e.g. F.Sc Pre-Engineering / ICS" required /></div>
+                                    <div class="col-md-4"><label class="form-label fw-semibold small">Previous School / College *</label><input class="form-control" name="PreviousInstitution" value="@inp.PreviousInstitution" required /></div>
+                                    <div class="col-md-4"><label class="form-label fw-semibold small">Board / University *</label><input class="form-control" name="BoardOrUniversity" value="@inp.BoardOrUniversity" placeholder="e.g. BISE Swat" required /></div>
+
+                                    <div class="col-md-3"><label class="form-label fw-semibold small">Matric Total Marks</label><input type="number" step="0.01" min="1" class="form-control" id="pubMatTot" name="MatricTotalMarks" value="@inp.MatricTotalMarks" /></div>
+                                    <div class="col-md-3"><label class="form-label fw-semibold small">Matric Obtained Marks</label><input type="number" step="0.01" min="0" class="form-control" id="pubMatObt" name="MatricObtainedMarks" value="@inp.MatricObtainedMarks" /></div>
+                                    <div class="col-md-3"><label class="form-label fw-semibold small">Matric %</label><input type="number" step="0.01" min="0" max="100" class="form-control" id="pubMatPct" name="MatricPercentage" value="@inp.MatricPercentage" /></div>
+                                    <div class="col-md-3"><label class="form-label fw-semibold small">Matric Passing Year</label><input type="number" min="1990" max="2100" class="form-control" name="MatricPassingYear" value="@inp.MatricPassingYear" /></div>
+
+                                    <div class="col-md-2"><label class="form-label fw-semibold small">Inter Total Marks</label><input type="number" step="0.01" min="1" class="form-control" id="admTotalMarks" name="TotalMarks" value="@(inp.InterTotalMarks ?? inp.TotalMarks ?? 1100)" /></div>
+                                    <div class="col-md-2"><label class="form-label fw-semibold small">Inter Obtained Marks</label><input type="number" step="0.01" min="0" class="form-control" id="admObtainedMarks" name="ObtainedMarks" value="@(inp.InterObtainedMarks ?? inp.ObtainedMarks)" /></div>
+                                    <div class="col-md-3"><label class="form-label fw-semibold small">Inter Percentage % *</label><input type="number" step="0.01" min="0" max="100" class="form-control" id="admPct" name="PreviousPercentage" value="@inp.PreviousPercentage" required /></div>
+                                    <div class="col-md-2"><label class="form-label fw-semibold small">Passing Year *</label><input type="number" min="1990" max="2100" class="form-control" name="PassingYear" value="@inp.PassingYear" required /></div>
+                                    <div class="col-md-3"><label class="form-label fw-semibold small">Previous Roll No</label><input class="form-control" name="PreviousRollNo" value="@inp.PreviousRollNo" /></div>
+                                </div>
+
+                                <h6 class="fw-bold text-brand text-uppercase small mb-2"><i class="bi bi-cloud-upload me-1"></i>4. Supporting Documents (Max 5 MB per file)</h6>
+                                <p class="text-muted small mb-3">Allowed formats: PDF, JPG, PNG, WEBP (Photograph: JPG, PNG, WEBP only). Stored securely for Admission Office verification.</p>
+                                <div class="row g-3 mb-4">
+                                    <div class="col-md-4"><label class="form-label fw-semibold small">Applicant Photograph</label><input type="file" class="form-control" name="PhotoFile" accept=".jpg,.jpeg,.png,.webp" /></div>
+                                    <div class="col-md-4"><label class="form-label fw-semibold small">CNIC / Form-B Scan</label><input type="file" class="form-control" name="CnicDocumentFile" accept=".pdf,.jpg,.jpeg,.png,.webp" /></div>
+                                    <div class="col-md-4"><label class="form-label fw-semibold small">Result Card / DMC</label><input type="file" class="form-control" name="ResultCardFile" accept=".pdf,.jpg,.jpeg,.png,.webp" /></div>
+                                    <div class="col-md-6"><label class="form-label fw-semibold small">Character / Migration Certificate</label><input type="file" class="form-control" name="DomicileFile" accept=".pdf,.jpg,.jpeg,.png,.webp" /></div>
+                                    <div class="col-md-6"><label class="form-label fw-semibold small">Other Supporting Document</label><input type="file" class="form-control" name="OtherDocumentFile" accept=".pdf,.jpg,.jpeg,.png,.webp" /></div>
+                                    <div class="col-12"><label class="form-label fw-semibold small">Additional Remarks (Optional)</label><textarea class="form-control" rows="2" name="Remarks" placeholder="Any optional note for the admission committee...">@inp.Remarks</textarea></div>
+                                </div>
+
+                                <button class="btn btn-brand btn-lg px-4" type="submit"><i class="bi bi-send-check me-2"></i>Submit Online Application</button>
+                            </form>
+                        </div>
+                        <script>
+                            (function () {
+                                const t = document.getElementById('admTotalMarks'), o = document.getElementById('admObtainedMarks'), p = document.getElementById('admPct');
+                                const mt = document.getElementById('pubMatTot'), mo = document.getElementById('pubMatObt'), mp = document.getElementById('pubMatPct');
+                                function bindCalc(tot, obt, pct) {
+                                    function calc() {
+                                        const tv = parseFloat(tot?.value), ov = parseFloat(obt?.value);
+                                        if (tv > 0 && ov >= 0 && ov <= tv && pct) pct.value = ((ov / tv) * 100).toFixed(2);
+                                    }
+                                    tot?.addEventListener('input', calc);
+                                    obt?.addEventListener('input', calc);
+                                }
+                                bindCalc(t, o, p);
+                                bindCalc(mt, mo, mp);
+
+                                const deptSel = document.getElementById('pubDeptId');
+                                const cycSel = document.getElementById('pubCycleId');
+                                const panel = document.getElementById('deptSeatPanel');
+                                const box = document.getElementById('deptProgramsBox');
+                                const preSelectedCourse = @(inp.CourseId?.ToString() ?? "null");
+
+                                async function loadSeatSummary() {
+                                    const dId = deptSel?.value;
+                                    const cId = cycSel?.value || '';
+                                    if (!dId) { panel?.classList.add('d-none'); return; }
+                                    try {
+                                        const res = await fetch('/Admissions/DepartmentSeatSummary?sessionCycleId=' + encodeURIComponent(cId) + '&departmentId=' + encodeURIComponent(dId));
+                                        if (!res.ok) return;
+                                        const data = await res.json();
+                                        panel?.classList.remove('d-none');
+                                        document.getElementById('seatTotalCount').innerText = data.totalSeats;
+                                        document.getElementById('seatEnrolledCount').innerText = data.enrolledSeats;
+                                        document.getElementById('seatRemainingCount').innerText = data.remainingSeats;
+                                        if (box) {
+                                            box.innerHTML = '';
+                                            if (!data.programs || data.programs.length === 0) {
+                                                box.innerHTML = '<div class="col-12 small text-muted">Standard department admission program will be assigned automatically.</div>';
+                                            } else {
+                                                data.programs.forEach((pr, idx) => {
+                                                    const checked = preSelectedCourse ? (pr.courseId === preSelectedCourse) : (idx === 0);
+                                                    const col = document.createElement('div');
+                                                    col.className = 'col-md-6';
+                                                    col.innerHTML = `<label class="d-flex justify-content-between align-items-center p-2 bg-white text-dark rounded border cursor-pointer">
+                                                        <span><input type="checkbox" class="form-check-input me-2" name="SelectedCourseIds" value="${pr.courseId}" ${checked ? 'checked' : ''} /> <strong>${pr.courseName}</strong> <small class="text-muted">(${pr.courseCode})</small></span>
+                                                        <span class="badge ${pr.remainingSeats > 0 ? 'text-bg-success' : 'text-bg-danger'}">${pr.remainingSeats} / ${pr.totalSeats} seats left</span>
+                                                    </label>`;
+                                                    box.appendChild(col);
+                                                });
+                                            }
+                                        }
+                                    } catch (e) { }
+                                }
+                                deptSel?.addEventListener('change', loadSeatSummary);
+                                cycSel?.addEventListener('change', loadSeatSummary);
+                                if (deptSel?.value) loadSeatSummary();
+                            })();
+                        </script>
+                    }
+                }
+                break;
+
+            case PageType.Contact:
+                {
+                    var dirAddress = Site.Get("DirectoryCampusAddress", Site.Get("Address", "Madyan, Tehsil Bahrain, District Swat, Khyber Pakhtunkhwa, Pakistan (Postal Code: 19120)"));
+                    var dirMainPhone = Site.Get("DirectoryMainPhone", Site.Get("Phone", "+92 946 881234"));
+                    var dirAdmPhone = Site.Get("DirectoryAdmissionsPhone", "+92 946 881235");
+                    var dirGeneralEmail = Site.Get("DirectoryGeneralEmail", Site.Get("Email", "info@gdcmadyan.edu.pk"));
+                    var dirPrincipalEmail = Site.Get("DirectoryPrincipalEmail", "principal@gdcmadyan.edu.pk");
+                    var dirExamsEmail = Site.Get("DirectoryExamsEmail", "controller.exams@gdcmadyan.edu.pk");
+                    var dirHoursWeekdays = Site.Get("DirectoryOfficeHoursWeekdays", "Monday – Friday: 08:00 AM – 02:00 PM");
+                    var dirHoursWeekend = Site.Get("DirectoryOfficeHoursWeekend", "Saturday – Sunday: Closed");
+                    var dirAccreditation = Site.Get("DirectoryAccreditationText", "Regulated by Higher Education Department (HED) KP • Affiliated with BISE Swat & University of Swat.");
+                    var dirCallPhone = Site.Get("DirectoryCallOfficeNumber", Site.Get("Phone", "+92946881234"));
+                    var dirMapEmbed = Site.Get("DirectoryMapEmbedUrl", Site.Get("MapUrl", "https://maps.google.com/maps?q=Government+Degree+College+Madyan+Swat&t=&z=14&ie=UTF8&iwloc=&output=embed"));
+                    var dirMapExternal = Site.Get("DirectoryMapExternalUrl", "https://maps.google.com/?q=Government+Degree+College+Madyan+Swat");
+
+                    <!-- Top Breadcrumb -->
+                    <nav class="page-breadcrumb mb-3" aria-label="breadcrumb">
+                        <a href="/" class="text-decoration-none text-muted"><i class="bi bi-house-door me-1"></i>Home</a>
+                        <span class="mx-2 text-muted">/</span>
+                        <span class="text-success fw-semibold">Contact &amp; Location</span>
+                    </nav>
+
+                    <!-- Emerald Green Hero Banner -->
+                    <div class="contact-hero-banner text-white mb-5">
+                        <div class="row align-items-center g-4">
+                            <div class="col-lg-8">
+                                <div class="d-inline-flex align-items-center gap-1.5 badge rounded-pill px-3 py-1.5 mb-3 fw-bold" style="background: rgba(212,175,55,0.22); color: #FDF6E2; border: 1px solid rgba(212,175,55,0.45); font-size: 0.76rem; letter-spacing: 0.6px;">
+                                    <i class="bi bi-geo-alt-fill me-1" style="color: #D4AF37;"></i> SWAT VALLEY CAMPUS
+                                </div>
+                                <h1 class="display-6 fw-bold mb-2">Contact Us &amp; Campus Location</h1>
+                                <p class="text-white-50 mb-0 fs-6" style="max-width: 650px; line-height: 1.6;">
+                                    Get in touch with the Principal Office, Admissions Committee, Examination Office, or Academic Departments of Government Degree College Madyan Swat.
+                                </p>
+                            </div>
+                            <div class="col-lg-4 text-lg-end">
+                                <a href="tel:@dirCallPhone" class="btn btn-gold-apply rounded-3 px-4 py-2.5 fw-bold shadow-sm d-inline-flex align-items-center gap-2">
+                                    <i class="bi bi-telephone-fill"></i> Call Office Directory
+                                </a>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Two-Column Grid: Directory & Official Inquiry Form -->
+                    <div class="row g-4 g-lg-5 mb-5" id="institutional-directory">
+                        <!-- Left: Institutional Directory -->
+                        <div class="col-lg-5">
+                            <div class="pub-card p-4 rounded-4 shadow-sm border h-100 d-flex flex-column justify-content-between">
+                                <div>
+                                    <h4 class="fw-bold mb-4">Institutional Directory</h4>
+
+                                    <!-- Campus Address -->
+                                    <div class="contact-card-item">
+                                        <div class="contact-icon-badge">
+                                            <i class="bi bi-geo-alt-fill"></i>
+                                        </div>
+                                        <div>
+                                            <h6 class="fw-bold mb-1">Campus Address</h6>
+                                            <p class="text-muted small mb-0 lh-base">
+                                                @dirAddress
+                                            </p>
+                                        </div>
+                                    </div>
+
+                                    <!-- Telephone & Exchange -->
+                                    <div class="contact-card-item">
+                                        <div class="contact-icon-badge">
+                                            <i class="bi bi-telephone-fill"></i>
+                                        </div>
+                                        <div>
+                                            <h6 class="fw-bold mb-1">Telephone &amp; Exchange</h6>
+                                            <p class="text-muted small mb-0 lh-base">
+                                                Main Office: @dirMainPhone<br />
+                                                Admissions Desk: @dirAdmPhone
+                                            </p>
+                                        </div>
+                                    </div>
+
+                                    <!-- Email Inquiries -->
+                                    <div class="contact-card-item">
+                                        <div class="contact-icon-badge">
+                                            <i class="bi bi-envelope-fill"></i>
+                                        </div>
+                                        <div>
+                                            <h6 class="fw-bold mb-1">Email Inquiries</h6>
+                                            <p class="text-muted small mb-0 lh-base">
+                                                General: @dirGeneralEmail<br />
+                                                Principal: @dirPrincipalEmail<br />
+                                                Exams: @dirExamsEmail
+                                            </p>
+                                        </div>
+                                    </div>
+
+                                    <!-- Administrative Office Hours -->
+                                    <div class="contact-card-item">
+                                        <div class="contact-icon-badge">
+                                            <i class="bi bi-clock-fill"></i>
+                                        </div>
+                                        <div>
+                                            <h6 class="fw-bold mb-1">Administrative Office Hours</h6>
+                                            <p class="text-muted small mb-0 lh-base">
+                                                @dirHoursWeekdays<br />
+                                                @dirHoursWeekend
+                                            </p>
+                                        </div>
+                                    </div>
+                                </div>
+
+                                <!-- Accreditation Badge Panel -->
+                                <div class="contact-accreditation-card mt-4">
+                                    <div class="fw-bold small d-flex align-items-center gap-2 mb-1 text-success">
+                                        <i class="bi bi-shield-check fs-6"></i> Public Institution Accreditation
+                                    </div>
+                                    <p class="small text-muted mb-0 lh-sm">
+                                        @dirAccreditation
+                                    </p>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Right: Send an Official Inquiry Proforma -->
+                        <div class="col-lg-7">
+                            <div class="pub-card p-4 p-md-5 rounded-4 shadow-sm border">
+                                <h4 class="fw-bold mb-1">Send an Official Inquiry</h4>
+                                <p class="text-muted small mb-4">
+                                    Have questions regarding admissions, verification, or transcript issuance? Complete the proforma below.
+                                </p>
+
+                                <form method="post" asp-controller="Site" asp-action="Contact">
+                                    <input type="text" name="website" class="d-none" tabindex="-1" autocomplete="off" />
+                                    <div class="row g-3">
+                                        <div class="col-md-6">
+                                            <label class="form-label small fw-semibold">Your Full Name</label>
+                                            <input class="form-control" name="name" placeholder="e.g. Muhammad Aslam" required />
+                                        </div>
+                                        <div class="col-md-6">
+                                            <label class="form-label small fw-semibold">Email Address</label>
+                                            <input type="email" class="form-control" name="email" placeholder="name@example.com" required />
+                                        </div>
+                                        <div class="col-md-6">
+                                            <label class="form-label small fw-semibold">Contact Mobile No</label>
+                                            <input class="form-control" name="phone" placeholder="0345-1234567" />
+                                        </div>
+                                        <div class="col-md-6">
+                                            <label class="form-label small fw-semibold">Inquiry Department / Subject</label>
+                                            <select class="form-select" name="subject">
+                                                <option value="Admissions &amp; Merit Lists" selected>Admissions &amp; Merit Lists</option>
+                                                <option value="Academic Affairs &amp; Programs">Academic Affairs &amp; Programs</option>
+                                                <option value="Examination &amp; Result Verification">Examination &amp; Result Verification</option>
+                                                <option value="Fee &amp; Accounts Office">Fee &amp; Accounts Office</option>
+                                                <option value="Principal Office / General Inquiry">Principal Office / General Inquiry</option>
+                                            </select>
+                                        </div>
+                                        <div class="col-12">
+                                            <label class="form-label small fw-semibold">Your Message / Query</label>
+                                            <textarea class="form-control" rows="4" name="message" placeholder="Provide details of your inquiry..." required></textarea>
+                                        </div>
+                                        <div class="col-12 mt-4">
+                                            <button type="submit" class="btn btn-emerald-submit d-inline-flex align-items-center gap-2">
+                                                <i class="bi bi-send-fill"></i> Submit Inquiry
+                                            </button>
+                                        </div>
+                                    </div>
+                                </form>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Campus Location Map -->
+                    <div class="mt-4 mb-5">
+                        <div class="d-flex align-items-center justify-content-between mb-3">
+                            <h5 class="fw-bold mb-0 d-flex align-items-center gap-2">
+                                <i class="bi bi-map-fill text-success"></i> Campus Location Map
+                            </h5>
+                            <a href="@dirMapExternal" target="_blank" rel="noopener" class="btn btn-sm btn-outline-secondary rounded-pill px-3 fw-semibold">
+                                <i class="bi bi-box-arrow-up-right me-1"></i> Open in Maps
+                            </a>
+                        </div>
+                        <div class="rounded-4 overflow-hidden shadow-sm border" style="height: 380px;">
+                            <iframe src="@dirMapEmbed" class="w-100 h-100 border-0" loading="lazy" allowfullscreen referrerpolicy="no-referrer-when-downgrade"></iframe>
+                        </div>
+                    </div>
+                }
+                break;
+        }
+    </div>
+</section>
+
+@await Html.PartialAsync("_Sections", Model)

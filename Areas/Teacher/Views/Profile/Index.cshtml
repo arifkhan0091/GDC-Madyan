@@ -1,0 +1,94 @@
+@model Teacher
+@{
+    ViewData["Title"] = "My Profile & Photograph";
+}
+<div class="page-head">
+    <h1>My Profile &amp; Photograph</h1>
+    <a class="btn btn-sm btn-outline-secondary" asp-area="Teacher" asp-controller="Dashboard" asp-action="Index"><i class="bi bi-arrow-left me-1"></i>Dashboard</a>
+</div>
+
+<div class="row g-4">
+    <div class="col-md-4">
+        <div class="card text-center p-4">
+            @if (!string.IsNullOrEmpty(Model.Photo))
+            {
+                <img src="@Model.Photo" class="rounded-circle mx-auto mb-3 shadow-sm" style="width:140px;height:140px;object-fit:cover" alt="@Model.FullName" />
+            }
+            else
+            {
+                <div class="mx-auto mb-3 d-flex align-items-center justify-content-center rounded-circle bg-primary-subtle text-primary" style="width:140px;height:140px;font-size:3.5rem">
+                    <i class="bi bi-person"></i>
+                </div>
+            }
+            @{
+                var assignedDepts = ViewBag.AssignedDepartments as List<string> ?? new List<string>();
+                if (assignedDepts.Count == 0 && !string.IsNullOrEmpty(Model.Department?.Name))
+                    assignedDepts.Add(Model.Department.Name);
+                var deptLabel = string.Join(" · ", assignedDepts);
+            }
+            <h5 class="fw-bold mb-1">@Model.FullName</h5>
+            <div class="text-primary fw-semibold">@(Model.Designation ?? "Lecturer")</div>
+            <div class="text-muted small">@deptLabel</div>
+            @if (!string.IsNullOrEmpty(Model.Qualification))
+            {
+                <div class="small text-muted mt-1">@Model.Qualification (@Model.ExperienceYears yrs exp.)</div>
+            }
+            <hr />
+            <div class="small text-muted">
+                <i class="bi bi-images me-1"></i>Your uploaded photograph and academic profile appear on the public College Website (Faculty &amp; Gallery).
+            </div>
+        </div>
+    </div>
+    <div class="col-md-8">
+        <div class="card">
+            <div class="card-header">Update My Profile &amp; Upload Photograph</div>
+            <div class="card-body">
+                <form method="post" enctype="multipart/form-data" asp-area="Teacher" asp-controller="Profile" asp-action="Index">
+                    <div class="row g-3">
+                        <div class="col-md-6">
+                            <label class="form-label fw-semibold">Full Name *</label>
+                            <input class="form-control" name="fullName" value="@Model.FullName" required />
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label fw-semibold">Designation</label>
+                            <input class="form-control" name="designation" value="@Model.Designation" placeholder="e.g. Assistant Professor, Lecturer" />
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label fw-semibold">Qualification</label>
+                            <input class="form-control" name="qualification" value="@Model.Qualification" placeholder="e.g. MS Computer Science, MPhil, PhD" />
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label fw-semibold">Experience (Years)</label>
+                            <input type="number" min="0" max="60" class="form-control" name="experienceYears" value="@Model.ExperienceYears" />
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label fw-semibold">Phone</label>
+                            <input class="form-control" name="phone" value="@Model.Phone" />
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label fw-semibold">Assigned Department(s)</label>
+                            <input class="form-control" value="@deptLabel" disabled />
+                        </div>
+                        <div class="col-12">
+                            <label class="form-label fw-semibold">Upload Photograph (Shown on Website Gallery &amp; Faculty Page)</label>
+                            <input type="file" class="form-control" name="photo" accept="image/*" />
+                            @if (!string.IsNullOrEmpty(Model.Photo))
+                            {
+                                <div class="form-check mt-2">
+                                    <input class="form-check-input" type="checkbox" name="removePhoto" value="true" id="rmPhoto" />
+                                    <label class="form-check-label small" for="rmPhoto">Remove current photograph</label>
+                                </div>
+                            }
+                            <div class="form-text">Allowed formats: JPG, PNG, WEBP (max 5 MB).</div>
+                        </div>
+                        <div class="col-12">
+                            <label class="form-label fw-semibold">Address / Bio</label>
+                            <textarea class="form-control" rows="2" name="address">@Model.Address</textarea>
+                        </div>
+                    </div>
+                    <button class="btn btn-primary mt-3"><i class="bi bi-check-lg me-1"></i>Save Profile &amp; Photo</button>
+                </form>
+            </div>
+        </div>
+    </div>
+</div>

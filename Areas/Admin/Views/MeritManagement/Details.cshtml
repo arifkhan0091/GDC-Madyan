@@ -1,0 +1,112 @@
+@model MeritListRound
+@{
+    Layout = "~/Views/Shared/_AdminLayout.cshtml";
+    ViewData["Title"] = Model.RoundTitle;
+}
+
+<div class="page-head">
+    <div>
+        <h1>@Model.RoundTitle <span class="badge bg-light text-dark border fs-6">v@(Model.Version)</span></h1>
+        <div class="text-muted small">
+            Status: <strong>@Model.Status</strong> &bull; Total Seats: @Model.TotalProgramSeats &bull; Already Enrolled: @Model.PreviouslyEnrolledCount &bull; Remaining Offered: @Model.AvailableSeatsThisRound &bull; Fee Deadline: @(Model.FeeSubmissionDeadline?.ToString("dd MMM yyyy") ?? "-")
+        </div>
+    </div>
+    <div class="d-flex flex-wrap gap-2">
+        <a class="btn btn-sm btn-outline-danger" asp-area="Admin" asp-controller="MeritManagement" asp-action="Pdf" asp-route-id="@Model.Id"><i class="bi bi-file-earmark-pdf me-1"></i>Download PDF</a>
+        @if (Model.Status is MeritRoundStatus.Draft or MeritRoundStatus.Unpublished)
+        {
+            <form method="post" asp-area="Admin" asp-controller="MeritManagement" asp-action="Approve" asp-route-id="@Model.Id" class="d-inline">
+                @Html.AntiForgeryToken()
+                <button class="btn btn-sm btn-primary"><i class="bi bi-check2-circle me-1"></i>Approve Draft</button>
+            </form>
+        }
+        @if (Model.Status is MeritRoundStatus.Draft or MeritRoundStatus.Approved or MeritRoundStatus.Unpublished)
+        {
+            <form method="post" asp-area="Admin" asp-controller="MeritManagement" asp-action="Publish" asp-route-id="@Model.Id" class="d-inline" onsubmit="return confirm('Publish this Merit List publicly and issue Admission Offers & Challans?');">
+                @Html.AntiForgeryToken()
+                <button class="btn btn-sm btn-success"><i class="bi bi-megaphone-fill me-1"></i>Publish Merit List</button>
+            </form>
+        }
+        @if (Model.Status == MeritRoundStatus.Published)
+        {
+            <form method="post" asp-area="Admin" asp-controller="MeritManagement" asp-action="Unpublish" asp-route-id="@Model.Id" class="d-inline">
+                @Html.AntiForgeryToken()
+                <button class="btn btn-sm btn-outline-warning">Unpublish</button>
+            </form>
+        }
+        @if (Model.Status != MeritRoundStatus.Cancelled)
+        {
+            <form method="post" asp-area="Admin" asp-controller="MeritManagement" asp-action="Cancel" asp-route-id="@Model.Id" class="d-inline" onsubmit="return confirm('Cancel this merit list version?');">
+                @Html.AntiForgeryToken()
+                <button class="btn btn-sm btn-outline-danger">Cancel List</button>
+            </form>
+        }
+    </div>
+</div>
+
+<div class="card mb-4">
+    <div class="card-header fw-semibold">Merit Candidates (@Model.Entries.Count) — Closing Cutoff: @Model.CutoffPercentage.ToString("0.00")%</div>
+    <div class="table-responsive">
+        <table class="table table-hover table-sm align-middle mb-0">
+            <thead class="table-light">
+                <tr><th>Rank</th><th>Application / Tracking ID</th><th>Candidate &amp; Father</th><th>Category</th><th>Matric Part</th><th>Inter Part</th><th>Merit Score</th><th>Status</th><th>Review / Adjust</th></tr>
+            </thead>
+            <tbody>
+                @foreach (var e in Model.Entries)
+                {
+                    <tr>
+                        <td><strong>#@e.Rank</strong></td>
+                        <td>
+                            <a class="font-monospace fw-semibold text-decoration-none" asp-area="Admin" asp-controller="Admissions" asp-action="Details" asp-route-id="@e.AdmissionId">@e.ApplicationNo</a>
+                            <div class="small text-muted font-monospace">@e.Admission?.TrackingId</div>
+                        </td>
+                        <td><strong>@e.Admission?.ApplicantName</strong><div class="small text-muted">@e.Admission?.FatherName</div></td>
+                        <td class="small">@(e.AdmissionCategory?.Name ?? "Open Merit")</td>
+                        <td>@e.MatricScorePart.ToString("0.00")</td>
+                        <td>@e.InterScorePart.ToString("0.00")</td>
+                        <td class="fw-bold text-primary">@e.MeritPercentage.ToString("0.00")%</td>
+                        <td>
+                            <span class="badge @(e.SelectionStatus is MeritEntryStatus.Selected or MeritEntryStatus.Enrolled or MeritEntryStatus.OfferAccepted ? "text-bg-success" : e.SelectionStatus == MeritEntryStatus.Waiting ? "text-bg-warning text-dark" : "text-bg-secondary")">@e.SelectionStatus</span>
+                            @if (e.IsManuallyEdited) { <span class="badge bg-info-subtle text-info">Edited</span> }
+                        </td>
+                        <td>
+                            @if (Model.Status is MeritRoundStatus.Draft or MeritRoundStatus.Approved or MeritRoundStatus.Unpublished)
+                            {
+                                <form method="post" asp-area="Admin" asp-controller="MeritManagement" asp-action="UpdateEntry" class="d-flex gap-1 align-items-center">
+                                    @Html.AntiForgeryToken()
+                                    <input type="hidden" name="roundId" value="@Model.Id" />
+                                    <input type="hidden" name="entryId" value="@e.Id" />
+                                    <select name="entryStatus" class="form-select form-select-sm" style="width:130px">
+                                        @foreach (var st in new[] { MeritEntryStatus.Selected, MeritEntryStatus.Waiting, MeritEntryStatus.NotSelected })
+                                        {
+                                            <option value="@st" selected="@(e.SelectionStatus == st)">@st</option>
+                                        }
+                                    </select>
+                                    <input type="number" step="0.01" name="compositeScore" value="@e.MeritPercentage" class="form-control form-control-sm" style="width:78px" />
+                                    <button type="submit" class="btn btn-sm btn-outline-primary">Save</button>
+                                </form>
+                            }
+                            else
+                            {
+                                <span class="small text-muted">@e.Remarks</span>
+                            }
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+</div>
+
+<div class="card">
+    <div class="card-header fw-semibold">Version &amp; Action History</div>
+    <div class="list-group list-group-flush small">
+        @foreach (var h in Model.Histories)
+        {
+            <div class="list-group-item d-flex justify-content-between">
+                <div><strong>@h.Action</strong> &mdash; @h.Notes</div>
+                <div class="text-muted">@h.PerformedByName &bull; @h.PerformedAt.ToLocalTime().ToString("dd MMM yyyy HH:mm")</div>
+            </div>
+        }
+    </div>
+</div>

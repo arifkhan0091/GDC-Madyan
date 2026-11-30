@@ -1,0 +1,115 @@
+@model AdminAdmissionIndexVm
+@{
+    Layout = "~/Views/Shared/_AdminLayout.cshtml";
+    ViewData["Title"] = "Application Verification";
+    var f = Model.Filter;
+    var dupCnics = ViewBag.DuplicateCnics as HashSet<string> ?? new();
+}
+
+<div class="page-head">
+    <div>
+        <h1><i class="bi bi-patch-check text-primary me-2"></i>Application Verification Queue</h1>
+        <div class="text-muted small">Verify applicant eligibility, Matric &amp; Inter marks, CNIC/Domicile documents, mark Missing Docs, or reject ineligible forms.</div>
+    </div>
+    <div class="d-flex gap-2">
+        <a class="btn btn-sm btn-outline-primary" asp-area="Admin" asp-controller="MeritManagement" asp-action="Generate"><i class="bi bi-cpu me-1"></i>Go to Merit List Generator</a>
+    </div>
+</div>
+
+<div class="card mb-3">
+    <div class="card-body py-2">
+        <form method="get" asp-area="Admin" asp-controller="Admissions" asp-action="Verification" class="row g-2 align-items-end">
+            <div class="col-md-3">
+                <label class="form-label small mb-1">Search Tracking / App ID / Name / CNIC</label>
+                <input type="search" name="q" value="@f.Q" class="form-control form-control-sm" />
+            </div>
+            <div class="col-md-3">
+                <label class="form-label small mb-1">Program</label>
+                <select name="courseId" class="form-select form-select-sm">
+                    <option value="">All Programs</option>
+                    @foreach (var c in Model.Courses) { <option value="@c.Id" selected="@(f.CourseId == c.Id)">@c.Name</option> }
+                </select>
+            </div>
+            <div class="col-md-3">
+                <label class="form-label small mb-1">Verification Status</label>
+                <select name="verificationStatus" class="form-select form-select-sm">
+                    <option value="">All Verification States</option>
+                    @foreach (var vs in Enum.GetValues<ApplicationVerificationStatus>())
+                    {
+                        <option value="@vs" selected="@(f.VerificationStatus == vs)">@vs</option>
+                    }
+                </select>
+            </div>
+            <div class="col-md-3 d-flex gap-2">
+                <button type="submit" class="btn btn-sm btn-primary"><i class="bi bi-funnel me-1"></i>Filter</button>
+                <a class="btn btn-sm btn-outline-secondary" asp-area="Admin" asp-controller="Admissions" asp-action="Verification">Reset</a>
+            </div>
+        </form>
+    </div>
+</div>
+
+<div class="card">
+    <div class="table-responsive">
+        <table class="table table-hover align-middle mb-0">
+            <thead class="table-light">
+                <tr>
+                    <th>IDs</th>
+                    <th>Applicant</th>
+                    <th>Program &amp; Category</th>
+                    <th>Matric / Inter %</th>
+                    <th>Verification</th>
+                    <th class="text-end">Quick Actions</th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var a in Model.Items)
+                {
+                    bool hasDup = !string.IsNullOrEmpty(a.NormalizedCnic) && dupCnics.Contains(a.NormalizedCnic);
+                    <tr>
+                        <td>
+                            <a class="fw-bold font-monospace text-decoration-none" asp-area="Admin" asp-controller="Admissions" asp-action="Details" asp-route-id="@a.Id">@a.ApplicationNo</a>
+                            <div class="small text-muted font-monospace">@(a.TrackingId ?? "-")</div>
+                            @if (hasDup) { <span class="badge text-bg-danger">Potential Duplicate</span> }
+                        </td>
+                        <td>
+                            <strong>@a.ApplicantName</strong>
+                            <div class="small text-muted">s/o @a.FatherName &bull; @a.Cnic</div>
+                        </td>
+                        <td class="small">
+                            <div class="fw-semibold">@(a.Course?.Name ?? a.Department?.Name)</div>
+                            <span class="badge bg-light text-dark border">@(a.AdmissionCategory?.Name ?? "Open Merit")</span>
+                        </td>
+                        <td class="small">
+                            <div>Matric: <strong>@(a.MatricPercentage?.ToString("0.0") ?? "-")%</strong></div>
+                            <div>Inter: <strong>@a.PreviousPercentage.ToString("0.0")%</strong></div>
+                        </td>
+                        <td>
+                            <span class="badge @(a.VerificationStatus == ApplicationVerificationStatus.Verified ? "text-bg-success" : a.VerificationStatus == ApplicationVerificationStatus.Incomplete ? "text-bg-warning" : a.VerificationStatus == ApplicationVerificationStatus.Rejected ? "text-bg-danger" : "text-bg-info")">@a.VerificationStatus</span>
+                        </td>
+                        <td class="text-end text-nowrap">
+                            <a class="btn btn-sm btn-outline-primary" asp-area="Admin" asp-controller="Admissions" asp-action="Details" asp-route-id="@a.Id"><i class="bi bi-file-earmark-text me-1"></i>Inspect Docs</a>
+                            @if (a.Status != AdmissionStatus.Enrolled)
+                            {
+                                <form method="post" asp-area="Admin" asp-controller="Admissions" asp-action="VerifyStatus" class="d-inline">
+                                    @Html.AntiForgeryToken()
+                                    <input type="hidden" name="id" value="@a.Id" />
+                                    <input type="hidden" name="verificationStatus" value="Verified" />
+                                    <input type="hidden" name="returnUrl" value="@Context.Request.Path@Context.Request.QueryString" />
+                                    <button type="submit" class="btn btn-sm btn-success" title="Mark Verified"><i class="bi bi-check2-all"></i> Verify</button>
+                                </form>
+                                <form method="post" asp-area="Admin" asp-controller="Admissions" asp-action="VerifyStatus" class="d-inline">
+                                    @Html.AntiForgeryToken()
+                                    <input type="hidden" name="id" value="@a.Id" />
+                                    <input type="hidden" name="verificationStatus" value="Incomplete" />
+                                    <input type="hidden" name="notes" value="Missing or unclear required documents." />
+                                    <input type="hidden" name="returnUrl" value="@Context.Request.Path@Context.Request.QueryString" />
+                                    <button type="submit" class="btn btn-sm btn-outline-warning" title="Flag Missing Docs"><i class="bi bi-exclamation-triangle"></i></button>
+                                </form>
+                            }
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+</div>

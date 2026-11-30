@@ -1,0 +1,95 @@
+@model CollegeMS.Controllers.ActivateAccountVm
+@{
+    ViewData["Title"] = "Activate Student Account";
+    Layout = "_PublicLayout";
+}
+
+<div class="container py-5">
+    <div class="row justify-content-center">
+        <div class="col-md-7 col-lg-6">
+            <div class="card shadow-sm border-0 rounded-3">
+                <div class="card-header bg-dark text-white p-4 text-center rounded-top-3">
+                    <div class="mb-2">
+                        <i class="bi bi-shield-lock-fill display-5 text-warning"></i>
+                    </div>
+                    <h4 class="fw-bold mb-1">Activate Your Student Account</h4>
+                    <p class="small text-white-50 mb-0">Government Degree College Madyan, Swat</p>
+                </div>
+                <div class="card-body p-4 p-md-5">
+                    <div class="alert alert-light border mb-4">
+                        <div class="row g-2 small">
+                            <div class="col-sm-4 text-muted">Applicant:</div>
+                            <div class="col-sm-8 fw-semibold">@Model.ApplicantName</div>
+                            <div class="col-sm-4 text-muted">Application ID:</div>
+                            <div class="col-sm-8 fw-semibold text-primary font-monospace">@Model.ApplicationNo</div>
+                            <div class="col-sm-4 text-muted">Registered Email:</div>
+                            <div class="col-sm-8 fw-semibold">@Model.Email</div>
+                            <div class="col-sm-4 text-muted">Program:</div>
+                            <div class="col-sm-8 fw-semibold">@Model.ProgramName</div>
+                        </div>
+                    </div>
+
+                    <p class="text-muted small mb-4">
+                        Congratulations on your admission! Please create a secure password to activate your student portal account. You will use your registered email/phone and this password to log in.
+                    </p>
+
+                    <form asp-action="ActivateAccount" method="post">
+                        @Html.AntiForgeryToken()
+                        <input type="hidden" asp-for="Token" />
+                        <input type="hidden" asp-for="ApplicationNo" />
+                        <input type="hidden" asp-for="ApplicantName" />
+                        <input type="hidden" asp-for="Email" />
+                        <input type="hidden" asp-for="ProgramName" />
+
+                        <div asp-validation-summary="ModelOnly" class="alert alert-danger small py-2 mb-3"></div>
+
+                        <div class="mb-3">
+                            <label asp-for="Password" class="form-label fw-semibold small text-muted">
+                                <i class="bi bi-key me-1"></i>New Password
+                            </label>
+                            <div class="input-group">
+                                <input asp-for="Password" class="form-control" id="actPassword" type="password" required autocomplete="new-password" placeholder="At least 8 characters" />
+                                <button type="button" class="btn btn-outline-secondary" onclick="togglePass('actPassword', 'eyeIcon1')">
+                                    <i class="bi bi-eye" id="eyeIcon1"></i>
+                                </button>
+                            </div>
+                            <span asp-validation-for="Password" class="text-danger small"></span>
+                        </div>
+
+                        <div class="mb-4">
+                            <label asp-for="ConfirmPassword" class="form-label fw-semibold small text-muted">
+                                <i class="bi bi-check2-circle me-1"></i>Confirm Password
+                            </label>
+                            <div class="input-group">
+                                <input asp-for="ConfirmPassword" class="form-control" id="actConfirmPassword" type="password" required autocomplete="new-password" placeholder="Re-enter password" />
+                                <button type="button" class="btn btn-outline-secondary" onclick="togglePass('actConfirmPassword', 'eyeIcon2')">
+                                    <i class="bi bi-eye" id="eyeIcon2"></i>
+                                </button>
+                            </div>
+                            <span asp-validation-for="ConfirmPassword" class="text-danger small"></span>
+                        </div>
+
+                        <button type="submit" class="btn btn-primary w-100 py-2 fw-semibold">
+                            <i class="bi bi-check2-circle me-1"></i>Activate Account & Proceed to Login
+                        </button>
+                    </form>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+    function togglePass(inputId, iconId) {
+        var inp = document.getElementById(inputId);
+        var ico = document.getElementById(iconId);
+        if (!inp || !ico) return;
+        if (inp.type === 'password') {
+            inp.type = 'text';
+            ico.className = 'bi bi-eye-slash';
+        } else {
+            inp.type = 'password';
+            ico.className = 'bi bi-eye';
+        }
+    }
+</script>

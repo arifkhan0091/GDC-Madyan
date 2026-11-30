@@ -1,0 +1,846 @@
+@{
+    Layout = "~/Views/Shared/_AdminLayout.cshtml";
+    ViewData["Title"] = "Dashboard";
+    string mode = ViewBag.Mode;
+    var departments = (List<Department>)ViewBag.Departments;
+    var sessions = (List<AcademicSession>)ViewBag.Sessions;
+    bool isAcc = mode == "accountant";
+    int? forcedDeptId = ViewBag.ForcedDept is int fd ? fd : null;
+    var forcedDeptName = departments.FirstOrDefault(d => forcedDeptId.HasValue && d.Id == forcedDeptId.Value)?.Name ?? "Department";
+    var linkArea = mode == "hod" ? "HOD" : isAcc ? "Accountant" : "Admin";
+}
+
+<!-- Quick Actions Launchpad (Top Priority Admin Shortcuts) -->
+@if (mode == "admin")
+{
+    <div class="card border rounded-4 shadow-sm mb-4">
+        <div class="card-body p-3 p-md-3.5">
+            <div class="d-flex align-items-center justify-content-between mb-2.5">
+                <span class="small text-muted fw-bold text-uppercase tracking-wider">
+                    <i class="bi bi-lightning-charge-fill text-warning me-1"></i>Quick Actions Launchpad
+                </span>
+                <span class="badge rounded-pill bg-body-tertiary text-muted border px-2.5 py-1 small">Admin Shortcuts</span>
+            </div>
+            <div class="d-flex flex-wrap gap-2">
+                <a class="btn btn-sm btn-primary rounded-pill px-3 py-1.5 shadow-sm fw-semibold" asp-area="Admin" asp-controller="Courses" asp-action="Create">
+                    <i class="bi bi-plus-circle-fill me-1.5"></i>Add Program / Course (e.g. Urdu)
+                </a>
+                <a class="btn btn-sm btn-outline-primary rounded-pill px-3 py-1.5 fw-semibold" asp-area="Admin" asp-controller="Departments" asp-action="Create">
+                    <i class="bi bi-building-add me-1.5"></i>Add Department
+                </a>
+                <a class="btn btn-sm btn-outline-primary rounded-pill px-3 py-1.5 fw-semibold" asp-area="Admin" asp-controller="Subjects" asp-action="Create">
+                    <i class="bi bi-book-half me-1.5"></i>Add Subject
+                </a>
+                <a class="btn btn-sm btn-outline-primary rounded-pill px-3 py-1.5 fw-semibold" asp-area="Admin" asp-controller="Students" asp-action="Create">
+                    <i class="bi bi-person-plus-fill me-1.5"></i>Add Student
+                </a>
+                <a class="btn btn-sm btn-outline-primary rounded-pill px-3 py-1.5 fw-semibold" asp-area="Admin" asp-controller="Teachers" asp-action="Create">
+                    <i class="bi bi-person-workspace me-1.5"></i>Add Teacher
+                </a>
+                <a class="btn btn-sm btn-outline-secondary rounded-pill px-3 py-1.5 fw-semibold" asp-area="Admin" asp-controller="Users" asp-action="Index">
+                    <i class="bi bi-people-fill me-1.5"></i>Users &amp; Roles
+                </a>
+                <a class="btn btn-sm btn-outline-success rounded-pill px-3 py-1.5 fw-semibold" asp-area="Admin" asp-controller="Settings" asp-action="Index" asp-route-scope="website" asp-route-tab="Institutional_Directory">
+                    <i class="bi bi-building-gear me-1.5"></i>Institutional Directory
+                </a>
+            </div>
+        </div>
+    </div>
+}
+@if (mode == "hod")
+{
+    <div class="d-flex flex-wrap gap-2 mb-3">
+        <span class="btn btn-sm btn-primary rounded-pill px-3 disabled fw-semibold"><i class="bi bi-diagram-3 me-1"></i>HOD Console Active</span>
+        <a class="btn btn-sm btn-outline-primary rounded-pill px-3 fw-semibold" asp-area="Teacher" asp-controller="Dashboard" asp-action="Index"><i class="bi bi-person-workspace me-1"></i>Switch to Teacher Mode</a>
+    </div>
+}
+
+@{
+    var struckOffList = ViewBag.StruckOffStudents as List<Student> ?? new List<Student>();
+    var areaForStruck = mode == "hod" ? "HOD" : "Admin";
+}
+@if (!isAcc && struckOffList.Count > 0)
+{
+    <div class="alert alert-danger border-danger shadow-sm rounded-4 mb-3">
+        <div class="d-flex justify-content-between align-items-center mb-1">
+            <strong><i class="bi bi-exclamation-octagon-fill me-2"></i>Struck Off Students (@struckOffList.Count) &mdash; 10+ Days Consecutive Absence</strong>
+            <a class="btn btn-sm btn-danger rounded-pill px-3" asp-area="@areaForStruck" asp-controller="Students" asp-action="Index" asp-route-Status="StruckOff">Review Students</a>
+        </div>
+        <div class="small opacity-90">
+            @string.Join(", ", struckOffList.Select(s => $"{s.FullName} (Roll: {s.RollNo ?? s.RegistrationNo})"))
+        </div>
+    </div>
+}
+
+@{ var absentTeachers = ViewBag.AbsentTeachers as List<CollegeMS.Controllers.AbsentTeacherRow> ?? new List<CollegeMS.Controllers.AbsentTeacherRow>(); }
+@if (!isAcc && absentTeachers.Count > 0)
+{
+    <div class="alert alert-warning border-warning shadow-sm rounded-4 mb-3">
+        <strong><i class="bi bi-person-x-fill me-2"></i>Faculty Absences Today (@absentTeachers.Count) &mdash; Associated classes re-routed / cancelled</strong>
+        <ul class="mb-0 mt-2 small">
+            @foreach (var a in absentTeachers)
+            {
+                <li>
+                    <b>@a.Name</b>@if (!string.IsNullOrWhiteSpace(a.Department)) { <span class="text-muted"> (@a.Department)</span> }
+                    @if (!string.IsNullOrWhiteSpace(a.Note)) { <span> &mdash; @a.Note</span> }
+                    @if (a.Classes.Count > 0) { <div class="text-muted">Cancelled: @string.Join("; ", a.Classes)</div> }
+                    else { <div class="text-muted">No classes scheduled today.</div> }
+                </li>
+            }
+        </ul>
+    </div>
+}
+
+@{ var examStatuses = ViewBag.ExamScheduleStatuses as List<CollegeMS.ViewModels.DepartmentScheduleStatusVm> ?? new List<CollegeMS.ViewModels.DepartmentScheduleStatusVm>(); }
+
+<!-- Filter Form Bar -->
+<div class="card border rounded-4 shadow-sm mb-4">
+    <div class="card-body py-2.5 px-3">
+        <form id="filterForm" class="row g-2 align-items-end">
+            <div class="col-6 col-md-2">
+                <label class="form-label small text-muted mb-1 fw-semibold"><i class="bi bi-calendar-event me-1"></i>From</label>
+                <input type="date" class="form-control form-control-sm rounded-3" name="from" />
+            </div>
+            <div class="col-6 col-md-2">
+                <label class="form-label small text-muted mb-1 fw-semibold"><i class="bi bi-calendar-check me-1"></i>To</label>
+                <input type="date" class="form-control form-control-sm rounded-3" name="to" />
+            </div>
+            @if (mode != "hod")
+            {
+                <div class="col-6 col-md-3">
+                    <label class="form-label small text-muted mb-1 fw-semibold"><i class="bi bi-building me-1"></i>Department</label>
+                    <select class="form-select form-select-sm rounded-3" name="departmentId">
+                        <option value="">All Departments</option>
+                        @foreach (var d in departments) { <option value="@d.Id">@d.Name</option> }
+                    </select>
+                </div>
+            }
+            else
+            {
+                <input type="hidden" name="departmentId" value="@forcedDeptId" />
+            }
+            <div class="col-6 col-md-3">
+                <label class="form-label small text-muted mb-1 fw-semibold"><i class="bi bi-layers me-1"></i>Academic Session</label>
+                <select class="form-select form-select-sm rounded-3" name="sessionId">
+                    <option value="">All Sessions</option>
+                    @foreach (var s in sessions) { <option value="@s.Id">@s.Name</option> }
+                </select>
+            </div>
+            <div class="col-12 col-md-2 d-flex gap-2">
+                <button class="btn btn-sm btn-primary rounded-pill px-3 flex-fill" data-keep><i class="bi bi-funnel-fill me-1"></i>Apply</button>
+                <button type="button" id="resetBtn" class="btn btn-sm btn-light border rounded-pill px-3">Reset</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+@if (!isAcc && mode != "admin")
+{
+    <div class="row g-3 mb-4">
+        <div class="col-12 col-md-4">
+            <div class="aviro-card">
+                <div class="d-flex align-items-center justify-content-between mb-2">
+                    <span class="aviro-label">Active Faculty</span>
+                    <span class="aviro-icon-tile tile-blue"><i class="bi bi-person-workspace"></i></span>
+                </div>
+                <div class="aviro-value" data-card="teachers">-</div>
+                <div class="aviro-subtext">Teaching Staff</div>
+                <div class="aviro-progress-track"><div class="aviro-progress-bar" style="width: 85%; background: #0284c7;"></div></div>
+            </div>
+        </div>
+        <div class="col-12 col-md-4">
+            <div class="aviro-card">
+                <div class="d-flex align-items-center justify-content-between mb-2">
+                    <span class="aviro-label">Today's Attendance</span>
+                    <span class="aviro-icon-tile tile-emerald"><i class="bi bi-calendar-check"></i></span>
+                </div>
+                <div class="aviro-value"><span data-card="todayAttendancePct">0</span>%</div>
+                <div class="aviro-subtext"><span data-card="todayAttendancePresent">0</span> / <span data-card="todayAttendanceTotal">0</span> students</div>
+                <div class="aviro-progress-track"><div class="aviro-progress-bar" style="width: 85%; background: #10b981;"></div></div>
+            </div>
+        </div>
+        <div class="col-12 col-md-4">
+            <div class="aviro-card">
+                <div class="d-flex align-items-center justify-content-between mb-2">
+                    <span class="aviro-label">Exams / Subjects</span>
+                    <span class="aviro-icon-tile tile-amber"><i class="bi bi-journal-text"></i></span>
+                </div>
+                <div class="aviro-value"><span data-card="upcomingExamsCount">0</span></div>
+                <div class="aviro-subtext"><span data-card="subjects">0</span> subjects on board</div>
+                <div class="aviro-progress-track"><div class="aviro-progress-bar" style="width: 70%; background: #f59e0b;"></div></div>
+            </div>
+        </div>
+    </div>
+}
+
+<!-- Primary Modern Metric Cards (Aviro Flight Style) -->
+<div class="row g-3 mb-4" id="cards">
+    @if (!isAcc)
+    {
+        <div class="col-6 col-lg-3">
+            <a class="text-decoration-none d-block h-100" asp-area="@linkArea" asp-controller="Students" asp-action="Index">
+                <div class="aviro-card">
+                    <div class="d-flex align-items-center justify-content-between mb-1">
+                        <span class="aviro-label">Registered Students</span>
+                        <span class="aviro-icon-tile tile-blue"><i class="bi bi-mortarboard-fill"></i></span>
+                    </div>
+                    <div class="aviro-value" data-card="students">-</div>
+                    <div class="aviro-subtext d-flex align-items-center gap-1.5 flex-wrap">
+                        <span class="badge rounded-pill bg-success-subtle text-success">Act <span data-card="activeStudents">0</span></span>
+                        <span class="badge rounded-pill bg-secondary-subtle text-secondary">Grad <span data-card="graduatedStudents">0</span></span>
+                        <span class="badge rounded-pill bg-danger-subtle text-danger">Susp <span data-card="suspendedStudents">0</span></span>
+                    </div>
+                    <div class="aviro-progress-track"><div class="aviro-progress-bar" style="width: 90%; background: #0284c7;"></div></div>
+                </div>
+            </a>
+        </div>
+        <div class="col-6 col-lg-3">
+            <a class="text-decoration-none d-block h-100" asp-area="@linkArea" asp-controller="Teachers" asp-action="Index">
+                <div class="aviro-card">
+                    <div class="d-flex align-items-center justify-content-between mb-1">
+                        <span class="aviro-label">Active Faculty</span>
+                        <span class="aviro-icon-tile tile-purple"><i class="bi bi-person-workspace"></i></span>
+                    </div>
+                    <div class="aviro-value" data-card="teachers">-</div>
+                    <div class="aviro-subtext">
+                        <span class="badge rounded-pill bg-primary-subtle text-primary">Total: <span data-card="totalTeachers">0</span> records</span>
+                    </div>
+                    <div class="aviro-progress-track"><div class="aviro-progress-bar" style="width: 82%; background: #8b5cf6;"></div></div>
+                </div>
+            </a>
+        </div>
+        @if (mode == "hod")
+        {
+            <div class="col-6 col-lg-3">
+                <div class="aviro-card">
+                    <div class="d-flex align-items-center justify-content-between mb-1">
+                        <span class="aviro-label">Department</span>
+                        <span class="aviro-icon-tile tile-teal"><i class="bi bi-building"></i></span>
+                    </div>
+                    <div class="aviro-value" style="font-size: 1.45rem;">@forcedDeptName</div>
+                    <div class="aviro-subtext">Head of Department Mode</div>
+                    <div class="aviro-progress-track"><div class="aviro-progress-bar" style="width: 100%; background: #14b8a6;"></div></div>
+                </div>
+            </div>
+            <div class="col-6 col-lg-3">
+                <a class="text-decoration-none d-block h-100" asp-area="HOD" asp-controller="Subjects" asp-action="Index">
+                    <div class="aviro-card">
+                        <div class="d-flex align-items-center justify-content-between mb-1">
+                            <span class="aviro-label">Dept Subjects</span>
+                            <span class="aviro-icon-tile tile-indigo"><i class="bi bi-book-half"></i></span>
+                        </div>
+                        <div class="aviro-value" data-card="subjects">-</div>
+                        <div class="aviro-subtext">Curriculum Assigned</div>
+                        <div class="aviro-progress-track"><div class="aviro-progress-bar" style="width: 78%; background: #6366f1;"></div></div>
+                    </div>
+                </a>
+            </div>
+        }
+        else
+        {
+            <div class="col-6 col-lg-3">
+                <a class="text-decoration-none d-block h-100" asp-area="Admin" asp-controller="Departments" asp-action="Index">
+                    <div class="aviro-card">
+                        <div class="d-flex align-items-center justify-content-between mb-1">
+                            <span class="aviro-label">Active Departments</span>
+                            <span class="aviro-icon-tile tile-teal"><i class="bi bi-building"></i></span>
+                        </div>
+                        <div class="aviro-value" data-card="departments">-</div>
+                        <div class="aviro-subtext">Academic Wings Operating</div>
+                        <div class="aviro-progress-track"><div class="aviro-progress-bar" style="width: 100%; background: #14b8a6;"></div></div>
+                    </div>
+                </a>
+            </div>
+            <div class="col-6 col-lg-3">
+                <a class="text-decoration-none d-block h-100" asp-area="Admin" asp-controller="Courses" asp-action="Index">
+                    <div class="aviro-card">
+                        <div class="d-flex align-items-center justify-content-between mb-1">
+                            <span class="aviro-label">Courses &amp; Subjects</span>
+                            <span class="aviro-icon-tile tile-indigo"><i class="bi bi-journal-bookmark-fill"></i></span>
+                        </div>
+                        <div class="aviro-value"><span data-card="courses">-</span> / <span data-card="subjects">-</span></div>
+                        <div class="aviro-subtext">Offered Programs &amp; Catalog</div>
+                        <div class="aviro-progress-track"><div class="aviro-progress-bar" style="width: 88%; background: #6366f1;"></div></div>
+                    </div>
+                </a>
+            </div>
+        }
+    }
+    <div class="col-6 col-lg-3">
+        <a class="text-decoration-none d-block h-100" asp-area="@linkArea" asp-controller="StudentFees" asp-action="Index" asp-route-state="paid">
+            <div class="aviro-card">
+                <div class="d-flex align-items-center justify-content-between mb-1">
+                    <span class="aviro-label">Fee Collected</span>
+                    <span class="aviro-icon-tile tile-emerald"><i class="bi bi-cash-stack"></i></span>
+                </div>
+                <div class="aviro-value text-success" data-card="feeCollected" data-money>-</div>
+                <div class="aviro-subtext">Cleared Receipts (PKR)</div>
+                <div class="aviro-progress-track"><div class="aviro-progress-bar" style="width: 92%; background: #10b981;"></div></div>
+            </div>
+        </a>
+    </div>
+    <div class="col-6 col-lg-3">
+        <a class="text-decoration-none d-block h-100" asp-area="@linkArea" asp-controller="StudentFees" asp-action="Index" asp-route-state="pending">
+            <div class="aviro-card">
+                <div class="d-flex align-items-center justify-content-between mb-1">
+                    <span class="aviro-label">Pending Dues</span>
+                    <span class="aviro-icon-tile tile-coral"><i class="bi bi-exclamation-circle-fill"></i></span>
+                </div>
+                <div class="aviro-value text-warning" data-card="feePending" data-money>-</div>
+                <div class="aviro-subtext">Unpaid Invoices (PKR)</div>
+                <div class="aviro-progress-track"><div class="aviro-progress-bar" style="width: 35%; background: #f97316;"></div></div>
+            </div>
+        </a>
+    </div>
+    @if (isAcc)
+    {
+        <div class="col-6 col-lg-3">
+            <a class="text-decoration-none d-block h-100" asp-area="Accountant" asp-controller="Students" asp-action="Index">
+                <div class="aviro-card">
+                    <div class="d-flex align-items-center justify-content-between mb-1">
+                        <span class="aviro-label">Enrolled Students</span>
+                        <span class="aviro-icon-tile tile-blue"><i class="bi bi-mortarboard"></i></span>
+                    </div>
+                    <div class="aviro-value" data-card="students">-</div>
+                    <div class="aviro-subtext">Accountant Directory</div>
+                    <div class="aviro-progress-track"><div class="aviro-progress-bar" style="width: 90%; background: #0284c7;"></div></div>
+                </div>
+            </a>
+        </div>
+    }
+    else
+    {
+        <div class="col-6 col-lg-3">
+            <a class="text-decoration-none d-block h-100" asp-area="@linkArea" asp-controller="Attendance" asp-action="Index">
+                <div class="aviro-card">
+                    <div class="d-flex align-items-center justify-content-between mb-1">
+                        <span class="aviro-label">Overall Attendance</span>
+                        <span class="aviro-icon-tile tile-amber"><i class="bi bi-calendar-check-fill"></i></span>
+                    </div>
+                    <div class="aviro-value"><span data-card="attendancePct">-</span>%</div>
+                    <div class="aviro-subtext">Average Class Presence</div>
+                    <div class="aviro-progress-track"><div class="aviro-progress-bar" style="width: 80%; background: #f59e0b;"></div></div>
+                </div>
+            </a>
+        </div>
+        @if (mode == "admin")
+        {
+            <div class="col-6 col-lg-3">
+                <a class="text-decoration-none d-block h-100" asp-area="Admin" asp-controller="Admissions" asp-action="Index" asp-route-status="Pending">
+                    <div class="aviro-card">
+                        <div class="d-flex align-items-center justify-content-between mb-1">
+                            <span class="aviro-label">Pending Admissions</span>
+                            <span class="aviro-icon-tile tile-rose"><i class="bi bi-person-plus-fill"></i></span>
+                        </div>
+                        <div class="aviro-value" data-card="pendingAdmissions">-</div>
+                        <div class="aviro-subtext">Awaiting Review</div>
+                        <div class="aviro-progress-track"><div class="aviro-progress-bar" style="width: 55%; background: #f43f5e;"></div></div>
+                    </div>
+                </a>
+            </div>
+        }
+        else
+        {
+            <div class="col-6 col-lg-3">
+                <a class="text-decoration-none d-block h-100" asp-area="HOD" asp-controller="Results" asp-action="Index">
+                    <div class="aviro-card">
+                        <div class="d-flex align-items-center justify-content-between mb-1">
+                            <span class="aviro-label">Upcoming Exams</span>
+                            <span class="aviro-icon-tile tile-rose"><i class="bi bi-award-fill"></i></span>
+                        </div>
+                        <div class="aviro-value" data-card="upcomingExamsCount">-</div>
+                        <div class="aviro-subtext">Scheduled Assessments</div>
+                        <div class="aviro-progress-track"><div class="aviro-progress-bar" style="width: 65%; background: #f43f5e;"></div></div>
+                    </div>
+                </a>
+            </div>
+        }
+    }
+</div>
+
+@if (mode == "admin")
+{
+    <!-- Admission Pipeline Flow Strip (Ultra Compact & Streamlined) -->
+    <div class="card border rounded-4 shadow-sm mb-3">
+        <div class="card-body py-2 px-3">
+            <div class="d-flex align-items-center justify-content-between mb-1.5 flex-wrap gap-2">
+                <div class="d-flex align-items-center gap-2">
+                    <span class="small fw-bold text-uppercase tracking-wider text-muted">
+                        <i class="bi bi-person-lines-fill text-primary me-1"></i>Admission Pipeline &amp; Intake Flow
+                    </span>
+                    <span class="badge rounded-pill bg-warning-subtle text-warning-emphasis border border-warning-subtle px-2 py-0.5" style="font-size: 0.72rem;">
+                        Correction Req: <span data-adm="correctionRequested">0</span>
+                    </span>
+                </div>
+                <a class="btn btn-sm btn-outline-primary rounded-pill px-2.5 py-0.5 fw-semibold" style="font-size: 0.75rem;" asp-area="Admin" asp-controller="Admissions" asp-action="Index">
+                    Open Console &rarr;
+                </a>
+            </div>
+            <div class="row g-1.5 text-center">
+                <div class="col-4 col-md-2">
+                    <a class="text-decoration-none d-block py-1.5 px-2 rounded-3 border bg-body-tertiary transition-all pipeline-step" asp-area="Admin" asp-controller="Admissions" asp-action="Index">
+                        <div class="text-muted text-uppercase fw-semibold" style="font-size: 0.68rem; letter-spacing: 0.02em;">Total Intake</div>
+                        <div class="fs-5 fw-bold text-body lh-1 mt-0.5" data-adm="total">-</div>
+                    </a>
+                </div>
+                <div class="col-4 col-md-2">
+                    <a class="text-decoration-none d-block py-1.5 px-2 rounded-3 border bg-body-tertiary transition-all pipeline-step" asp-area="Admin" asp-controller="Admissions" asp-action="Index" asp-route-status="Pending">
+                        <div class="text-muted text-uppercase fw-semibold" style="font-size: 0.68rem; letter-spacing: 0.02em;">New Intake</div>
+                        <div class="fs-5 fw-bold text-primary lh-1 mt-0.5" data-adm="newApplications">-</div>
+                    </a>
+                </div>
+                <div class="col-4 col-md-2">
+                    <a class="text-decoration-none d-block py-1.5 px-2 rounded-3 border bg-body-tertiary transition-all pipeline-step" asp-area="Admin" asp-controller="Admissions" asp-action="Index" asp-route-status="UnderReview">
+                        <div class="text-muted text-uppercase fw-semibold" style="font-size: 0.68rem; letter-spacing: 0.02em;">Verification</div>
+                        <div class="fs-5 fw-bold text-info lh-1 mt-0.5" data-adm="underReview">-</div>
+                    </a>
+                </div>
+                <div class="col-4 col-md-2">
+                    <a class="text-decoration-none d-block py-1.5 px-2 rounded-3 border bg-body-tertiary transition-all pipeline-step" asp-area="Admin" asp-controller="Admissions" asp-action="Index" asp-route-status="Approved">
+                        <div class="text-muted text-uppercase fw-semibold" style="font-size: 0.68rem; letter-spacing: 0.02em;">Approved</div>
+                        <div class="fs-5 fw-bold text-success lh-1 mt-0.5" data-adm="approved">-</div>
+                    </a>
+                </div>
+                <div class="col-4 col-md-2">
+                    <a class="text-decoration-none d-block py-1.5 px-2 rounded-3 border bg-body-tertiary transition-all pipeline-step" asp-area="Admin" asp-controller="Admissions" asp-action="Index" asp-route-status="Rejected">
+                        <div class="text-muted text-uppercase fw-semibold" style="font-size: 0.68rem; letter-spacing: 0.02em;">Declined</div>
+                        <div class="fs-5 fw-bold text-danger lh-1 mt-0.5" data-adm="rejected">-</div>
+                    </a>
+                </div>
+                <div class="col-4 col-md-2">
+                    <a class="text-decoration-none d-block py-1.5 px-2 rounded-3 border bg-body-tertiary transition-all pipeline-step" asp-area="Admin" asp-controller="Admissions" asp-action="Index" asp-route-status="Enrolled">
+                        <div class="text-muted text-uppercase fw-semibold" style="font-size: 0.68rem; letter-spacing: 0.02em;">Enrolled</div>
+                        <div class="fs-5 fw-bold text-success lh-1 mt-0.5" data-adm="enrolled">-</div>
+                    </a>
+                </div>
+            </div>
+        </div>
+    </div>
+}
+
+<!-- Aviro Interactive Data Analytics Grid -->
+<div class="d-flex align-items-center justify-content-between mb-2.5">
+    <span class="small text-muted fw-bold text-uppercase tracking-wider">
+        <i class="bi bi-graph-up text-primary me-1"></i>Institutional Visual Analytics &amp; Trajectory
+    </span>
+    <span class="badge rounded-pill bg-body-tertiary text-muted border px-2.5 py-1 small">Interactive Visualizations</span>
+</div>
+<div class="row g-3 mb-4">
+    @if (!isAcc)
+    {
+        <div class="col-lg-8">
+            <div class="aviro-chart-card">
+                <div class="aviro-chart-header">
+                    <span class="aviro-chart-title">
+                        <i class="bi bi-graph-up-arrow text-primary"></i>
+                        Student Enrollment &amp; Intake Trajectory
+                    </span>
+                    <div class="aviro-seg-pills">
+                        <button type="button" class="aviro-seg-btn active">Live Trend</button>
+                        <button type="button" class="aviro-seg-btn">Term</button>
+                    </div>
+                </div>
+                <div class="aviro-chart-body">
+                    <div class="chart-box" style="height: 270px;"><canvas id="c_enrollment"></canvas></div>
+                </div>
+            </div>
+        </div>
+        <div class="col-lg-4">
+            <div class="aviro-chart-card">
+                <div class="aviro-chart-header">
+                    <span class="aviro-chart-title">
+                        <i class="bi bi-pie-chart-fill text-warning"></i>
+                        Gender Demographics
+                    </span>
+                </div>
+                <div class="aviro-chart-body">
+                    <div class="chart-box" style="height: 270px;"><canvas id="c_gender"></canvas></div>
+                </div>
+            </div>
+        </div>
+    }
+
+    <!-- Financial Analytics -->
+    <div class="col-lg-6">
+        <div class="aviro-chart-card">
+            <div class="aviro-chart-header">
+                <span class="aviro-chart-title">
+                    <i class="bi bi-wallet2 text-success"></i>
+                    Fee Collection Trend (PKR)
+                </span>
+            </div>
+            <div class="aviro-chart-body">
+                <div class="chart-box" style="height: 240px;"><canvas id="c_fee"></canvas></div>
+            </div>
+        </div>
+    </div>
+    <div class="col-lg-6">
+        <div class="aviro-chart-card">
+            <div class="aviro-chart-header">
+                <span class="aviro-chart-title">
+                    <i class="bi bi-cash-coin text-warning"></i>
+                    Outstanding Dues by Department (PKR)
+                </span>
+            </div>
+            <div class="aviro-chart-body">
+                <div class="chart-box" style="height: 240px;"><canvas id="c_out"></canvas></div>
+            </div>
+        </div>
+    </div>
+
+    @if (!isAcc)
+    {
+        <div class="col-lg-6">
+            <div class="aviro-chart-card">
+                <div class="aviro-chart-header">
+                    <span class="aviro-chart-title">
+                        <i class="bi bi-calendar-range-fill text-success"></i>
+                        Monthly Attendance Trajectory (%)
+                    </span>
+                </div>
+                <div class="aviro-chart-body">
+                    <div class="chart-box" style="height: 240px;"><canvas id="c_att"></canvas></div>
+                </div>
+            </div>
+        </div>
+        <div class="col-lg-6">
+            <div class="aviro-chart-card">
+                <div class="aviro-chart-header">
+                    <span class="aviro-chart-title">
+                        <i class="bi bi-bar-chart-line-fill text-info"></i>
+                        @(mode == "hod" ? "Semester-wise Student Volume" : "Department-wise Student Volume")
+                    </span>
+                </div>
+                <div class="aviro-chart-body">
+                    <div class="chart-box" style="height: 240px;"><canvas id="c_dept"></canvas></div>
+                </div>
+            </div>
+        </div>
+        <div class="col-lg-6">
+            <div class="aviro-chart-card">
+                <div class="aviro-chart-header">
+                    <span class="aviro-chart-title">
+                        <i class="bi bi-award-fill text-danger"></i>
+                        Examination Pass / Fail Performance
+                    </span>
+                </div>
+                <div class="aviro-chart-body">
+                    <div class="chart-box" style="height: 240px;"><canvas id="c_exam"></canvas></div>
+                </div>
+            </div>
+        </div>
+        <div class="col-lg-6">
+            <div class="aviro-chart-card">
+                <div class="aviro-chart-header">
+                    <span class="aviro-chart-title">
+                        <i class="bi bi-mortarboard-fill text-primary"></i>
+                        Subject-wise Performance (Average %)
+                    </span>
+                </div>
+                <div class="aviro-chart-body">
+                    <div class="chart-box" style="height: 240px;"><canvas id="c_subj"></canvas></div>
+                </div>
+            </div>
+        </div>
+        <div class="col-lg-6">
+            <div class="aviro-chart-card">
+                <div class="aviro-chart-header">
+                    <span class="aviro-chart-title">
+                        <i class="bi bi-people-fill text-secondary"></i>
+                        @(mode == "hod" ? "Teacher Subject Workload (Assigned Subjects)" : "Faculty Distribution per Department")
+                    </span>
+                </div>
+                <div class="aviro-chart-body">
+                    <div class="chart-box" style="height: 240px;"><canvas id="c_teach"></canvas></div>
+                </div>
+            </div>
+        </div>
+        <div class="col-lg-6">
+            <div class="aviro-chart-card">
+                <div class="aviro-chart-header">
+                    <span class="aviro-chart-title">
+                        <i class="bi bi-person-check-fill text-primary"></i>
+                        @(mode == "hod" ? "Recent Department Student Intakes" : "Recent Student Intakes")
+                    </span>
+                    <a class="small text-decoration-none" asp-area="@linkArea" asp-controller="Students" asp-action="Index">Full Directory &rarr;</a>
+                </div>
+                <div class="table-responsive">
+                    <table class="table table-hover align-middle mb-0">
+                        <thead><tr><th>Reg No</th><th>Candidate</th><th>Program</th><th>Status</th><th>Date</th><th class="text-center">Action</th></tr></thead>
+                        <tbody id="recentAdm"></tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+
+        <!-- Operational Schedules & Examination Flight -->
+        <div class="col-12 mt-2">
+            <div class="d-flex align-items-center justify-content-between mb-1">
+                <span class="small text-muted fw-bold text-uppercase tracking-wider">
+                    <i class="bi bi-calendar2-range text-primary me-1"></i>Operational Schedules, Examination Flight &amp; Audit Trail
+                </span>
+                <span class="badge rounded-pill bg-body-tertiary text-muted border px-2.5 py-1 small">Dispatch &amp; Operations</span>
+            </div>
+        </div>
+
+        <!-- Department Examination Flight Schedules -->
+        <div class="col-12">
+            <div class="aviro-chart-card">
+                <div class="aviro-chart-header">
+                    <span class="aviro-chart-title">
+                        <i class="bi bi-calendar2-week text-primary"></i>
+                        @(mode == "hod" ? $"Department Examination Schedules ({forcedDeptName})" : "Department-wise Examination Schedules & Assessment Dispatch")
+                    </span>
+                    @if (mode == "hod")
+                    {
+                        <a class="btn btn-sm btn-outline-primary rounded-pill px-3" asp-area="HOD" asp-controller="ExamSchedules" asp-action="Index"><i class="bi bi-calendar-event me-1"></i>Manage Schedules</a>
+                    }
+                    else
+                    {
+                        <a class="btn btn-sm btn-outline-primary rounded-pill px-3" asp-area="Admin" asp-controller="ExamSchedules" asp-action="Index"><i class="bi bi-calendar-event me-1"></i>Open Exam Schedules</a>
+                    }
+                </div>
+                @if (examStatuses.Count == 0)
+                {
+                    <div class="p-4 text-center text-muted small">
+                        @if (mode == "hod")
+                        {
+                            <span>No exam schedule has been created for <strong>@forcedDeptName</strong> yet. <a asp-area="HOD" asp-controller="ExamSchedules" asp-action="Index">Create Department Schedule</a>.</span>
+                        }
+                        else
+                        {
+                            <span>No department examination schedules have been created yet.</span>
+                        }
+                    </div>
+                }
+                else
+                {
+                    <div class="table-responsive">
+                        <table class="table table-hover align-middle mb-0">
+                            <thead>
+                                <tr>
+                                    @if (mode != "hod") { <th>Department</th> }
+                                    <th>Examination</th>
+                                    <th>Papers</th>
+                                    <th>Schedule Created By</th>
+                                    <th>Status</th>
+                                    <th class="text-center">Action</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                            @foreach (var st in examStatuses)
+                            {
+                                var byOther = (mode == "hod" && string.Equals(st.CreatedByRole, "Admin", StringComparison.OrdinalIgnoreCase))
+                                              || (mode == "admin" && string.Equals(st.CreatedByRole, "HOD", StringComparison.OrdinalIgnoreCase));
+                                <tr>
+                                    @if (mode != "hod")
+                                    {
+                                        <td><strong>@st.DepartmentName</strong> <span class="text-muted small">(@st.DepartmentCode)</span></td>
+                                    }
+                                    <td><i class="bi bi-file-earmark-text text-primary me-1.5"></i>@st.ExaminationName</td>
+                                    <td><span class="badge bg-secondary-subtle text-secondary-emphasis rounded-pill">@st.PaperCount paper(s)</span></td>
+                                    <td>
+                                        @if (byOther)
+                                        {
+                                            <span class="badge bg-info-subtle text-info-emphasis rounded-pill"><i class="bi bi-check-circle-fill me-1"></i>By @st.CreatedByRole</span>
+                                        }
+                                        else
+                                        {
+                                            <span class="badge bg-secondary-subtle text-secondary-emphasis rounded-pill">By @st.CreatedByRole</span>
+                                        }
+                                        @if (!string.IsNullOrWhiteSpace(st.CreatedByName))
+                                        {
+                                            <span class="small text-muted ms-1">(@st.CreatedByName)</span>
+                                        }
+                                    </td>
+                                    <td>
+                                        @if (st.IsFullyAnnounced)
+                                        {
+                                            <span class="badge bg-success rounded-pill px-2.5 py-1"><i class="bi bi-megaphone-fill me-1"></i>Announced</span>
+                                        }
+                                        else
+                                        {
+                                            <span class="badge bg-warning text-dark rounded-pill px-2.5 py-1"><i class="bi bi-hourglass-split me-1"></i>Draft (Pending)</span>
+                                        }
+                                    </td>
+                                    <td class="text-end">
+                                        @if (mode == "hod")
+                                        {
+                                            <a class="btn btn-sm btn-outline-primary rounded-pill px-3" asp-area="HOD" asp-controller="ExamSchedules" asp-action="Index" asp-route-examinationId="@st.ExaminationId">View Schedule</a>
+                                        }
+                                        else
+                                        {
+                                            <a class="btn btn-sm btn-outline-primary rounded-pill px-3" asp-area="Admin" asp-controller="ExamSchedules" asp-action="Index" asp-route-examinationId="@st.ExaminationId" asp-route-departmentId="@st.DepartmentId">View Schedule</a>
+                                        }
+                                    </td>
+                                </tr>
+                            }
+                            </tbody>
+                        </table>
+                    </div>
+                }
+            </div>
+        </div>
+
+        <div class="col-12">
+            <div class="aviro-chart-card">
+                <div class="aviro-chart-header">
+                    <span class="aviro-chart-title">
+                        <i class="bi bi-calendar3-range text-warning"></i>
+                        Upcoming Assessment &amp; Examination Dispatch
+                    </span>
+                    <a class="small text-decoration-none" asp-area="@linkArea" asp-controller="Examinations" asp-action="Index">Manage Examinations &rarr;</a>
+                </div>
+                <div class="table-responsive">
+                    <table class="table table-hover align-middle mb-0">
+                        <thead><tr><th>Examination</th><th>Type</th><th>Program</th><th>Dates</th><th>Status</th></tr></thead>
+                        <tbody id="upcomingExams"></tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+        @if (mode == "admin")
+        {
+            <div class="col-12">
+                <div class="aviro-chart-card">
+                    <div class="aviro-chart-header">
+                        <span class="aviro-chart-title">
+                            <i class="bi bi-activity text-info"></i>
+                            Live System Activity &amp; Audit Trail
+                        </span>
+                        <a class="small text-decoration-none" asp-area="Admin" asp-controller="AuditLogs" asp-action="Index">System Logs &rarr;</a>
+                    </div>
+                    <div class="table-responsive">
+                        <table class="table table-hover align-middle mb-0">
+                            <thead><tr><th>Timestamp</th><th>Operator</th><th>Action</th><th>Target Entity</th><th>Details</th></tr></thead>
+                            <tbody id="recentAct"></tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+        }
+    }
+</div>
+
+@section Scripts {
+<script src="~/lib/chartjs/chart.umd.js"></script>
+<script>
+(function () {
+  const url = '@Html.Raw(ViewBag.DataUrl)';
+  const palette = ['#0284c7','#10b981','#f59e0b','#f43f5e','#8b5cf6','#14b8a6','#6366f1','#f97316','#64748b','#ec4899'];
+  const charts = {};
+  const css = (v) => getComputedStyle(document.documentElement).getPropertyValue(v).trim();
+  const fmtExact = (n) => 'Rs ' + Number(n || 0).toLocaleString('en-PK', { maximumFractionDigits: 0 });
+  const fmtCompact = (n) => {
+    const num = Number(n || 0);
+    const abs = Math.abs(num);
+    if (abs >= 1_000_000_000) return (num / 1_000_000_000).toFixed(2).replace(/\.?0+$/, '') + 'B';
+    if (abs >= 1_000_000) return (num / 1_000_000).toFixed(2).replace(/\.?0+$/, '') + 'M';
+    if (abs >= 1_000) return (num / 1_000).toFixed(1).replace(/\.0$/, '') + 'K';
+    return num.toLocaleString('en-PK', { maximumFractionDigits: 0 });
+  };
+  const esc = (s) => String(s ?? '').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+
+  function draw(id, type, labels, datasets, opts) {
+    const el = document.getElementById(id); if (!el) return;
+    charts[id]?.destroy();
+    Chart.defaults.color = css('--muted') || '#94a3b8'; 
+    Chart.defaults.borderColor = css('--border') || 'rgba(0,0,0,0.06)';
+    charts[id] = new Chart(el, { 
+      type, 
+      data: { labels, datasets }, 
+      options: Object.assign({ 
+        responsive: true, 
+        maintainAspectRatio: false, 
+        plugins: { 
+          legend: { 
+            display: ['pie','doughnut'].includes(type) || datasets.length > 1,
+            position: 'bottom',
+            labels: { boxWidth: 12, borderRadius: 3, usePointStyle: true, font: { size: 11 } }
+          } 
+        } 
+      }, opts || {}) 
+    });
+  }
+  const bar = (id, rows, label, color, extra) => draw(id, 'bar', rows.map(r => r.label), [{ label, data: rows.map(r => r.value), backgroundColor: color || palette[0], borderRadius: 8 }], extra);
+  const line = (id, rows, label, color) => draw(id, 'line', rows.map(r => r.label), [{ label, data: rows.map(r => r.value), borderColor: color, backgroundColor: color + '22', fill: true, tension: .35, pointRadius: 3, pointHoverRadius: 6 }]);
+  const pie = (id, rows, type) => draw(id, type || 'doughnut', rows.map(r => r.label), [{ data: rows.map(r => r.value), backgroundColor: palette, borderWidth: 2, borderColor: css('--card') || '#fff' }]);
+
+  async function load() {
+    const qs = new URLSearchParams(new FormData(document.getElementById('filterForm')));
+    for (const [k, v] of [...qs]) if (!v) qs.delete(k);
+    const res = await fetch(url + (url.includes('?') ? '&' : '?') + qs.toString());
+    if (!res.ok) return;
+    const d = await res.json();
+    document.querySelectorAll('[data-card]').forEach(el => {
+      const v = d.cards[el.dataset.card];
+      if (el.hasAttribute('data-money')) {
+        el.textContent = fmtCompact(v);
+        el.setAttribute('title', fmtExact(v));
+        el.setAttribute('data-exact-amount', fmtExact(v));
+        el.style.cursor = 'help';
+        const cardWrap = el.closest('.aviro-card');
+        if (cardWrap) cardWrap.setAttribute('title', fmtExact(v));
+      } else {
+        el.textContent = v ?? '-';
+      }
+    });
+    if (d.admissions) {
+      document.querySelectorAll('[data-adm]').forEach(el => { el.textContent = d.admissions[el.dataset.adm] ?? 0; });
+    }
+    const ex = document.getElementById('upcomingExams');
+    if (ex && d.upcomingExams) {
+      ex.innerHTML = d.upcomingExams.map(e => `<tr><td class="fw-semibold"><i class="bi bi-file-text text-primary me-1.5"></i>${esc(e.name)}</td><td><span class="badge bg-secondary-subtle text-secondary-emphasis rounded-pill">${esc(e.type)}</span></td><td>${esc(e.course)}</td><td>${esc(e.start)} &ndash; ${esc(e.end)}</td><td><span class="badge rounded-pill ${e.isPublished ? 'bg-success text-white' : 'bg-warning text-dark'}">${e.isPublished ? 'Announced' : 'Scheduled'}</span></td></tr>`).join('') || '<tr><td colspan="5" class="text-muted text-center py-3">No upcoming examinations</td></tr>';
+    }
+    bar('c_enrollment', d.enrollment, 'New admissions', palette[0]);
+    pie('c_gender', d.gender);
+    bar('c_dept', d.deptDist, d.isHod ? 'Semester Students' : 'Students', palette[5]);
+    line('c_att', d.attTrend, 'Attendance %', palette[1]);
+    draw('c_exam', 'bar', d.examPerf.map(r => r.label), [
+      { label: 'Average %', data: d.examPerf.map(r => r.avg), backgroundColor: palette[0], borderRadius: 6 },
+      { label: 'Passed', data: d.examPerf.map(r => r.pass), backgroundColor: palette[1], borderRadius: 6 },
+      { label: 'Failed', data: d.examPerf.map(r => r.fail), backgroundColor: palette[3], borderRadius: 6 }]);
+    bar('c_subj', d.subjPerf, 'Average %', palette[4], { indexAxis: 'y' });
+    line('c_fee', d.feeTrend, 'Collected (Rs)', palette[1]);
+    bar('c_out', d.outstanding, 'Outstanding (Rs)', palette[7]);
+    bar('c_teach', d.teacherWorkload || d.teacherPerDept, d.isHod ? 'Assigned Subjects' : 'Teachers', palette[6]);
+    const adm = document.getElementById('recentAdm');
+    if (adm) {
+      const areaPrefix = d.isHod ? 'HOD' : 'Admin';
+      adm.innerHTML = d.recentAdm.map(r => {
+        let statusBadge = '<span class="badge bg-success-subtle text-success">Active</span>';
+        if (r.status === 'StruckOff') statusBadge = '<span class="badge bg-danger-subtle text-danger">Struck Off</span>';
+        else if (r.status === 'Suspended') statusBadge = '<span class="badge bg-warning-subtle text-warning">Suspended</span>';
+        else if (r.status === 'Inactive') statusBadge = '<span class="badge bg-secondary-subtle text-secondary">Inactive</span>';
+        else if (r.status === 'Graduated') statusBadge = '<span class="badge bg-primary-subtle text-primary">Graduated</span>';
+        else if (r.status) statusBadge = `<span class="badge bg-info-subtle text-info">${esc(r.status)}</span>`;
+
+        return `<tr>
+          <td class="fw-semibold"><span class="badge bg-primary-subtle text-primary rounded-pill">${esc(r.registrationNo)}</span></td>
+          <td><div class="fw-semibold">${esc(r.fullName)}</div>${r.rollNo ? `<div class="small text-muted">Roll: ${esc(r.rollNo)}</div>` : ''}</td>
+          <td>${esc(r.course)}</td>
+          <td>${statusBadge}</td>
+          <td class="text-muted small">${esc(r.date)}</td>
+          <td class="text-center">
+            <div class="d-flex justify-content-center gap-1">
+              <a href="/${areaPrefix}/Students/UpdateStatus/${r.id}?returnUrl=/${areaPrefix}" class="btn btn-sm btn-outline-warning rounded-pill px-2 py-0.5" title="Edit Student Status">
+                <i class="bi bi-pencil-square me-1"></i>Status
+              </a>
+              <a href="/${areaPrefix}/Students/Details/${r.id}" class="btn btn-sm btn-outline-primary rounded-pill px-2 py-0.5" title="Student 360 Record">
+                <i class="bi bi-eye"></i>
+              </a>
+            </div>
+          </td>
+        </tr>`;
+      }).join('') || '<tr><td colspan="6" class="text-muted text-center py-3">No admissions yet</td></tr>';
+    }
+    const act = document.getElementById('recentAct');
+    if (act) act.innerHTML = d.recentAct.map(r => `<tr><td class="small text-muted">${new Date((r.at || '').endsWith('Z') ? r.at : r.at + 'Z').toLocaleString()}</td><td class="fw-semibold">${esc(r.userName)}</td><td><span class="badge bg-secondary-subtle text-secondary-emphasis rounded-pill">${esc(r.action)}</span></td><td>${esc(r.entity)}</td><td class="text-muted small">${esc(r.details)}</td></tr>`).join('') || '<tr><td colspan="5" class="text-muted text-center py-3">No activity logged</td></tr>';
+  }
+  document.getElementById('filterForm').addEventListener('submit', e => { e.preventDefault(); load(); });
+  document.getElementById('resetBtn').addEventListener('click', () => { document.getElementById('filterForm').reset(); load(); });
+  window.addEventListener('themechange', load);
+  load();
+})();
+</script>
+}

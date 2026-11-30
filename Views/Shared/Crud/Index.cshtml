@@ -1,0 +1,435 @@
+@model CrudIndexVm
+@using CollegeMS.Models
+@{
+    Layout = "~/Views/Shared/_AdminLayout.cshtml";
+    ViewData["Title"] = Model.Title;
+    string Link(Dictionary<string, string?> extra)
+    {
+        var d = new RouteValueDictionary { ["area"] = Model.Area };
+        foreach (var kv in Model.Query) if (!string.IsNullOrEmpty(kv.Value)) d[kv.Key] = kv.Value;
+        foreach (var kv in extra) { if (kv.Value == null) d.Remove(kv.Key); else d[kv.Key] = kv.Value; }
+        return Url.Action("Index", Model.Controller, d)!;
+    }
+    bool Show(RowAction a, CrudRow row)
+    {
+        if (a.WhenKey == null || a.WhenValue == null) return true;
+        var i = Model.ColumnKeys.IndexOf(a.WhenKey);
+        if (i < 0) return true;
+        var v = row.Cells[i];
+        return a.WhenValue.StartsWith("!") ? v != a.WhenValue[1..] : v == a.WhenValue;
+    }
+    var currentUrl = Context.Request.Path + Context.Request.QueryString;
+    var clearFilterDict = new RouteValueDictionary { ["area"] = Model.Area };
+    foreach (var kv in Model.Query)
+    {
+        if (!string.IsNullOrEmpty(kv.Value) && kv.Key is not ("q" or "focusedStudentId" or "page"))
+            clearFilterDict[kv.Key] = kv.Value;
+    }
+    var clearFocusHref = Url.Action("Index", Model.Controller, clearFilterDict)!;
+}
+<div class="page-head">
+    <h1>@Model.Title <span class="badge bg-secondary-subtle text-secondary-emphasis fs-6">@Model.Total</span></h1>
+    <div class="d-flex flex-wrap gap-2">
+        @foreach (var t in Model.ToolbarActions)
+        {
+            if (t.Post)
+            {
+                <form method="post" class="d-inline" asp-area="@Model.Area" asp-controller="@(t.Controller ?? Model.Controller)" asp-action="@t.Action" data-confirm="@t.Confirm">@foreach (var q in Model.Query) { if (!string.IsNullOrEmpty(q.Value)) { <input type="hidden" name="@q.Key" value="@q.Value" /> } }<button class="btn btn-sm @t.Css"><i class="bi @t.Icon me-1"></i>@t.Label</button></form>
+            }
+            else
+            {
+                <a class="btn btn-sm @t.Css" asp-area="@Model.Area" asp-controller="@(t.Controller ?? Model.Controller)" asp-action="@t.Action"><i class="bi @t.Icon me-1"></i>@t.Label</a>
+            }
+        }
+        <a class="btn btn-sm btn-outline-success" href="@Link(new() { ["export"] = "xlsx", ["page"] = null })"><i class="bi bi-file-earmark-excel me-1"></i>Excel</a>
+        <a class="btn btn-sm btn-outline-danger" href="@Link(new() { ["export"] = "pdf", ["page"] = null })"><i class="bi bi-file-earmark-pdf me-1"></i>PDF</a>
+        @if (Model.Query.GetValueOrDefault("deleted") == "true")
+        {
+            <a class="btn btn-sm btn-outline-primary" href="@Link(new() { ["deleted"] = null, ["page"] = null })"><i class="bi bi-arrow-left me-1"></i>Active records</a>
+        }
+        else
+        {
+            <a class="btn btn-sm btn-outline-secondary" href="@Link(new() { ["deleted"] = "true", ["page"] = null })"><i class="bi bi-trash3 me-1"></i>Recently Deleted</a>
+        }
+        @if (Model.CanCreate) { <a class="btn btn-sm btn-primary" asp-area="@Model.Area" asp-controller="@Model.Controller" asp-action="Create"><i class="bi bi-plus-lg me-1"></i>Add new</a> }
+    </div>
+</div>
+
+<div class="card mb-3 no-print">
+    <div class="card-body py-3">
+        <form method="get" class="row g-2 align-items-end" asp-area="@Model.Area" asp-controller="@Model.Controller" asp-action="Index">
+            <div class="col-12 col-md-4 position-relative">
+                <label class="form-label small text-muted mb-1">Search</label>
+                @{
+                    var useStudentAuto = Model.Controller is "Students" or "Results" or "Marks" or "Attendance" or "StudentFees" or "Payments" or "Enrollments" or "Scholarships" or "BookIssues";
+                    var isStudentsCtrl = Model.Controller == "Students";
+                }
+                <div class="input-group">
+                    <span class="input-group-text"><i class="bi bi-search"></i></span>
+                    <input class="form-control" name="q" value="@Model.Q" placeholder="@(isStudentsCtrl ? "Type student Name (A, Ab, Abd) or Registration / Roll No..." : Model.SearchPlaceholder)"
+                           data-student-autocomplete="@(useStudentAuto ? "true" : "false")"
+                           data-focus-student="@(isStudentsCtrl ? "true" : "false")"
+                           data-dept-id="@Model.Query.GetValueOrDefault("DepartmentId")"
+                           data-sem-id="@Model.Query.GetValueOrDefault("SemesterId")"
+                           autocomplete="off" />
+                </div>
+            </div>
+            @if (Model.HasDateFilter)
+            {
+                <div class="col-6 col-md-2">
+                    <label class="form-label small text-muted mb-1">Date</label>
+                    <input class="form-control" type="date" name="date" value="@Model.DateFilter" />
+                </div>
+            }
+            @foreach (var f in Model.Filters)
+            {
+                <div class="col-6 col-md-2">
+                    <label class="form-label small text-muted mb-1">@f.Label</label>
+                    @if ((f.Options.Count > 12 && f.Name != "SemesterId") || f.Name is "TeacherId" or "SubjectId")
+                    {
+                        <partial name="_SearchSelect" model="@(new CollegeMS.Services.SearchSelectVm { Name = f.Name, Id = "crudf_" + f.Name, AllLabel = "All", Selected = Model.Query.GetValueOrDefault(f.Name), Options = f.Options.Select(o => (o.Value, o.Text)).ToList() })" />
+                    }
+                    else
+                    {
+                    <select class="form-select" name="@f.Name" data-autosubmit>
+                        <option value="">All @f.Label</option>
+                        @foreach (var o in f.Options.Where(o => !string.IsNullOrEmpty(o.Value))) { <option value="@o.Value" selected="@(Model.Query.GetValueOrDefault(f.Name) == o.Value)">@o.Text</option> }
+                    </select>
+                    }
+                </div>
+            }
+            <div class="col-auto">
+                <button class="btn btn-primary" data-keep><i class="bi bi-funnel me-1"></i>Filter</button>
+                <a class="btn btn-outline-secondary" asp-area="@Model.Area" asp-controller="@Model.Controller" asp-action="Index">Reset</a>
+            </div>
+        </form>
+    </div>
+</div>
+
+@if (Model.FocusedStudentProfile != null)
+{
+    var fp = Model.FocusedStudentProfile;
+    var st = fp.Student;
+    var totalAtt = fp.AttendanceBySubject.Sum(a => a.Total);
+    var totalPres = fp.AttendanceBySubject.Sum(a => a.Present);
+    var attPct = totalAtt == 0 ? 0 : Math.Round(totalPres * 100.0 / totalAtt, 1);
+    var feeBal = fp.Invoices.Sum(i => i.Balance);
+    var latestRes = fp.Results.OrderByDescending(r => r.Id).FirstOrDefault();
+    <div class="card border-primary shadow-sm mb-3">
+        <div class="card-header bg-primary text-white d-flex flex-wrap justify-content-between align-items-center gap-2">
+            <div>
+                <i class="bi bi-person-vcard-fill me-2"></i><strong>Selected Student Profile — @st.FullName</strong>
+                <span class="badge bg-light text-dark font-monospace ms-2">@(st.RegistrationNo ?? st.RollNo)</span>
+            </div>
+            <div class="d-flex flex-wrap gap-2">
+                <a class="btn btn-sm btn-warning fw-bold text-dark shadow-sm" asp-area="@Model.Area" asp-controller="Students" asp-action="Details" asp-route-id="@st.Id" asp-route-returnUrl="@currentUrl">
+                    <i class="bi bi-person-lines-fill me-1"></i>View Complete Record
+                </a>
+                @if (User.IsInRole(Roles.Admin))
+                {
+                    <form method="post" class="d-inline" asp-area="@Model.Area" asp-controller="Students" asp-action="ResetPassword" asp-route-id="@st.Id" data-confirm="Reset this student's password to the default (@AccountProvisioner.DefaultPassword)?">
+                        @Html.AntiForgeryToken()
+                        <input type="hidden" name="returnUrl" value="@currentUrl" />
+                        <button type="submit" class="btn btn-sm btn-warning text-dark fw-semibold shadow-sm">
+                            <i class="bi bi-key me-1"></i>Reset Password
+                        </button>
+                    </form>
+                }
+                @if (Model.CanEdit)
+                {
+                    <a class="btn btn-sm btn-light" asp-area="@Model.Area" asp-controller="Students" asp-action="Edit" asp-route-id="@st.Id" asp-route-returnUrl="@currentUrl">
+                        <i class="bi bi-pencil me-1"></i>Edit
+                    </a>
+                }
+                @if (Model.CanDelete)
+                {
+                    <form method="post" class="d-inline" asp-area="@Model.Area" asp-controller="Students" asp-action="Delete" asp-route-id="@st.Id" data-confirm="Are you sure you want to delete student '@st.FullName'? You can restore this record anytime from Recently Deleted.">
+                        @Html.AntiForgeryToken()
+                        <input type="hidden" name="returnUrl" value="@currentUrl" />
+                        <button type="submit" class="btn btn-sm btn-danger shadow-sm" title="Delete Student">
+                            <i class="bi bi-trash me-1"></i>Delete
+                        </button>
+                    </form>
+                }
+                <a class="btn btn-sm btn-outline-light" href="@clearFocusHref">
+                    <i class="bi bi-x-circle me-1"></i>Clear Selection
+                </a>
+            </div>
+        </div>
+        <div class="card-body">
+            <div class="row g-3 align-items-center">
+                <div class="col-md-6 d-flex align-items-center gap-3">
+                    @if (!string.IsNullOrEmpty(st.Photo))
+                    {
+                        <img src="@st.Photo" class="rounded-circle shadow-sm" style="width:64px;height:64px;object-fit:cover" alt="@st.FullName" />
+                    }
+                    else
+                    {
+                        <div class="rounded-circle bg-primary-subtle text-primary d-flex align-items-center justify-content-center fw-bold fs-3" style="width:64px;height:64px;">
+                            @(string.IsNullOrEmpty(st.FullName) ? "S" : st.FullName[..1].ToUpper())
+                        </div>
+                    }
+                    <div>
+                        <h4 class="fw-bold mb-1">
+                            @st.FullName
+                            <span class="badge @(st.Status == PersonStatus.Active ? "text-bg-success" : "text-bg-danger") fs-6 ms-1">@st.Status</span>
+                        </h4>
+                        <div class="text-muted small">
+                            S/D of <strong>@st.FatherName</strong> &middot;
+                            Roll No: <strong class="font-monospace">@(st.RollNo ?? "-")</strong> &middot;
+                            Reg No: <strong class="font-monospace">@(st.RegistrationNo ?? "-")</strong>
+                        </div>
+                        <div class="small mt-1">
+                            <span class="badge bg-info-subtle text-info-emphasis">@(st.Department?.Name ?? "-")</span>
+                            <span class="badge bg-secondary-subtle text-secondary-emphasis">@(st.Course?.Name ?? "-")</span>
+                            <span class="badge bg-primary-subtle text-primary-emphasis">@(st.Semester?.Name ?? "-")</span>
+                            @if (st.AcademicSession != null)
+                            {
+                                <span class="badge bg-secondary-subtle text-secondary-emphasis">Session @st.AcademicSession.Name</span>
+                            }
+                        </div>
+                    </div>
+                </div>
+                <div class="col-md-6">
+                    <div class="row g-2 text-center">
+                        <div class="col-6 col-sm-3">
+                            <div class="p-2 rounded border bg-body-tertiary">
+                                <div class="small text-muted">Enrolled</div>
+                                <div class="fw-bold fs-5">@fp.Enrollments.Count <small class="fs-6 fw-normal">Subs</small></div>
+                            </div>
+                        </div>
+                        <div class="col-6 col-sm-3">
+                            <div class="p-2 rounded border bg-body-tertiary">
+                                <div class="small text-muted">Attendance</div>
+                                <div class="fw-bold fs-5 @(attPct >= 75 ? "text-success" : "text-warning")">@attPct%</div>
+                            </div>
+                        </div>
+                        <div class="col-6 col-sm-3">
+                            <div class="p-2 rounded border bg-body-tertiary">
+                                <div class="small text-muted">Latest CGPA</div>
+                                <div class="fw-bold fs-5 text-primary">@(latestRes != null ? latestRes.Cgpa.ToString("0.00") : "-")</div>
+                            </div>
+                        </div>
+                        <div class="col-6 col-sm-3">
+                            <div class="p-2 rounded border bg-body-tertiary" title="@MoneyFormatter.Exact(feeBal)">
+                                <div class="small text-muted">Fee Balance</div>
+                                <div class="fw-bold fs-5 @(feeBal > 0 ? "text-danger" : "text-success")">@MoneyFormatter.Compact(feeBal)</div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+}
+
+@{ var bulkOn = Model.CanDelete && Model.Query.GetValueOrDefault("deleted") != "true"; }
+<div class="card">
+    @if (bulkOn && Model.Rows.Count > 0) { <div class="card-header py-1 small text-muted no-print"><i class="bi bi-hand-index me-1"></i>Tip: hold <kbd>Ctrl</kbd> and click rows to select several, <kbd>Shift</kbd> for a range - then press <b>Delete selected</b>.</div> }
+    <div class="d-md-none px-3 py-1 bg-body-tertiary border-bottom small text-muted d-flex justify-content-between align-items-center">
+        <span><i class="bi bi-arrow-left-right me-1 text-primary"></i>Scroll horizontally for all details</span>
+        <span class="badge bg-secondary-subtle text-secondary-emphasis">@Model.Total records</span>
+    </div>
+    <div class="table-responsive">
+        <table class="table table-hover align-middle crud-main-table">
+            <thead>
+                <tr>
+                    @if (bulkOn) { <th style="width:34px"><input type="checkbox" class="form-check-input bulk-all" title="Select all on this page" /></th> }
+                    <th>#</th>
+                    @for (int i = 0; i < Model.ColumnNames.Count; i++)
+                    {
+                        var key = Model.ColumnKeys[i];
+                        var nextDir = Model.Sort == key && Model.Dir == "asc" ? "desc" : "asc";
+                        <th><a href="@Link(new() { ["sort"] = key, ["dir"] = nextDir, ["page"] = null })">@Model.ColumnNames[i] @if (Model.Sort == key) { <i class="bi bi-caret-@(Model.Dir == "asc" ? "up" : "down")-fill small"></i> }</a></th>
+                    }
+                    <th class="text-center">Actions</th>
+                </tr>
+            </thead>
+            <tbody id="crud-tbody">
+                @if (Model.Rows.Count == 0)
+                {
+                    <tr><td colspan="@(Model.ColumnNames.Count + 2 + (bulkOn ? 1 : 0))" class="text-center text-muted py-5"><i class="bi bi-inbox fs-3 d-block mb-1"></i>No records found.</td></tr>
+                }
+                @{ int n = (Model.Page - 1) * Model.PageSize; }
+                @foreach (var row in Model.Rows)
+                {
+                    n++;
+                    <tr data-row-id="@row.Id" data-bulk-id="@(bulkOn && row.CanDeleteRow ? row.Id.ToString() : null)">
+                        @if (bulkOn) { <td>@if (row.CanDeleteRow) { <input type="checkbox" class="form-check-input bulk-chk" /> }</td> }
+                        <td class="text-muted row-index-cell">@n</td>
+                        @for (int i = 0; i < row.Cells.Count; i++)
+                        {
+                            <td>
+                                @if (i == 0 && !string.IsNullOrEmpty(row.Image)) { <img class="thumb" src="@row.Image" alt="" /> }
+                                @{ var cell = row.Cells[i]; }
+                                @if (cell is "Active" or "Paid" or "Approved" or "Present" or "Yes" or "Published") { <span class="badge text-bg-success">@cell</span> }
+                                else if (cell is "No") { <span class="badge text-bg-secondary">@cell</span> }
+                                else if (cell is "StruckOff" or "Struck Off" or "Struck Off (10+ Days Absent)" or "Inactive" or "Unpaid" or "Rejected" or "Absent" or "Suspended" or "F") { <span class="badge text-bg-danger">@cell</span> }
+                                else if (cell is "Pending" or "Partial" or "Leave" or "OnLeave") { <span class="badge text-bg-warning">@cell</span> }
+                                else { @cell }
+                            </td>
+                        }
+                        <td class="text-center row-actions">
+                            @if (Model.Query.GetValueOrDefault("deleted") == "true")
+                            {
+                                <form method="post" class="d-inline" asp-area="@Model.Area" asp-controller="@Model.Controller" asp-action="Restore" asp-route-id="@row.Id" data-confirm="Restore this record?"><input type="hidden" name="returnUrl" value="@currentUrl" />@foreach (var q in Model.Query) { if (!string.IsNullOrEmpty(q.Value)) { <input type="hidden" name="@q.Key" value="@q.Value" /> } }<button class="btn btn-sm btn-outline-success" title="Restore"><i class="bi bi-arrow-counterclockwise"></i> <span class="d-none d-xl-inline">Restore</span></button></form>
+                            }
+                            @foreach (var a in Model.RowActions.Where(a => Show(a, row) && Model.Query.GetValueOrDefault("deleted") != "true"))
+                            {
+                                var ctl = a.Controller ?? Model.Controller;
+                                if (a.Action == "UpdateStatus" && row.StudentStatus != null)
+                                {
+                                    <form method="post" class="d-inline-flex align-items-center gap-1" asp-area="@Model.Area" asp-controller="@ctl" asp-action="UpdateStatus">
+                                        @Html.AntiForgeryToken()
+                                        <input type="hidden" name="id" value="@row.Id" />
+                                        <input type="hidden" name="returnUrl" value="@currentUrl" />
+                                        @foreach (var q in Model.Query) { if (!string.IsNullOrEmpty(q.Value)) { <input type="hidden" name="@q.Key" value="@q.Value" /> } }
+                                        <select class="form-select form-select-sm" name="status" title="Update student status" style="min-width: 125px">
+                                            @foreach (var status in Enum.GetValues<PersonStatus>().Where(s => s != PersonStatus.Graduated))
+                                            {
+                                                <option value="@status" selected="@(status.ToString() == row.StudentStatus)">@status</option>
+                                            }
+                                        </select>
+                                        <button class="btn btn-sm @a.Css" type="submit" title="Save student status"><i class="bi bi-check2"></i><span class="d-none d-xl-inline ms-1">Save</span></button>
+                                    </form>
+                                }
+                                else if (a.Post)
+                                {
+                                    <form method="post" asp-area="@Model.Area" asp-controller="@ctl" asp-action="@a.Action" asp-route-id="@row.Id" data-confirm="@a.Confirm"><input type="hidden" name="returnUrl" value="@currentUrl" />@foreach (var q in Model.Query) { if (!string.IsNullOrEmpty(q.Value)) { <input type="hidden" name="@q.Key" value="@q.Value" /> } }<button class="btn btn-sm @a.Css" title="@a.Label"><i class="bi @a.Icon"></i> <span>@a.Label</span></button></form>
+                                }
+                                else
+                                {
+                                    var rv = new RouteValueDictionary { [a.IdParam] = row.Id, ["area"] = Model.Area };
+                                    <a class="btn btn-sm @a.Css" title="@a.Label" href="@Url.Action(a.Action, ctl, rv)"><i class="bi @a.Icon"></i> <span>@a.Label</span></a>
+                                }
+                            }
+                            @if (Model.Query.GetValueOrDefault("deleted") != "true")
+                            {
+                                if (Model.Controller == "Students")
+                                {
+                                    <a class="btn btn-sm btn-primary" title="View Complete Record" asp-area="@Model.Area" asp-controller="@Model.Controller" asp-action="Details" asp-route-id="@row.Id" asp-route-returnUrl="@currentUrl">
+                                        <i class="bi bi-person-lines-fill me-1"></i>View Complete Record
+                                    </a>
+                                }
+                                else
+                                {
+                                    <a class="btn btn-sm btn-outline-secondary" title="Details" asp-area="@Model.Area" asp-controller="@Model.Controller" asp-action="Details" asp-route-id="@row.Id" asp-route-returnUrl="@currentUrl"><i class="bi bi-eye"></i></a>
+                                }
+                                @if (Model.CanEdit && row.CanEditRow) { <a class="btn btn-sm btn-outline-primary" title="Edit" asp-area="@Model.Area" asp-controller="@Model.Controller" asp-action="Edit" asp-route-id="@row.Id" asp-route-returnUrl="@currentUrl"><i class="bi bi-pencil"></i></a> }
+                                @if (Model.CanDelete && row.CanDeleteRow) { <form method="post" asp-area="@Model.Area" asp-controller="@Model.Controller" asp-action="Delete" asp-route-id="@row.Id" data-confirm="Delete this record? You can restore it from Recently Deleted."><input type="hidden" name="returnUrl" value="@currentUrl" />@foreach (var q in Model.Query) { if (!string.IsNullOrEmpty(q.Value)) { <input type="hidden" name="@q.Key" value="@q.Value" /> } }<button class="btn btn-sm btn-outline-danger" title="Delete"><i class="bi bi-trash"></i></button></form> }
+                            }
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+    @if (Model.Controller == "Students" || Model.Controller == "Enrollments" || Model.Controller == "Subjects")
+    {
+        var isEnrollment = Model.Controller == "Enrollments";
+        var isSubjects = Model.Controller == "Subjects";
+        var entityNoun = isSubjects ? "subjects" : (isEnrollment ? "enrolled students" : "student records");
+        var buttonNoun = isSubjects ? "Subjects" : (isEnrollment ? "Enrolled Students" : "Students");
+        <div class="card-footer d-flex flex-column flex-sm-row justify-content-between align-items-center gap-2 py-3">
+            <small class="text-muted">
+                Showing <strong id="crud-shown-count">@Model.Rows.Count</strong> of <strong>@Model.Total</strong> @entityNoun
+            </small>
+            @if (Model.Page < Model.Pages)
+            {
+                <div class="d-flex align-items-center gap-2">
+                    <button type="button" class="btn btn-primary btn-sm px-4" id="crud-load-more-btn"
+                            data-next-page="@(Model.Page + 1)"
+                            data-total-pages="@Model.Pages"
+                            data-button-noun="@buttonNoun"
+                            data-base-url="@Link(new() { ["page"] = "__PAGE__" })">
+                        <span class="spinner-border spinner-border-sm me-1 d-none" id="crud-load-more-spinner" role="status" aria-hidden="true"></span>
+                        <i class="bi bi-arrow-down-circle me-1" id="crud-load-more-icon"></i>
+                        <span id="crud-load-more-text">Load More @buttonNoun</span>
+                    </button>
+                </div>
+            }
+            <small class="text-muted @(Model.Page < Model.Pages ? "d-none" : "")" id="crud-no-more-msg">
+                <i class="bi bi-check2-all text-success me-1"></i>All @Model.Total @entityNoun displayed &mdash; no more records available.
+            </small>
+        </div>
+        <script>
+            (function () {
+                var btn = document.getElementById('crud-load-more-btn');
+                if (!btn) return;
+                var tbody = document.getElementById('crud-tbody');
+                var shownEl = document.getElementById('crud-shown-count');
+                var spinner = document.getElementById('crud-load-more-spinner');
+                var icon = document.getElementById('crud-load-more-icon');
+                var textEl = document.getElementById('crud-load-more-text');
+                var noMoreEl = document.getElementById('crud-no-more-msg');
+                var bNoun = btn.getAttribute('data-button-noun') || 'Students';
+
+                btn.addEventListener('click', async function () {
+                    var nextPage = parseInt(btn.getAttribute('data-next-page'), 10);
+                    var totalPages = parseInt(btn.getAttribute('data-total-pages'), 10);
+                    if (!nextPage || nextPage > totalPages) return;
+
+                    btn.disabled = true;
+                    if (spinner) spinner.classList.remove('d-none');
+                    if (icon) icon.classList.add('d-none');
+                    if (textEl) textEl.textContent = 'Loading more ' + bNoun.toLowerCase() + '...';
+
+                    try {
+                        var url = btn.getAttribute('data-base-url').replace('__PAGE__', String(nextPage));
+                        var res = await fetch(url, { credentials: 'same-origin' });
+                        if (res.ok) {
+                            var html = await res.text();
+                            var doc = new DOMParser().parseFromString(html, 'text/html');
+                            var newRows = doc.querySelectorAll('#crud-tbody tr[data-row-id]');
+                            var existingIds = new Set(Array.from(tbody.querySelectorAll('tr[data-row-id]')).map(function (r) { return r.getAttribute('data-row-id'); }));
+                            var currentCount = existingIds.size;
+
+                            newRows.forEach(function (tr) {
+                                var rid = tr.getAttribute('data-row-id');
+                                if (rid && !existingIds.has(rid)) {
+                                    existingIds.add(rid);
+                                    currentCount++;
+                                    var idxCell = tr.querySelector('.row-index-cell');
+                                    if (idxCell) idxCell.textContent = String(currentCount);
+                                    tbody.appendChild(tr);
+                                }
+                            });
+
+                            if (shownEl) shownEl.textContent = String(currentCount);
+                            if (nextPage >= totalPages) {
+                                btn.classList.add('d-none');
+                                if (noMoreEl) noMoreEl.classList.remove('d-none');
+                            } else {
+                                btn.setAttribute('data-next-page', String(nextPage + 1));
+                            }
+                        }
+                    } catch (_) {
+                    } finally {
+                        btn.disabled = false;
+                        if (spinner) spinner.classList.add('d-none');
+                        if (icon) icon.classList.remove('d-none');
+                        if (textEl) textEl.textContent = 'Load More ' + bNoun;
+                    }
+                });
+            })();
+        </script>
+    }
+    else if (Model.Pages > 1)
+    {
+        <div class="card-footer d-flex justify-content-between align-items-center">
+            <small class="text-muted">Page @Model.Page of @Model.Pages</small>
+            <ul class="pagination pagination-sm mb-0">
+                <li class="page-item @(Model.Page == 1 ? "disabled" : "")"><a class="page-link" href="@Link(new() { ["page"] = (Model.Page - 1).ToString() })">&laquo;</a></li>
+                @for (int p = Math.Max(1, Model.Page - 2); p <= Math.Min(Model.Pages, Model.Page + 2); p++)
+                {
+                    <li class="page-item @(p == Model.Page ? "active" : "")"><a class="page-link" href="@Link(new() { ["page"] = p.ToString() })">@p</a></li>
+                }
+                <li class="page-item @(Model.Page == Model.Pages ? "disabled" : "")"><a class="page-link" href="@Link(new() { ["page"] = (Model.Page + 1).ToString() })">&raquo;</a></li>
+            </ul>
+        </div>
+    }
+</div>
+@if (bulkOn && Model.Rows.Count > 0)
+{
+    @await Html.PartialAsync("~/Views/Shared/_BulkBar.cshtml", new CollegeMS.ViewModels.BulkBarVm { Area = Model.Area, Controller = Model.Controller, Noun = "records", Hidden = Model.Query.Where(q => !string.IsNullOrEmpty(q.Value)).ToDictionary(q => q.Key, q => q.Value!) })
+}

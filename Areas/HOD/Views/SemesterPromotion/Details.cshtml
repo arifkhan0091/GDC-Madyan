@@ -1,0 +1,204 @@
+@using CollegeMS.Models
+@model SemesterPromotionRequest
+@{
+    ViewData["Title"] = $"Promotion Request #{Model.Id}";
+    Layout = "~/Views/Shared/_AdminLayout.cshtml";
+}
+
+<div class="container-fluid px-0">
+    <div class="d-flex flex-wrap align-items-center justify-content-between gap-3 mb-4">
+        <div>
+            <nav aria-label="breadcrumb">
+                <ol class="breadcrumb mb-1 small">
+                    <li class="breadcrumb-item"><a asp-area="HOD" asp-controller="Dashboard" asp-action="Index">Dashboard</a></li>
+                    <li class="breadcrumb-item"><a asp-area="HOD" asp-controller="SemesterPromotion" asp-action="Index">Semester Promotion</a></li>
+                    <li class="breadcrumb-item"><a asp-area="HOD" asp-controller="SemesterPromotion" asp-action="History">History</a></li>
+                    <li class="breadcrumb-item active" aria-current="page">Request #@Model.Id</li>
+                </ol>
+            </nav>
+            <h3 class="fw-bold mb-0 text-body">
+                <i class="bi bi-file-earmark-text me-2 text-primary"></i>Promotion Request Details #@Model.Id
+            </h3>
+        </div>
+        <div class="d-flex align-items-center gap-2">
+            <a asp-action="History" class="btn btn-outline-secondary">
+                <i class="bi bi-arrow-left me-1"></i> Back to History
+            </a>
+        </div>
+    </div>
+
+    <!-- Status Banner -->
+    <div class="card border-0 shadow-sm rounded-3 mb-4">
+        <div class="card-body p-4">
+            <div class="d-flex flex-wrap align-items-center justify-content-between gap-3">
+                <div class="d-flex align-items-center gap-3">
+                    <div class="rounded-circle p-3 @(Model.Status == PromotionRequestStatus.Approved ? "bg-success-subtle text-success" : (Model.Status == PromotionRequestStatus.Rejected ? "bg-danger-subtle text-danger" : "bg-warning-subtle text-warning"))">
+                        <i class="bi @(Model.Status == PromotionRequestStatus.Approved ? "bi-check-circle-fill fs-2" : (Model.Status == PromotionRequestStatus.Rejected ? "bi-x-circle-fill fs-2" : "bi-hourglass-split fs-2"))"></i>
+                    </div>
+                    <div>
+                        <div class="small text-muted text-uppercase fw-semibold">Request Status</div>
+                        <h4 class="fw-bold mb-1">
+                            @switch (Model.Status)
+                            {
+                                case PromotionRequestStatus.Pending:
+                                    <span class="text-warning">Pending Admin Review</span>
+                                    break;
+                                case PromotionRequestStatus.Approved:
+                                    <span class="text-success">Approved by Admin (@Model.PromotedCount Students Promoted)</span>
+                                    break;
+                                case PromotionRequestStatus.Rejected:
+                                    <span class="text-danger">Rejected by Admin</span>
+                                    break;
+                            }
+                        </h4>
+                        <div class="small text-muted">
+                            Submitted on @Model.RequestedAt.ToLocalTime().ToString("f") by @Model.RequestedByName
+                        </div>
+                    </div>
+                </div>
+
+                @if (Model.ReviewedAt.HasValue)
+                {
+                    <div class="text-md-end">
+                        <div class="small text-muted">Reviewed By</div>
+                        <div class="fw-bold">@Model.ReviewedByName</div>
+                        <div class="small text-muted">@Model.ReviewedAt.Value.ToLocalTime().ToString("g")</div>
+                    </div>
+                }
+            </div>
+
+            @if (Model.Status == PromotionRequestStatus.Rejected && !string.IsNullOrEmpty(Model.RejectionReason))
+            {
+                <div class="alert alert-danger border-0 rounded-3 mt-3 mb-0">
+                    <div class="fw-bold mb-1"><i class="bi bi-exclamation-triangle-fill me-1"></i> Reason for Rejection:</div>
+                    <div>@Model.RejectionReason</div>
+                </div>
+            }
+        </div>
+    </div>
+
+    <!-- Details Grid -->
+    <div class="row g-3 mb-4">
+        <div class="col-md-3">
+            <div class="card border-0 shadow-sm rounded-3 p-3 h-100">
+                <div class="text-muted small">Department</div>
+                <div class="fw-bold fs-6">@Model.Department?.Name</div>
+            </div>
+        </div>
+        <div class="col-md-3">
+            <div class="card border-0 shadow-sm rounded-3 p-3 h-100">
+                <div class="text-muted small">Academic Session</div>
+                <div class="fw-bold fs-6">@Model.AcademicSession?.Name</div>
+            </div>
+        </div>
+        <div class="col-md-3">
+            <div class="card border-0 shadow-sm rounded-3 p-3 h-100">
+                <div class="text-muted small">Transition</div>
+                <div class="fw-bold fs-6 text-primary">@Model.CurrentSemester?.Name &rarr; @Model.TargetSemester?.Name</div>
+            </div>
+        </div>
+        <div class="col-md-3">
+            <div class="card border-0 shadow-sm rounded-3 p-3 h-100">
+                <div class="text-muted small">Eligible / Selected</div>
+                <div class="fw-bold fs-6">@Model.EligibleCount / @Model.TotalStudents</div>
+            </div>
+        </div>
+    </div>
+
+    @if (!string.IsNullOrEmpty(Model.Notes))
+    {
+        <div class="card border-0 shadow-sm rounded-3 mb-4">
+            <div class="card-body p-3">
+                <div class="small fw-bold text-muted mb-1">HOD Remarks / Notes:</div>
+                <div>@Model.Notes</div>
+            </div>
+        </div>
+    }
+
+    <!-- Students in this Request -->
+    <div class="card border-0 shadow-sm rounded-3">
+        <div class="card-header bg-transparent border-bottom p-3">
+            <h5 class="fw-bold mb-0">Student Evaluation Roster (@Model.Students.Count)</h5>
+        </div>
+        <div class="table-responsive">
+            <table class="table table-hover align-middle mb-0">
+                <thead class="table-light small text-uppercase">
+                    <tr>
+                        <th>Roll No</th>
+                        <th>Student Name</th>
+                        <th>Eligibility</th>
+                        <th>Included for Promotion</th>
+                        <th>Passed / Total</th>
+                        <th>Failed</th>
+                        <th>CGPA / GPA</th>
+                        <th>Remarks</th>
+                        <th>Promotion Outcome</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var s in Model.Students)
+                    {
+                        <tr>
+                            <td class="fw-bold">@s.Student?.RollNo</td>
+                            <td>
+                                <div class="fw-semibold">@s.Student?.FullName</div>
+                                <div class="small text-muted">Reg: @s.Student?.RegistrationNo</div>
+                            </td>
+                            <td>
+                                @switch (s.Eligibility)
+                                {
+                                    case StudentPromotionEligibility.Eligible:
+                                        <span class="badge text-bg-success">Eligible</span>
+                                        break;
+                                    case StudentPromotionEligibility.OnHold:
+                                        <span class="badge text-bg-warning text-dark">On Hold</span>
+                                        break;
+                                    case StudentPromotionEligibility.Excluded:
+                                        <span class="badge text-bg-danger">Excluded</span>
+                                        break;
+                                }
+                            </td>
+                            <td>
+                                @if (s.IsSelectedForPromotion)
+                                {
+                                    <span class="badge bg-primary-subtle text-primary fw-semibold"><i class="bi bi-check-lg me-1"></i>Selected</span>
+                                }
+                                else
+                                {
+                                    <span class="badge bg-secondary-subtle text-secondary">Not Selected</span>
+                                }
+                            </td>
+                            <td>@s.PassedSubjects / @s.TotalSubjects</td>
+                            <td>
+                                @if (s.FailedSubjects > 0)
+                                {
+                                    <span class="text-danger fw-bold">@s.FailedSubjects</span>
+                                }
+                                else
+                                {
+                                    <span class="text-success">0</span>
+                                }
+                            </td>
+                            <td>@(s.Cgpa.HasValue ? s.Cgpa.Value.ToString("0.00") : (s.Gpa.HasValue ? s.Gpa.Value.ToString("0.00") : "—"))</td>
+                            <td class="small text-muted">@s.Remarks</td>
+                            <td>
+                                @if (s.IsPromoted)
+                                {
+                                    <span class="badge text-bg-success"><i class="bi bi-check-all me-1"></i>Promoted</span>
+                                }
+                                else if (Model.Status == PromotionRequestStatus.Rejected)
+                                {
+                                    <span class="badge text-bg-danger">Rejected</span>
+                                }
+                                else
+                                {
+                                    <span class="badge text-bg-light border text-muted">Pending</span>
+                                }
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>

@@ -1,0 +1,111 @@
+@model Course
+@{
+    Layout = "~/Views/Shared/_AdminLayout.cshtml";
+    ViewData["Title"] = $"Program Details — {Model.Name}";
+    int activeStu = ViewBag.ActiveStudents ?? 0;
+    int totalStu = ViewBag.TotalStudents ?? 0;
+    int appCount = ViewBag.AdmissionsCount ?? 0;
+    var subjects = ViewBag.Subjects as List<Subject> ?? new();
+    var seats = ViewBag.SeatSummaries as List<DepartmentProgramSeatSummaryVm> ?? new();
+}
+
+<div class="page-head">
+    <div>
+        <h1>@Model.Name <span class="badge bg-light text-dark border fs-6">@Model.Code</span></h1>
+        <div class="text-muted small">@Model.Department?.Name &bull; @Model.DegreeLevel &bull; @Model.DurationYears Years (@Model.TotalSemesters Semesters, @Model.TotalCreditHours Credit Hours)</div>
+    </div>
+    <div class="d-flex flex-wrap gap-2">
+        <a class="btn btn-sm btn-primary" asp-area="Admin" asp-controller="Courses" asp-action="Edit" asp-route-id="@Model.Id"><i class="bi bi-pencil me-1"></i>Edit Program</a>
+        <a class="btn btn-sm btn-outline-secondary" asp-area="Admin" asp-controller="Courses" asp-action="Index"><i class="bi bi-arrow-left me-1"></i>Back to Programs</a>
+    </div>
+</div>
+
+<div class="row g-3 mb-4">
+    <div class="col-md-3">
+        <div class="card h-100"><div class="card-body">
+            <div class="small text-muted">Program Status</div>
+            <div class="fs-5 fw-bold mt-1">@(Model.IsArchived ? "Archived" : Model.IsActive ? "Active" : "Inactive")</div>
+            <div class="small mt-1">Admissions: <strong>@(Model.IsAdmissionOpen ? "Open" : "Closed")</strong></div>
+        </div></div>
+    </div>
+    <div class="col-md-3">
+        <div class="card h-100"><div class="card-body">
+            <div class="small text-muted">Active / Total Students</div>
+            <div class="fs-4 fw-bold text-primary">@activeStu / @totalStu</div>
+        </div></div>
+    </div>
+    <div class="col-md-3">
+        <div class="card h-100"><div class="card-body">
+            <div class="small text-muted">Total Subjects</div>
+            <div class="fs-4 fw-bold text-info">@subjects.Count</div>
+        </div></div>
+    </div>
+    <div class="col-md-3">
+        <div class="card h-100"><div class="card-body">
+            <div class="small text-muted">Admission Applications</div>
+            <div class="fs-4 fw-bold text-success">@appCount</div>
+        </div></div>
+    </div>
+</div>
+
+<div class="row g-3 mb-4">
+    <div class="col-lg-6">
+        <div class="card h-100">
+            <div class="card-header fw-semibold">Eligibility &amp; Admission Requirements</div>
+            <div class="card-body">
+                <p><strong>Eligibility Criteria:</strong><br />@(string.IsNullOrWhiteSpace(Model.EligibilityCriteria) ? "Not specified." : Model.EligibilityCriteria)</p>
+                <p class="mb-0"><strong>Admission Requirements:</strong><br />@(string.IsNullOrWhiteSpace(Model.AdmissionRequirements) ? "Standard college documents required." : Model.AdmissionRequirements)</p>
+            </div>
+        </div>
+    </div>
+    <div class="col-lg-6">
+        <div class="card h-100">
+            <div class="card-header fw-semibold">Seat Configuration &amp; Availability</div>
+            <div class="card-body p-0">
+                <table class="table table-sm mb-0">
+                    <thead class="table-light"><tr><th>Session</th><th>Total Seats</th><th>Enrolled</th><th>Remaining</th></tr></thead>
+                    <tbody>
+                        @foreach (var s in seats)
+                        {
+                            <tr>
+                                <td>@s.SessionName</td>
+                                <td>@s.TotalSeats</td>
+                                <td>@s.EnrolledSeats</td>
+                                <td class="fw-bold text-success">@s.RemainingSeats</td>
+                            </tr>
+                        }
+                        @if (seats.Count == 0)
+                        {
+                            <tr><td colspan="4" class="text-muted text-center py-3">No seat allocation configured yet.</td></tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="card">
+    <div class="card-header fw-semibold">Curriculum Subjects (@subjects.Count)</div>
+    <div class="table-responsive">
+        <table class="table table-sm align-middle mb-0">
+            <thead class="table-light"><tr><th>Code</th><th>Subject Name</th><th>Semester</th><th>Credit Hours</th><th>Assigned Teacher</th></tr></thead>
+            <tbody>
+                @foreach (var sub in subjects)
+                {
+                    <tr>
+                        <td><code>@sub.Code</code></td>
+                        <td>@sub.Name</td>
+                        <td>@(sub.Semester?.Name ?? "-")</td>
+                        <td>@sub.CreditHours</td>
+                        <td>@(sub.Teacher?.FullName ?? "Unassigned")</td>
+                    </tr>
+                }
+                @if (subjects.Count == 0)
+                {
+                    <tr><td colspan="5" class="text-muted text-center py-3">No subjects added yet for this program.</td></tr>
+                }
+            </tbody>
+        </table>
+    </div>
+</div>

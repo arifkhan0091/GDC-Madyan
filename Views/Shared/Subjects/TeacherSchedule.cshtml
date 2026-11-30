@@ -1,0 +1,469 @@
+@model CollegeMS.Models.TeacherScheduleVm
+@{
+    Layout = "~/Views/Shared/_AdminLayout.cshtml";
+    ViewData["Title"] = $"{Model.Teacher.FullName} - Assigned Subjects & Classes";
+    var activeDay = Model.Days.FirstOrDefault(d => d.Day == Model.SelectedDay) ?? Model.Days.FirstOrDefault();
+}
+
+<div class="page-head no-print">
+    <div class="d-flex align-items-center gap-2">
+        <a class="btn btn-sm btn-outline-secondary" href="@Model.BackUrl">
+            <i class="bi bi-arrow-left me-1"></i>Back to Teachers
+        </a>
+        <h1 class="mb-0 fs-5 fw-bold text-truncate">
+            <i class="bi bi-person-workspace text-primary me-2"></i>@Model.Teacher.FullName &mdash; Assigned Subjects &amp; Classes
+        </h1>
+    </div>
+    <div class="d-flex flex-wrap gap-2 align-items-center">
+        @if (Model.Area != "Teacher")
+        {
+            <form method="get" class="d-inline-flex align-items-center gap-1" asp-area="@Model.Area" asp-controller="Teachers" asp-action="Details" onsubmit="var sel=this.querySelector('select'); if(sel && sel.value){ window.location.href='/@Model.Area/Teachers/Details/'+sel.value; } return false;">
+                <label class="small text-muted text-nowrap me-1 d-none d-md-inline"><i class="bi bi-arrow-repeat me-1"></i>Switch Teacher:</label>
+                <select class="form-select form-select-sm" name="id" onchange="if(this.value){ window.location.href='/@Model.Area/Teachers/Details/'+this.value; }" style="max-width: 260px;">
+                    @foreach (var opt in Model.AllTeachers)
+                    {
+                        <option value="@opt.Value" selected="@(opt.Selected)">@opt.Text</option>
+                    }
+                </select>
+            </form>
+        }
+
+        <a class="btn btn-sm btn-outline-primary" asp-area="@Model.Area" asp-controller="Timetables" asp-action="Index" asp-route-teacherId="@Model.Teacher.Id">
+            <i class="bi bi-calendar3 me-1"></i>Full Timetable
+        </a>
+        @if (Model.CanManage)
+        {
+            <a class="btn btn-sm btn-primary" asp-area="@Model.Area" asp-controller="Timetables" asp-action="Create" asp-route-TeacherId="@Model.Teacher.Id">
+                <i class="bi bi-plus-lg me-1"></i>Add Class
+            </a>
+        }
+        <button class="btn btn-sm btn-outline-secondary" onclick="window.print()">
+            <i class="bi bi-printer me-1"></i>Print
+        </button>
+        <a class="btn btn-sm btn-light border" asp-area="@Model.Area" asp-controller="Subjects" asp-action="Index">
+            <i class="bi bi-x-circle me-1"></i>All Subjects
+        </a>
+    </div>
+</div>
+
+<!-- Teacher Profile & Metrics Banner -->
+<div class="card mb-4 border-0 shadow-sm overflow-hidden" style="border-left: 5px solid var(--brand2) !important;">
+    <div class="card-body p-4">
+        <div class="row align-items-center g-3">
+            <div class="col-auto">
+                @if (!string.IsNullOrEmpty(Model.Teacher.Photo))
+                {
+                    <img src="@Model.Teacher.Photo" alt="@Model.Teacher.FullName" class="rounded-circle shadow-sm" style="width: 72px; height: 72px; object-fit: cover; border: 3px solid #fff;" />
+                }
+                else
+                {
+                    <div class="rounded-circle bg-primary bg-opacity-10 text-primary d-flex align-items-center justify-content-center shadow-sm" style="width: 72px; height: 72px; font-size: 1.8rem; font-weight: 700;">
+                        @(string.IsNullOrEmpty(Model.Teacher.FullName) ? "T" : Model.Teacher.FullName.Substring(0, 1).ToUpper())
+                    </div>
+                }
+            </div>
+            <div class="col-12 col-md">
+                <div class="d-flex flex-wrap align-items-center gap-2 mb-1">
+                    <h3 class="mb-0 fw-bold fs-4">@Model.Teacher.FullName</h3>
+                    @if (!string.IsNullOrWhiteSpace(Model.Teacher.TeacherCode))
+                    {
+                        <span class="badge bg-secondary-subtle text-secondary-emphasis font-monospace border">@Model.Teacher.TeacherCode</span>
+                    }
+                    <span class="badge @(Model.Teacher.Status == PersonStatus.Active ? "bg-success" : "bg-danger")">
+                        @Model.Teacher.Status
+                    </span>
+                    @if (Model.Teacher.Designation != null)
+                    {
+                        <span class="badge bg-secondary-subtle text-secondary-emphasis">@Model.Teacher.Designation</span>
+                    }
+                    @if (Model.Area == "Admin" && ViewBag.AllDepartments is List<Department>)
+                    {
+                        <button type="button" class="btn btn-sm btn-outline-primary ms-2 no-print" data-bs-toggle="modal" data-bs-target="#transferDeptModal">
+                            <i class="bi bi-arrow-left-right me-1"></i>Transfer Department
+                        </button>
+                    }
+                </div>
+                <div class="text-muted small d-flex flex-wrap gap-3 mt-1">
+                    @if (Model.Teacher.Department != null)
+                    {
+                        <span><i class="bi bi-building me-1 text-primary"></i>Home Department: <strong>@Model.Teacher.Department.Name</strong></span>
+                    }
+                    @if (Model.TeachingDepartments.Count > 0)
+                    {
+                        <span class="badge @(Model.TeachingDepartments.Count > 1 ? "text-bg-primary" : "bg-secondary-subtle text-secondary-emphasis")">
+                            <i class="bi bi-diagram-3 me-1"></i>Teaches in @Model.TeachingDepartments.Count Dept(s): @string.Join(", ", Model.TeachingDepartments)
+                        </span>
+                    }
+                    @if (!string.IsNullOrEmpty(Model.Teacher.Email))
+                    {
+                        <span><i class="bi bi-envelope me-1 text-primary"></i>@Model.Teacher.Email</span>
+                    }
+                    @if (!string.IsNullOrEmpty(Model.Teacher.Phone))
+                    {
+                        <span><i class="bi bi-telephone me-1 text-primary"></i>@Model.Teacher.Phone</span>
+                    }
+                </div>
+            </div>
+            <div class="col-12 col-md-auto">
+                <div class="d-flex flex-wrap gap-2">
+                    <div class="card bg-light border-0 px-3 py-2 text-center rounded-3">
+                        <span class="text-uppercase text-muted fw-bold" style="font-size: 0.68rem; letter-spacing: 0.05em;">Subjects</span>
+                        <span class="fs-4 fw-bold text-primary">@Model.TotalSubjects</span>
+                    </div>
+                    <div class="card bg-light border-0 px-3 py-2 text-center rounded-3">
+                        <span class="text-uppercase text-muted fw-bold" style="font-size: 0.68rem; letter-spacing: 0.05em;">Weekly Classes</span>
+                        <span class="fs-4 fw-bold text-success">@Model.TotalWeeklyClasses</span>
+                    </div>
+                    <div class="card bg-light border-0 px-3 py-2 text-center rounded-3">
+                        <span class="text-uppercase text-muted fw-bold" style="font-size: 0.68rem; letter-spacing: 0.05em;">Credit Hours</span>
+                        <span class="fs-4 fw-bold text-dark">@Model.TotalCreditHours</span>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Navigation Tabs -->
+<ul class="nav nav-pills mb-3 gap-2 no-print" id="scheduleTabs" role="tablist">
+    <li class="nav-item" role="presentation">
+        <button class="nav-link active px-4 py-2 fw-semibold d-flex align-items-center gap-2 rounded-pill" id="subjects-tab" data-bs-toggle="pill" data-bs-target="#subjects-pane" type="button" role="tab">
+            <i class="bi bi-book-fill"></i>
+            <span>Assigned Subjects &amp; Load</span>
+            <span class="badge bg-white text-primary rounded-pill">@Model.TotalSubjects</span>
+        </button>
+    </li>
+    <li class="nav-item" role="presentation">
+        <button class="nav-link px-4 py-2 fw-semibold d-flex align-items-center gap-2 rounded-pill" id="timetable-tab" data-bs-toggle="pill" data-bs-target="#timetable-pane" type="button" role="tab">
+            <i class="bi bi-calendar3-week-fill"></i>
+            <span>Weekly Class Timetable</span>
+            <span class="badge bg-secondary-subtle text-secondary-emphasis rounded-pill">@Model.TotalWeeklyClasses Classes</span>
+        </button>
+    </li>
+</ul>
+
+<div class="tab-content" id="scheduleTabContent">
+    <!-- PANE 1: Assigned Subjects List & Timetable Slots -->
+    <div class="tab-pane fade show active" id="subjects-pane" role="tabpanel">
+        <div class="card shadow-sm border-0">
+            <div class="card-header bg-transparent py-3 d-flex justify-content-between align-items-center">
+                <div>
+                    <h5 class="mb-0 fw-bold"><i class="bi bi-journal-bookmark me-2 text-primary"></i>Assigned Subjects for @Model.Teacher.FullName</h5>
+                    <p class="text-muted small mb-0">List of subjects and scheduled lecture slots derived from the active college timetable.</p>
+                </div>
+                <span class="badge bg-primary-subtle text-primary-emphasis px-3 py-2 rounded-pill fs-6">
+                    @Model.TotalSubjects Subject@(Model.TotalSubjects == 1 ? "" : "s") &middot; @Model.TotalWeeklyClasses Classes / Week
+                </span>
+            </div>
+            <div class="table-responsive">
+                <table class="table table-hover align-middle mb-0">
+                    <thead class="table-light">
+                        <tr>
+                            <th style="width: 50px;">#</th>
+                            <th>Subject</th>
+                            <th>Program &amp; Semester</th>
+                            <th class="text-center">Credit Hours</th>
+                            <th>Assigned Sections</th>
+                            <th class="text-center">Weekly Load</th>
+                            <th>Scheduled Days &amp; Timings (from Timetable)</th>
+                            <th class="text-end no-print">Quick Actions</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @if (Model.Subjects.Count == 0)
+                        {
+                            <tr>
+                                <td colspan="8" class="text-center text-muted py-5">
+                                    <i class="bi bi-journal-x fs-1 d-block mb-2 text-secondary opacity-50"></i>
+                                    <h6>No subjects or timetable classes assigned yet.</h6>
+                                    <p class="small text-muted mb-3">You can assign timetable classes to this teacher using the Timetable module.</p>
+                                    @if (Model.CanManage)
+                                    {
+                                        <a class="btn btn-sm btn-primary" asp-area="@Model.Area" asp-controller="Timetables" asp-action="Create" asp-route-TeacherId="@Model.Teacher.Id">
+                                            <i class="bi bi-plus-lg me-1"></i>Assign New Class
+                                        </a>
+                                    }
+                                </td>
+                            </tr>
+                        }
+                        else
+                        {
+                            int n = 0;
+                            @foreach (var s in Model.Subjects)
+                            {
+                                n++;
+                                <tr>
+                                    <td class="text-muted fw-bold">@n</td>
+                                    <td>
+                                        <div class="fw-bold text-dark">@s.Name</div>
+                                        <span class="badge bg-primary-subtle text-primary border border-primary-subtle font-monospace">@s.Code</span>
+                                    </td>
+                                    <td>
+                                        <div class="small fw-semibold text-dark">@s.CourseName</div>
+                                        <div class="small text-muted">@s.SemesterName</div>
+                                    </td>
+                                    <td class="text-center">
+                                        <span class="badge bg-secondary-subtle text-secondary-emphasis fs-6 px-2 py-1">@s.CreditHours</span>
+                                    </td>
+                                    <td>
+                                        @if (s.Sections.Count > 0)
+                                        {
+                                            <div class="d-flex flex-wrap gap-1">
+                                                @foreach (var sec in s.Sections)
+                                                {
+                                                    <span class="badge bg-info-subtle text-info-emphasis border border-info-subtle">
+                                                        <i class="bi bi-diagram-3 me-1"></i>@sec
+                                                    </span>
+                                                }
+                                            </div>
+                                        }
+                                        else
+                                        {
+                                            <span class="text-muted small">All Sections / TBA</span>
+                                        }
+                                    </td>
+                                    <td class="text-center">
+                                        <span class="badge bg-success-subtle text-success-emphasis fs-6 px-3 py-1">
+                                            @s.WeeklyClassesCount @(s.WeeklyClassesCount == 1 ? "Class" : "Classes") / week
+                                        </span>
+                                    </td>
+                                    <td>
+                                        @if (s.ScheduleSlots.Count > 0)
+                                        {
+                                            <ul class="list-unstyled mb-0 small">
+                                                @foreach (var slot in s.ScheduleSlots)
+                                                {
+                                                    <li class="py-1 d-flex align-items-center gap-1">
+                                                        <i class="bi bi-clock text-primary"></i>
+                                                        <span>@slot</span>
+                                                    </li>
+                                                }
+                                            </ul>
+                                        }
+                                        else
+                                        {
+                                            <span class="text-muted small fst-italic">No active timetable slots</span>
+                                        }
+                                    </td>
+                                    <td class="text-end no-print">
+                                        <div class="btn-group btn-group-sm">
+                                            @if (Model.Area == "Teacher")
+                                            {
+                                                <a class="btn btn-outline-primary" title="Mark Attendance" asp-area="@Model.Area" asp-controller="Attendance" asp-action="Mark" asp-route-subjectId="@s.SubjectId">
+                                                    <i class="bi bi-check2-square"></i> Attendance
+                                                </a>
+                                            }
+                                            <a class="btn btn-outline-secondary" title="Enter Marks" asp-area="@Model.Area" asp-controller="Examinations" asp-action="Marks" asp-route-subjectId="@s.SubjectId">
+                                                <i class="bi bi-pencil-square"></i> Marks
+                                            </a>
+                                            @if (Model.CanManage)
+                                            {
+                                                <a class="btn btn-outline-info" title="Add Class to Timetable" asp-area="@Model.Area" asp-controller="Timetables" asp-action="Create" asp-route-TeacherId="@Model.Teacher.Id" asp-route-SubjectId="@s.SubjectId">
+                                                    <i class="bi bi-plus-lg"></i>
+                                                </a>
+                                            }
+                                        </div>
+                                    </td>
+                                </tr>
+                            }
+                        }
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+
+    <!-- PANE 2: Interactive Day-by-Day Weekly Timetable -->
+    <div class="tab-pane fade" id="timetable-pane" role="tabpanel">
+        <div class="card shadow-sm border-0 mb-3">
+            <div class="card-header bg-transparent py-3 d-flex flex-wrap justify-content-between align-items-center gap-2">
+                <div>
+                    <h5 class="mb-0 fw-bold"><i class="bi bi-calendar3 me-2 text-primary"></i>Weekly Schedule for @Model.Teacher.FullName</h5>
+                    <p class="text-muted small mb-0">Select a day of the week to view specific scheduled periods, rooms, and sections.</p>
+                </div>
+                @if (Model.CanManage)
+                {
+                    <a class="btn btn-sm btn-primary no-print" asp-area="@Model.Area" asp-controller="Timetables" asp-action="Create" asp-route-TeacherId="@Model.Teacher.Id">
+                        <i class="bi bi-plus-lg me-1"></i>Add Class to Schedule
+                    </a>
+                }
+            </div>
+
+            <div class="card-body">
+                <!-- Day Pills Navigation -->
+                <ul class="nav nav-pills tt-days mb-4 no-print" id="tt-days" role="tablist">
+                    @foreach (var d in Model.Days)
+                    {
+                        <li class="nav-item" role="presentation">
+                            <button type="button" class="nav-link @(d.Day == Model.SelectedDay ? "active" : "") d-flex align-items-center gap-2" data-day="@d.Day">
+                                <span>@d.Day</span>
+                                <span class="badge rounded-pill @(d.Classes.Count > 0 ? "bg-primary" : "bg-secondary") tt-count">@d.Classes.Count</span>
+                                @if (d.IsToday)
+                                {
+                                    <span class="badge bg-success text-white tt-today">Today</span>
+                                }
+                            </button>
+                        </li>
+                    }
+                </ul>
+
+                <!-- Panels for each day -->
+                @foreach (var d in Model.Days)
+                {
+                    <div class="tt-panel" data-day="@d.Day" @(d.Day == Model.SelectedDay ? "" : "hidden")>
+                        <div class="d-flex justify-content-between align-items-center mb-3">
+                            <h6 class="fw-bold mb-0 text-uppercase tracking-wider text-muted">
+                                <i class="bi bi-calendar-day me-1 text-primary"></i>@d.Day Schedule
+                                <span class="badge bg-secondary-subtle text-secondary-emphasis ms-2">@d.Classes.Count Class@(d.Classes.Count == 1 ? "" : "es")</span>
+                            </h6>
+                            @if (d.IsToday)
+                            {
+                                <span class="badge bg-success-subtle text-success border border-success-subtle"><i class="bi bi-check-circle me-1"></i>Current Day</span>
+                            }
+                        </div>
+
+                        @if (d.Classes.Count == 0)
+                        {
+                            <div class="card bg-light border-0 py-5 text-center text-muted">
+                                <i class="bi bi-cup-hot fs-2 d-block mb-2 text-secondary opacity-50"></i>
+                                <span class="fw-semibold">No classes scheduled on @d.Day for this teacher.</span>
+                            </div>
+                        }
+                        else
+                        {
+                            <div class="row g-3">
+                                @foreach (var t in d.Classes)
+                                {
+                                    <div class="col-12 col-md-6 col-xl-4">
+                                        <div class="card h-100 tt-class-card border shadow-sm">
+                                            <div class="card-body">
+                                                <div class="d-flex justify-content-between align-items-start mb-2">
+                                                    <span class="badge bg-primary text-white">Period @t.Period</span>
+                                                    <span class="small text-muted fw-semibold">
+                                                        <i class="bi bi-clock me-1 text-primary"></i>@t.StartTime.ToString("HH:mm") &mdash; @t.EndTime.ToString("HH:mm")
+                                                    </span>
+                                                </div>
+                                                <h6 class="mb-1 fw-bold text-dark">@(t.Subject?.Name ?? "Subject TBA")</h6>
+                                                <div class="badge bg-light text-primary border mb-3 font-monospace">@(t.Subject?.Code ?? "-")</div>
+
+                                                <div class="small text-secondary d-flex flex-column gap-1">
+                                                    <div>
+                                                        <i class="bi bi-diagram-3 me-2 text-muted"></i>
+                                                        <strong>Section:</strong> @(t.Section?.Name ?? "All Sections")
+                                                    </div>
+                                                    <div>
+                                                        <i class="bi bi-door-open me-2 text-muted"></i>
+                                                        <strong>Room:</strong> @(t.Classroom?.Name ?? "Room TBA")
+                                                    </div>
+                                                </div>
+                                            </div>
+                                            @if (Model.CanManage)
+                                            {
+                                                <div class="card-footer bg-transparent border-top d-flex gap-1 justify-content-end no-print py-2">
+                                                    <a class="btn btn-sm btn-outline-primary" title="Edit Class" asp-area="@Model.Area" asp-controller="Timetables" asp-action="Edit" asp-route-id="@t.Id">
+                                                        <i class="bi bi-pencil"></i>
+                                                    </a>
+                                                    <form method="post" asp-area="@Model.Area" asp-controller="Timetables" asp-action="Delete" asp-route-id="@t.Id" data-confirm="Delete this timetable class?">
+                                                        <button class="btn btn-sm btn-outline-danger" title="Delete Class">
+                                                            <i class="bi bi-trash"></i>
+                                                        </button>
+                                                    </form>
+                                                </div>
+                                            }
+                                        </div>
+                                    </div>
+                                }
+                            </div>
+                        }
+                    </div>
+                }
+            </div>
+        </div>
+    </div>
+</div>
+
+<style>
+    .tt-days .nav-link {
+        color: var(--text);
+        background: var(--card);
+        border: 1px solid var(--border);
+        border-radius: 999px;
+        transition: all 0.15s ease;
+    }
+    .tt-days .nav-link:hover {
+        background: var(--border-light);
+        color: var(--brand2);
+    }
+    .tt-days .nav-link.active {
+        background: var(--brand);
+        color: #fff;
+        border-color: var(--brand);
+    }
+    .tt-days .nav-link.active .tt-count {
+        background: #fff !important;
+        color: var(--brand) !important;
+    }
+    .tt-class-card {
+        border-left: 4px solid var(--brand2) !important;
+        border-radius: 12px;
+        transition: transform 0.15s ease, box-shadow 0.15s ease;
+    }
+    .tt-class-card:hover {
+        transform: translateY(-2px);
+        box-shadow: 0 6px 18px rgba(0, 0, 0, 0.08) !important;
+    }
+</style>
+
+@if (Model.Area == "Admin" && ViewBag.AllDepartments is List<Department> transferDepts)
+{
+    <div class="modal fade no-print" id="transferDeptModal" tabindex="-1" aria-hidden="true">
+        <div class="modal-dialog modal-dialog-centered">
+            <div class="modal-content">
+                <form method="post" asp-area="Admin" asp-controller="Teachers" asp-action="TransferDepartment">
+                    @Html.AntiForgeryToken()
+                    <input type="hidden" name="id" value="@Model.Teacher.Id" />
+                    <div class="modal-header">
+                        <h5 class="modal-title"><i class="bi bi-arrow-left-right me-2 text-primary"></i>Transfer Teacher Department</h5>
+                        <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+                    </div>
+                    <div class="modal-body">
+                        <p class="small text-muted">Transferring <strong>@Model.Teacher.FullName</strong> (@Model.Teacher.TeacherCode) updates both departments' faculty counts atomically while preserving all historical attendance and exam records.</p>
+                        <div class="mb-3">
+                            <label class="form-label fw-semibold small">New Department *</label>
+                            <select class="form-select" name="newDepartmentId" required>
+                                @foreach (var d in transferDepts)
+                                {
+                                    <option value="@d.Id" selected="@(d.Id == Model.Teacher.DepartmentId)">@d.Name (@d.Code)</option>
+                                }
+                            </select>
+                        </div>
+                        <div class="mb-0">
+                            <label class="form-label fw-semibold small">Reason / Office Order Note (Optional)</label>
+                            <input class="form-control" name="reason" placeholder="e.g. Departmental reassignment" />
+                        </div>
+                    </div>
+                    <div class="modal-footer">
+                        <button type="button" class="btn btn-light" data-bs-dismiss="modal">Cancel</button>
+                        <button type="submit" class="btn btn-primary"><i class="bi bi-check2-circle me-1"></i>Confirm Transfer</button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+}
+
+<script>
+    (function () {
+        var btns = document.querySelectorAll('#tt-days [data-day]');
+        var panels = document.querySelectorAll('.tt-panel');
+        function showDay(day) {
+            btns.forEach(function (b) { b.classList.toggle('active', b.dataset.day === day); });
+            panels.forEach(function (p) { p.hidden = p.dataset.day !== day; });
+        }
+        btns.forEach(function (b) {
+            b.addEventListener('click', function () {
+                showDay(b.dataset.day);
+            });
+        });
+    })();
+</script>

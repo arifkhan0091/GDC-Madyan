@@ -1,0 +1,68 @@
+@model List<AdmissionOffer>
+@{
+    Layout = "~/Views/Shared/_AdminLayout.cshtml";
+    ViewData["Title"] = "Admission Offers";
+    var invMap = ViewBag.InvoicesMap as Dictionary<int, StudentFee> ?? new();
+}
+
+<div class="page-head">
+    <div>
+        <h1><i class="bi bi-envelope-check text-primary me-2"></i>Admission Offers</h1>
+        <div class="text-muted small">Track issued merit offers, fee invoice payment readiness, offer expiration, and student enrollment transition.</div>
+    </div>
+</div>
+
+<div class="card">
+    <div class="table-responsive">
+        <table class="table table-hover align-middle mb-0">
+            <thead class="table-light">
+                <tr><th>Offer Code</th><th>Applicant / App ID</th><th>Program &amp; Round</th><th>Fee Invoice / Balance</th><th>Expiry</th><th>Status</th><th class="text-end">Actions</th></tr>
+            </thead>
+            <tbody>
+                @foreach (var o in Model)
+                {
+                    invMap.TryGetValue(o.Id, out var inv);
+                    <tr>
+                        <td><code>@o.OfferCode</code></td>
+                        <td>
+                            <strong>@o.Admission?.ApplicantName</strong>
+                            <div class="small text-muted font-monospace">@o.Admission?.ApplicationNo</div>
+                        </td>
+                        <td class="small">
+                            <div class="fw-semibold">@o.Course?.Name</div>
+                            <span class="text-muted">Round @(o.MeritListRound?.RoundNumber) &bull; @(o.AdmissionCategory?.Name ?? "Open Merit")</span>
+                        </td>
+                        <td class="small">
+                            @if (inv != null)
+                            {
+                                <div><code>@inv.InvoiceNo</code> <span class="badge @(inv.Status == FeeStatus.Paid ? "text-bg-success" : "text-bg-warning text-dark")">@inv.Status</span></div>
+                                <div class="text-muted">Bal: Rs @inv.Balance.ToString("N0")</div>
+                            }
+                            else
+                            {
+                                <span class="text-muted">No challan</span>
+                            }
+                        </td>
+                        <td class="small">@o.ExpiryDate.ToString("dd MMM yyyy")</td>
+                        <td><span class="badge @(o.Status == AdmissionOfferStatus.Enrolled ? "text-bg-success" : o.Status == AdmissionOfferStatus.Cancelled || o.Status == AdmissionOfferStatus.Expired ? "text-bg-danger" : "text-bg-primary")">@o.Status</span></td>
+                        <td class="text-end text-nowrap">
+                            <a class="btn btn-sm btn-outline-primary" asp-area="Admin" asp-controller="Admissions" asp-action="Details" asp-route-id="@o.AdmissionId">Enroll / Review</a>
+                            @if (o.Status is AdmissionOfferStatus.Pending or AdmissionOfferStatus.Accepted)
+                            {
+                                <form method="post" asp-area="Admin" asp-controller="AdmissionOffers" asp-action="UpdateOfferStatus" class="d-inline">
+                                    @Html.AntiForgeryToken()
+                                    <input type="hidden" name="id" value="@o.Id" />
+                                    <button type="submit" name="status" value="Cancelled" class="btn btn-sm btn-outline-danger">Cancel</button>
+                                </form>
+                            }
+                        </td>
+                    </tr>
+                }
+                @if (Model.Count == 0)
+                {
+                    <tr><td colspan="7" class="text-center text-muted py-4">No admission offers issued yet. Offers are created when a Merit List is published.</td></tr>
+                }
+            </tbody>
+        </table>
+    </div>
+</div>

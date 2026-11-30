@@ -1,0 +1,67 @@
+@{
+    ViewData["Title"] = "Registration Submitted";
+    string name = ViewBag.Name ?? "Applicant";
+    string role = ViewBag.Role ?? "Member";
+    string email = ViewBag.Email ?? "";
+    string uname = ViewBag.UserName ?? "";
+}
+
+<section class="py-5">
+    <div class="container">
+        <div class="row justify-content-center">
+            <div class="col-md-8 col-lg-6">
+                <div class="card shadow border-0 rounded-4 text-center">
+                    <div class="card-body p-4 p-md-5">
+                        <div class="mb-4">
+                            <span class="d-inline-flex align-items-center justify-content-center rounded-circle bg-warning-subtle text-warning p-4 mb-2" style="width: 80px; height: 80px;">
+                                <i class="bi bi-clock-history fs-1"></i>
+                            </span>
+                            <h3 class="fw-bold mt-3 mb-1">Registration Submitted!</h3>
+                            <p class="text-muted">Awaiting Administrator Verification &amp; Approval</p>
+                        </div>
+
+                        <div class="alert alert-warning text-start border-0 py-3 mb-4">
+                            <div class="d-flex">
+                                <i class="bi bi-info-circle-fill fs-4 me-3 text-warning"></i>
+                                <div>
+                                    <div class="fw-semibold">Account Pending Approval</div>
+                                    <div class="small">
+                                        Dear <strong>@name</strong>, your request to register as <strong>@role</strong> has been submitted. 
+                                        Before you can log in, the College Administrator must verify your details and approve your account.
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="card bg-light border-0 rounded-3 text-start mb-4">
+                            <div class="card-body p-3">
+                                <h6 class="fw-bold mb-3 border-bottom pb-2">Submitted Details</h6>
+                                <div class="row g-2 small">
+                                    <div class="col-5 text-muted">Full Name:</div>
+                                    <div class="col-7 fw-semibold">@name</div>
+                                    <div class="col-5 text-muted">Signing Up As:</div>
+                                    <div class="col-7"><span class="badge bg-primary">@role</span></div>
+                                    <div class="col-5 text-muted">Username / Login ID:</div>
+                                    <div class="col-7 font-monospace">@uname</div>
+                                    <div class="col-5 text-muted">Email Address:</div>
+                                    <div class="col-7">@email</div>
+                                    <div class="col-5 text-muted">Current Status:</div>
+                                    <div class="col-7"><span class="badge bg-warning text-dark"><i class="bi bi-hourglass-split me-1"></i>Pending Admin Approval</span></div>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="d-grid gap-2">
+                            <a asp-action="Login" class="btn btn-brand py-2 fw-semibold">
+                                <i class="bi bi-box-arrow-in-right me-1"></i>Go to Sign In Page
+                            </a>
+                            <a asp-controller="Home" asp-action="Index" class="btn btn-outline-secondary py-2">
+                                <i class="bi bi-house me-1"></i>Return to Home
+                            </a>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</section>

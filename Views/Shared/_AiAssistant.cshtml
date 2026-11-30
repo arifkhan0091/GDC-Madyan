@@ -1,0 +1,63 @@
+@* Government Degree College Madyan Swat - Multilingual Intelligent AI Assistant Partial *@
+
+<link rel="stylesheet" href="~/css/ai-assistant.css" asp-append-version="true" />
+
+<!-- Floating FAB Launcher -->
+<button id="gdcAiFab" class="gdc-ai-fab shadow-lg" type="button" aria-label="Open College AI Assistant">
+    <div class="gdc-ai-fab-icon">
+        <i class="bi bi-robot"></i>
+        <span class="gdc-ai-fab-pulse"></span>
+    </div>
+    <span class="d-none d-sm-inline">GDC AI Assistant</span>
+</button>
+
+<!-- Sliding AI Chat Container -->
+<div id="gdcAiContainer" class="gdc-ai-container" role="dialog" aria-modal="true" aria-labelledby="gdcAiTitle">
+    <!-- Header -->
+    <div class="gdc-ai-header">
+        <div class="gdc-ai-header-info">
+            <div class="gdc-ai-header-avatar">
+                <i class="bi bi-robot"></i>
+            </div>
+            <div>
+                <h3 id="gdcAiTitle" class="gdc-ai-header-title">GDC Madyan AI</h3>
+                <p class="gdc-ai-header-subtitle">
+                    <span id="gdcAiRoleBadge" class="badge bg-white bg-opacity-25 me-1 text-white">Student</span>
+                    <span class="opacity-75">رَبِّ زِدْنِي عِلْماً</span>
+                </p>
+            </div>
+        </div>
+        <div class="gdc-ai-header-controls">
+            <!-- Multilingual Language Selector -->
+            <select id="gdcAiLangSelect" class="gdc-ai-lang-select" title="Choose language">
+                <option value="0">🌐 Auto</option>
+                <option value="1">English</option>
+                <option value="2">اردو (Urdu)</option>
+                <option value="3">Roman Urdu</option>
+            </select>
+            <!-- New Chat / Reset -->
+            <button id="gdcAiNewChatBtn" class="gdc-ai-control-btn" type="button" title="Start new conversation">
+                <i class="bi bi-plus-lg"></i>
+            </button>
+            <!-- Close Button -->
+            <button id="gdcAiCloseBtn" class="gdc-ai-control-btn" type="button" title="Close AI Assistant">
+                <i class="bi bi-x-lg"></i>
+            </button>
+        </div>
+    </div>
+
+    <!-- Messages Container -->
+    <div id="gdcAiMessages" class="gdc-ai-body">
+        <!-- Messages & Suggestion Chips injected by ai-assistant.js -->
+    </div>
+
+    <!-- Footer Input Bar -->
+    <div class="gdc-ai-footer">
+        <textarea id="gdcAiInput" class="gdc-ai-input" rows="1" placeholder="Ask about attendance, results, fees, timetable..." aria-label="Type your message"></textarea>
+        <button id="gdcAiSendBtn" class="gdc-ai-send-btn" type="button" aria-label="Send Message">
+            <i class="bi bi-send-fill"></i>
+        </button>
+    </div>
+</div>
+
+<script src="~/js/ai-assistant.js" asp-append-version="true"></script>

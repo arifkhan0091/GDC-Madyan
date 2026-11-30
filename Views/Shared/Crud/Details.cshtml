@@ -1,0 +1,21 @@
+@model CrudDetailsVm
+@{
+    Layout = "~/Views/Shared/_AdminLayout.cshtml";
+    ViewData["Title"] = Model.Title + " - Details";
+}
+<div class="page-head"><h1>@Model.Title &mdash; Details</h1>
+    <div class="d-flex gap-2">
+        <a class="btn btn-sm btn-outline-secondary no-print" asp-area="@Model.Area" asp-controller="@Model.Controller" asp-action="Index"><i class="bi bi-arrow-left me-1"></i>Back</a>
+        <button class="btn btn-sm btn-outline-secondary no-print" onclick="window.print()"><i class="bi bi-printer me-1"></i>Print</button>
+        @if (Model.CanEdit) { <a class="btn btn-sm btn-primary no-print" asp-area="@Model.Area" asp-controller="@Model.Controller" asp-action="Edit" asp-route-id="@Model.Id"><i class="bi bi-pencil me-1"></i>Edit</a> }
+    </div></div>
+<div class="card"><div class="card-body">
+    <div class="row">
+        @if (!string.IsNullOrEmpty(Model.Image)) { <div class="col-md-3 text-center mb-3"><img src="@Model.Image" class="img-fluid rounded shadow-sm" style="max-height:220px" alt="" /></div> }
+        <div class="@(string.IsNullOrEmpty(Model.Image) ? "col-12" : "col-md-9")">
+            <dl class="row detail-grid mb-0">
+                @foreach (var (k, v) in Model.Items) { <dt class="col-sm-4">@k</dt><dd class="col-sm-8">@v</dd> }
+            </dl>
+        </div>
+    </div>
+</div></div>

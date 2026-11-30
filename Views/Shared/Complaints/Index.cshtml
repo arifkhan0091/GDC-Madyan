@@ -1,0 +1,199 @@
+@model CollegeMS.Controllers.ComplaintIndexVm
+@using CollegeMS.Models
+@{
+    Layout = "~/Views/Shared/_AdminLayout.cshtml";
+    ViewData["Title"] = "Complaint Box";
+}
+
+<div class="page-head mb-4">
+    <div>
+        <div class="eyebrow text-muted"><i class="bi bi-shield-exclamation me-1"></i>Grievance Redressal &amp; Support</div>
+        <h1 class="mb-1">Complaint Box</h1>
+        <p class="text-muted mb-0">Direct, role-targeted communication between Students, Teachers, HOD, Accountants, and Administration.</p>
+    </div>
+    <div class="d-flex gap-2">
+        <a class="btn btn-primary" asp-area="@Model.Area" asp-controller="Complaints" asp-action="Create">
+            <i class="bi bi-plus-circle me-1"></i>New Complaint
+        </a>
+    </div>
+</div>
+
+@if (TempData["Success"] is string ok)
+{
+    <div class="alert alert-success alert-dismissible fade show mb-4"><i class="bi bi-check-circle me-2"></i>@ok<button type="button" class="btn-close" data-bs-dismiss="alert"></button></div>
+}
+@if (TempData["Error"] is string err)
+{
+    <div class="alert alert-danger alert-dismissible fade show mb-4"><i class="bi bi-exclamation-triangle me-2"></i>@err<button type="button" class="btn-close" data-bs-dismiss="alert"></button></div>
+}
+
+<ul class="nav nav-pills mb-3 gap-2">
+    @if (Model.CanReceiveComplaints)
+    {
+        <li class="nav-item">
+            <a class="nav-link @(Model.Tab == "incoming" ? "active" : "")" asp-area="@Model.Area" asp-controller="Complaints" asp-action="Index" asp-route-tab="incoming">
+                <i class="bi bi-inbox-fill me-1"></i>Incoming Complaints
+                @if (Model.OpenIncomingCount > 0)
+                {
+                    <span class="badge bg-danger ms-1">@Model.OpenIncomingCount</span>
+                }
+            </a>
+        </li>
+    }
+    <li class="nav-item">
+        <a class="nav-link @(Model.Tab == "my" ? "active" : "")" asp-area="@Model.Area" asp-controller="Complaints" asp-action="Index" asp-route-tab="my">
+            <i class="bi bi-person-lines-fill me-1"></i>My Submitted Complaints
+            <span class="badge bg-secondary ms-1">@Model.MyComplaints.Count</span>
+        </a>
+    </li>
+</ul>
+
+@if (Model.Tab == "incoming" && Model.CanReceiveComplaints)
+{
+    <div class="card shadow-sm border-0">
+        <div class="card-header bg-white py-3 d-flex justify-content-between align-items-center">
+            <span class="fw-bold"><i class="bi bi-envelope-open me-2 text-primary"></i>Complaints Directed to Your Office (@Model.IncomingComplaints.Count)</span>
+            <span class="small text-muted">Review, investigate, and provide official resolutions</span>
+        </div>
+        <div class="table-responsive">
+            <table class="table table-hover align-middle mb-0">
+                <thead class="table-light">
+                    <tr>
+                        <th>Ticket #</th>
+                        <th>Submitted By</th>
+                        <th>Subject &amp; Category</th>
+                        <th>Target Office</th>
+                        <th>Date</th>
+                        <th>Status</th>
+                        <th>Reply</th>
+                        <th class="text-end">Action</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @if (Model.IncomingComplaints.Count == 0)
+                    {
+                        <tr>
+                            <td colspan="8" class="text-center py-5 text-muted">
+                                <i class="bi bi-check2-circle fs-2 text-success d-block mb-2"></i>
+                                No complaints currently pending for your office.
+                            </td>
+                        </tr>
+                    }
+                    @foreach (var c in Model.IncomingComplaints)
+                    {
+                        <tr>
+                            <td><span class="badge bg-light text-dark border font-monospace">@c.TicketNo</span></td>
+                            <td>
+                                <div class="fw-semibold">@c.SubmitterName</div>
+                                <span class="badge bg-info-subtle text-info-emphasis">@c.SubmitterRole</span>
+                            </td>
+                            <td>
+                                <div class="fw-semibold">@c.Subject</div>
+                                <span class="badge bg-secondary-subtle text-secondary-emphasis">@c.Category</span>
+                            </td>
+                            <td>
+                                <span class="badge bg-primary-subtle text-primary-emphasis">@c.TargetAuthority</span>
+                                @if (c.TargetDepartment != null) { <small class="d-block text-muted">Dept: @c.TargetDepartment.Name</small> }
+                                @if (c.TargetTeacher != null) { <small class="d-block text-muted">Teacher: @c.TargetTeacher.FullName</small> }
+                            </td>
+                            <td><small class="text-muted">@c.CreatedAt.ToLocalTime().ToString("dd MMM yyyy, HH:mm")</small></td>
+                            <td>
+                                @if (c.Status == ComplaintStatus.Open) { <span class="badge bg-danger">Open</span> }
+                                else if (c.Status == ComplaintStatus.InProgress) { <span class="badge bg-warning text-dark">In Progress</span> }
+                                else if (c.Status == ComplaintStatus.Resolved) { <span class="badge bg-success">Resolved</span> }
+                                else { <span class="badge bg-secondary">Closed</span> }
+                            </td>
+                            <td>
+                                @if (!string.IsNullOrEmpty(c.Response))
+                                {
+                                    <span class="badge bg-success-subtle text-success"><i class="bi bi-check2 me-1"></i>Replied</span>
+                                }
+                                else
+                                {
+                                    <span class="badge bg-warning-subtle text-warning-emphasis"><i class="bi bi-clock me-1"></i>Pending</span>
+                                }
+                            </td>
+                            <td class="text-end">
+                                <a class="btn btn-sm btn-primary" asp-area="@Model.Area" asp-controller="Complaints" asp-action="Details" asp-route-id="@c.Id">
+                                    <i class="bi bi-reply-fill me-1"></i>Open &amp; Reply
+                                </a>
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    </div>
+}
+else
+{
+    <div class="card shadow-sm border-0">
+        <div class="card-header bg-white py-3 d-flex justify-content-between align-items-center">
+            <span class="fw-bold"><i class="bi bi-send-check me-2 text-primary"></i>Complaints You Submitted (@Model.MyComplaints.Count)</span>
+            <span class="small text-muted">Track status and read responses from college authorities</span>
+        </div>
+        <div class="table-responsive">
+            <table class="table table-hover align-middle mb-0">
+                <thead class="table-light">
+                    <tr>
+                        <th>Ticket #</th>
+                        <th>Subject &amp; Category</th>
+                        <th>Sent To</th>
+                        <th>Date Submitted</th>
+                        <th>Status</th>
+                        <th>Authority Response</th>
+                        <th class="text-end">Action</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @if (Model.MyComplaints.Count == 0)
+                    {
+                        <tr>
+                            <td colspan="7" class="text-center py-5 text-muted">
+                                <i class="bi bi-chat-left-dots fs-2 text-muted d-block mb-2"></i>
+                                You have not submitted any complaints yet. Click <b>New Complaint</b> if you need assistance.
+                            </td>
+                        </tr>
+                    }
+                    @foreach (var c in Model.MyComplaints)
+                    {
+                        <tr>
+                            <td><span class="badge bg-light text-dark border font-monospace">@c.TicketNo</span></td>
+                            <td>
+                                <div class="fw-semibold">@c.Subject</div>
+                                <span class="badge bg-secondary-subtle text-secondary-emphasis">@c.Category</span>
+                            </td>
+                            <td>
+                                <span class="badge bg-primary-subtle text-primary-emphasis">@c.TargetAuthority</span>
+                                @if (c.TargetDepartment != null) { <small class="d-block text-muted">Dept: @c.TargetDepartment.Name</small> }
+                                @if (c.TargetTeacher != null) { <small class="d-block text-muted">Teacher: @c.TargetTeacher.FullName</small> }
+                            </td>
+                            <td><small class="text-muted">@c.CreatedAt.ToLocalTime().ToString("dd MMM yyyy, HH:mm")</small></td>
+                            <td>
+                                @if (c.Status == ComplaintStatus.Open) { <span class="badge bg-danger">Open</span> }
+                                else if (c.Status == ComplaintStatus.InProgress) { <span class="badge bg-warning text-dark">In Progress</span> }
+                                else if (c.Status == ComplaintStatus.Resolved) { <span class="badge bg-success">Resolved</span> }
+                                else { <span class="badge bg-secondary">Closed</span> }
+                            </td>
+                            <td>
+                                @if (!string.IsNullOrEmpty(c.Response))
+                                {
+                                    <span class="badge bg-success-subtle text-success"><i class="bi bi-check2-circle me-1"></i>Official Reply Received</span>
+                                }
+                                else
+                                {
+                                    <span class="badge bg-light text-muted border"><i class="bi bi-hourglass-split me-1"></i>Under Review</span>
+                                }
+                            </td>
+                            <td class="text-end">
+                                <a class="btn btn-sm btn-outline-primary" asp-area="@Model.Area" asp-controller="Complaints" asp-action="Details" asp-route-id="@c.Id">
+                                    <i class="bi bi-eye me-1"></i>View
+                                </a>
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    </div>
+}

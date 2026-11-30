@@ -1,0 +1,749 @@
+@model CollegeMS.Services.ExaminationPlannerVm
+@{
+    var exam = Model.Examination;
+    var areaName = Model.Area;
+    var controllerName = Model.Controller;
+    var isHod = Model.IsHod;
+    var currentDeptId = Model.Filters.DepartmentId;
+}
+
+<div class="modal fade" id="autoExamGeneratorModal" tabindex="-1" aria-labelledby="autoExamGeneratorModalLabel" aria-hidden="true" data-bs-backdrop="static">
+    <div class="modal-dialog modal-xl modal-dialog-scrollable">
+        <div class="modal-content border-0 shadow-lg">
+            <div class="modal-header bg-primary text-white py-3">
+                <div class="d-flex align-items-center gap-2">
+                    <div class="rounded-circle bg-white text-primary p-2 d-flex align-items-center justify-content-center" style="width:40px;height:40px;">
+                        <i class="bi bi-magic fs-5"></i>
+                    </div>
+                    <div>
+                        <h5 class="modal-title fw-bold mb-0" id="autoExamGeneratorModalLabel">Automatic Exam Timetable Generator</h5>
+                        <div class="small text-white-50">GDCM Smart Academic Engine · Multi-Session Simultaneous Theory Scheduling</div>
+                    </div>
+                </div>
+                <div class="d-flex align-items-center gap-2">
+                    <span class="badge bg-white text-primary">@exam.Name</span>
+                    @if (isHod)
+                    {
+                        <span class="badge bg-warning text-dark"><i class="bi bi-shield-lock me-1"></i>HOD Scoped</span>
+                    }
+                    else
+                    {
+                        <span class="badge bg-info text-white"><i class="bi bi-shield-check me-1"></i>College-wide Admin</span>
+                    }
+                    <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+            </div>
+
+            <!-- Wizard Step Navigation -->
+            <div class="bg-body-tertiary border-bottom px-4 py-2">
+                <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 small">
+                    <div class="d-flex align-items-center gap-3">
+                        <span class="badge rounded-pill bg-primary px-3 py-2" id="wiz-step-pill-1"><i class="bi bi-1-circle me-1"></i>Sessions &amp; Semesters</span>
+                        @if (!isHod)
+                        {
+                            <i class="bi bi-chevron-right text-muted"></i>
+                            <span class="badge rounded-pill bg-secondary-subtle text-secondary-emphasis px-3 py-2" id="wiz-step-pill-2"><i class="bi bi-2-circle me-1"></i>Departments</span>
+                        }
+                        <i class="bi bi-chevron-right text-muted"></i>
+                        <span class="badge rounded-pill bg-secondary-subtle text-secondary-emphasis px-3 py-2" id="wiz-step-pill-3"><i class="bi @(isHod ? "bi-2-circle" : "bi-3-circle") me-1"></i>Dates &amp; Shifts</span>
+                        <i class="bi bi-chevron-right text-muted"></i>
+                        <span class="badge rounded-pill bg-secondary-subtle text-secondary-emphasis px-3 py-2" id="wiz-step-pill-4"><i class="bi @(isHod ? "bi-3-circle" : "bi-4-circle") me-1"></i>Preview &amp; Adjust</span>
+                    </div>
+                    <div id="wiz-status-indicator" class="text-muted small">
+                        <i class="bi bi-info-circle me-1"></i>Rule 1: Only active semesters included
+                    </div>
+                </div>
+            </div>
+
+            <div class="modal-body p-4" id="autoExamWizardBody">
+                <div id="wiz-loading" class="text-center py-5">
+                    <div class="spinner-border text-primary mb-3" role="status"></div>
+                    <h5>Loading Examination Engine Configuration...</h5>
+                    <p class="text-muted small">Fetching academic sessions, active student cohorts, and department curricula.</p>
+                </div>
+
+                <div id="wiz-content" style="display:none;">
+                    <!-- STEP 1: Academic Sessions & Active Semesters -->
+                    <div class="card border mb-4 shadow-sm">
+                        <div class="card-header bg-body-secondary d-flex justify-content-between align-items-center">
+                            <div>
+                                <i class="bi bi-collection-play text-primary me-2"></i>
+                                <strong>Step 1: Select Academic Sessions (Active Semester Detection)</strong>
+                            </div>
+                            <div>
+                                <button type="button" class="btn btn-sm btn-outline-primary" onclick="selectAllSessions(true)">Select All</button>
+                                <button type="button" class="btn btn-sm btn-outline-secondary" onclick="selectAllSessions(false)">Deselect All</button>
+                            </div>
+                        </div>
+                        <div class="card-body">
+                            <div class="alert alert-info py-2 small mb-3">
+                                <i class="bi bi-info-circle-fill me-1"></i>
+                                <strong>Rule 1 Enforced:</strong> The generator dynamically targets <strong>only the currently active semester</strong> for each selected session. All previous completed semesters are strictly excluded from theory timetable generation.
+                            </div>
+                            <div class="row g-2" id="wiz-sessions-container">
+                                <!-- Populated dynamically by JS -->
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- STEP 2: Department Selection (Admin only; hidden for HOD) -->
+                    <div class="card border mb-4 shadow-sm" style="@(isHod ? "display:none;" : "")">
+                        <div class="card-header bg-body-secondary d-flex justify-content-between align-items-center">
+                            <div>
+                                <i class="bi bi-building text-primary me-2"></i>
+                                <strong>Step 2: Department Scope</strong>
+                            </div>
+                            @if (!isHod)
+                            {
+                                <div>
+                                    <button type="button" class="btn btn-sm btn-outline-primary" onclick="selectAllDepartments(true)">All Departments</button>
+                                    <button type="button" class="btn btn-sm btn-outline-secondary" onclick="selectAllDepartments(false)">Clear</button>
+                                </div>
+                            }
+                        </div>
+                        <div class="card-body">
+                            @if (isHod)
+                            {
+                                <div class="alert alert-warning py-2 small mb-2">
+                                    <i class="bi bi-shield-lock-fill me-1"></i>
+                                    <strong>HOD Server Security:</strong> Generation is strictly locked to your assigned department. You cannot generate or view timetables of other departments.
+                                </div>
+                            }
+                            <div class="row g-2" id="wiz-departments-container">
+                                <!-- Populated dynamically by JS -->
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- STEP 3: Examination Configuration, Shifts & Rules -->
+                    <div class="card border mb-4 shadow-sm">
+                        <div class="card-header bg-body-secondary">
+                            <i class="bi bi-sliders2 text-primary me-2"></i>
+                            <strong>@(isHod ? "Step 2" : "Step 3"): Dates, Shifts, Off Days &amp; Invigilation</strong>
+                        </div>
+                        <div class="card-body">
+                            <div class="row g-3">
+                                <div class="col-md-3">
+                                    <label class="form-label small fw-semibold">Timetable Start Date</label>
+                                    <input type="date" class="form-control" id="wiz-start-date" value="@exam.StartDate.ToString("yyyy-MM-dd")" min="@exam.StartDate.ToString("yyyy-MM-dd")" />
+                                    <div class="form-text small">Default: @exam.StartDate.ToString("dd MMM yyyy")</div>
+                                </div>
+                                <div class="col-md-3">
+                                    <label class="form-label small fw-semibold">Exam End Date (Target)</label>
+                                    <input type="date" class="form-control" id="wiz-end-date" value="@exam.EndDate.ToString("yyyy-MM-dd")" />
+                                    <div class="form-text small">Scheduled slots will fit or extend cleanly</div>
+                                </div>
+                                <div class="col-md-3">
+                                    <label class="form-label small fw-semibold">Paper Duration (Minutes)</label>
+                                    <input type="number" class="form-control" id="wiz-duration" value="180" step="30" />
+                                    <div class="form-text small">Default 180 min (3 Hours)</div>
+                                </div>
+                                <div class="col-md-3">
+                                    <label class="form-label small fw-semibold">Default Invigilator Rule</label>
+                                    <select class="form-select" id="wiz-invigilator-rule">
+                                        <option value="HOD" selected>Assign Department HOD (Multi-session allowed)</option>
+                                        <option value="FACULTY">Rotate Department Faculty</option>
+                                        <option value="NONE">Leave Unassigned</option>
+                                    </select>
+                                    <div class="form-text small">Rule 5: HOD duty allowed across sessions</div>
+                                </div>
+
+                                <!-- Shifts -->
+                                <div class="col-12">
+                                    <div class="p-3 border rounded-3 bg-body-tertiary">
+                                        <div class="row g-3 align-items-center">
+                                            <div class="col-md-6">
+                                                <div class="form-check form-switch mb-2">
+                                                    <input class="form-check-input" type="checkbox" id="wiz-shift-morning" checked disabled />
+                                                    <label class="form-check-label fw-bold" for="wiz-shift-morning"><i class="bi bi-brightness-high me-1 text-warning"></i>Shift 1 (Morning) — All Sessions Simultaneous</label>
+                                                </div>
+                                                <div class="d-flex gap-2 align-items-center">
+                                                    <input type="time" class="form-control form-control-sm" id="wiz-morning-start" value="09:00" />
+                                                    <span>to</span>
+                                                    <input type="time" class="form-control form-control-sm" id="wiz-morning-end" value="12:00" />
+                                                </div>
+                                            </div>
+                                            <div class="col-md-6">
+                                                <div class="form-check form-switch mb-2">
+                                                    <input class="form-check-input" type="checkbox" id="wiz-shift-afternoon" onchange="toggleAfternoonInputs()" />
+                                                    <label class="form-check-label fw-bold" for="wiz-shift-afternoon"><i class="bi bi-moon-stars me-1 text-primary"></i>Shift 2 (Afternoon) — Optional 2nd Shift</label>
+                                                </div>
+                                                <div class="d-flex gap-2 align-items-center">
+                                                    <input type="time" class="form-control form-control-sm" id="wiz-afternoon-start" value="13:30" disabled />
+                                                    <span>to</span>
+                                                    <input type="time" class="form-control form-control-sm" id="wiz-afternoon-end" value="16:30" disabled />
+                                                </div>
+                                            </div>
+                                        </div>
+                                    </div>
+                                </div>
+
+                                <!-- Weekly Off Days & Holidays -->
+                                <div class="col-md-6">
+                                    <label class="form-label small fw-semibold">Weekly Off Days (Skip Days)</label>
+                                    <div class="d-flex flex-wrap gap-3 p-2 border rounded-2 bg-body-tertiary">
+                                        <div class="form-check">
+                                            <input class="form-check-input wiz-offday" type="checkbox" value="5" id="wiz-off-fri" checked />
+                                            <label class="form-check-label small fw-semibold" for="wiz-off-fri">Friday (Jummah)</label>
+                                        </div>
+                                        <div class="form-check">
+                                            <input class="form-check-input wiz-offday" type="checkbox" value="0" id="wiz-off-sun" checked />
+                                            <label class="form-check-label small fw-semibold" for="wiz-off-sun">Sunday</label>
+                                        </div>
+                                        <div class="form-check">
+                                            <input class="form-check-input wiz-offday" type="checkbox" value="6" id="wiz-off-sat" />
+                                            <label class="form-check-label small" for="wiz-off-sat">Saturday</label>
+                                        </div>
+                                    </div>
+                                </div>
+                                <div class="col-md-6">
+                                    <label class="form-label small fw-semibold">Specific Gazetted Holidays / Blackout Dates</label>
+                                    <input type="text" class="form-control" id="wiz-holidays" placeholder="e.g. 2026-12-25, 2026-12-26" />
+                                    <div class="form-text small">Comma-separated dates (YYYY-MM-DD) to skip automatically</div>
+                                </div>
+
+                                <!-- Overwrite checkbox (Rule 6) -->
+                                <div class="col-12">
+                                    <div class="form-check p-3 rounded-2 border border-warning bg-warning-subtle">
+                                        <input class="form-check-input ms-0 me-2" type="checkbox" id="wiz-overwrite" />
+                                        <label class="form-check-label fw-bold text-dark" for="wiz-overwrite">
+                                            <i class="bi bi-shield-exclamation me-1 text-danger"></i>
+                                            Overwrite existing draft and published papers for the selected scope
+                                        </label>
+                                        <div class="small text-muted mt-1 ms-4">
+                                            If unchecked, already scheduled papers are safely preserved and cannot be overwritten. Check this box if you wish to completely regenerate the schedule.
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <div class="text-end mt-4">
+                                <button type="button" class="btn btn-primary btn-lg fw-bold shadow-sm px-4" onclick="generateAutoPreview()">
+                                    <i class="bi bi-lightning-charge-fill me-2"></i>Generate Schedule &amp; Run Conflict Engine
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- STEP 4 & 5: Preview, Diagnostics & Adjustments -->
+                    <div id="wiz-preview-section" style="display:none;">
+                        <div class="card border border-success mb-4 shadow">
+                            <div class="card-header bg-success text-white d-flex justify-content-between align-items-center py-2">
+                                <div>
+                                    <i class="bi bi-calendar2-check-fill me-2"></i>
+                                    <strong>@(isHod ? "Step 3" : "Step 4"): Schedule Preview &amp; Verification Diagnostics</strong>
+                                </div>
+                                <span class="badge bg-white text-success fs-6" id="wiz-badge-total-papers">0 Papers</span>
+                            </div>
+                            <div class="card-body">
+                                <!-- Metrics Bar -->
+                                <div class="row g-2 mb-3 text-center">
+                                    <div class="col-sm-6 col-md-3">
+                                        <div class="p-2 border rounded bg-body-tertiary">
+                                            <div class="text-muted small">Total Theory Papers</div>
+                                            <div class="fs-4 fw-bold text-primary" id="wiz-stat-papers">0</div>
+                                        </div>
+                                    </div>
+                                    <div class="col-sm-6 col-md-3">
+                                        <div class="p-2 border rounded bg-body-tertiary">
+                                            <div class="text-muted small">Simultaneous Sessions</div>
+                                            <div class="fs-4 fw-bold text-success" id="wiz-stat-sessions">0</div>
+                                        </div>
+                                    </div>
+                                    <div class="col-sm-6 col-md-3">
+                                        <div class="p-2 border rounded bg-body-tertiary">
+                                            <div class="text-muted small">Departments Scheduled</div>
+                                            <div class="fs-4 fw-bold text-info" id="wiz-stat-departments">0</div>
+                                        </div>
+                                    </div>
+                                    <div class="col-sm-6 col-md-3">
+                                        <div class="p-2 border rounded bg-body-tertiary">
+                                            <div class="text-muted small">Excluded Practical/Labs</div>
+                                            <div class="fs-4 fw-bold text-warning" id="wiz-stat-labs">0</div>
+                                        </div>
+                                    </div>
+                                </div>
+
+                                <!-- Excluded Labs Notice -->
+                                <div id="wiz-excluded-labs-alert" class="alert alert-secondary py-2 small mb-3" style="display:none;">
+                                    <i class="bi bi-funnel-fill me-1 text-warning"></i>
+                                    <strong>Rule 3 Enforced — Excluded Laboratory / Practical Subjects:</strong>
+                                    <span id="wiz-excluded-labs-list"></span>
+                                </div>
+
+                                <!-- Active Cohorts Summary -->
+                                <div id="wiz-active-cohorts-alert" class="alert alert-info py-2 small mb-3">
+                                    <i class="bi bi-people-fill me-1"></i>
+                                    <strong>Active Semester Cohorts Scheduled:</strong>
+                                    <span id="wiz-active-cohorts-list"></span>
+                                </div>
+
+                                <!-- Diagnostics / Warnings -->
+                                <div id="wiz-warnings-container" style="display:none;" class="alert alert-warning py-2 mb-3">
+                                    <div class="fw-bold"><i class="bi bi-exclamation-triangle me-1"></i>Diagnostics &amp; System Notices:</div>
+                                    <ul id="wiz-warnings-list" class="mb-0 ps-3 small"></ul>
+                                </div>
+
+                                <!-- Filter by Session in Preview -->
+                                <div class="d-flex justify-content-between align-items-center mb-2">
+                                    <div class="small fw-bold text-muted">
+                                        <i class="bi bi-table me-1"></i>Generated Examination Papers (Editable Inline)
+                                    </div>
+                                    <div class="d-flex gap-2">
+                                        <input type="text" class="form-control form-control-sm" id="wiz-preview-search" placeholder="Filter subject code / name..." onkeyup="filterPreviewTable()" style="width:220px;" />
+                                    </div>
+                                </div>
+
+                                <!-- Interactive Preview Table -->
+                                <div class="table-responsive border rounded-3" style="max-height: 480px; overflow-y: auto;">
+                                    <table class="table table-hover table-sm align-middle mb-0" id="wiz-preview-table">
+                                        <thead class="table-light sticky-top">
+                                            <tr>
+                                                <th style="width:110px;">Date &amp; Shift</th>
+                                                <th>Session &amp; Active Semester</th>
+                                                <th>Subject</th>
+                                                <th style="width:160px;">Classroom</th>
+                                                <th style="width:180px;">Invigilator</th>
+                                                <th style="width:80px;">Marks</th>
+                                                <th style="width:50px;" class="text-center">Action</th>
+                                            </tr>
+                                        </thead>
+                                        <tbody id="wiz-preview-tbody">
+                                            <!-- Rows populated dynamically -->
+                                        </tbody>
+                                    </table>
+                                </div>
+
+                                <!-- Save / Confirm Actions (Step 7) -->
+                                <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mt-4 pt-3 border-top">
+                                    <div class="small text-muted">
+                                        <i class="bi bi-check2-circle text-success me-1"></i>Ready to save? You can save as a <strong>Draft</strong> first, or <strong>Publish &amp; Announce</strong> immediately.
+                                    </div>
+                                    <div class="d-flex gap-2">
+                                        <button type="button" class="btn btn-outline-success px-3 fw-semibold" onclick="confirmSaveSchedule(false)">
+                                            <i class="bi bi-save me-1"></i>Save as Draft (Not Announced Yet)
+                                        </button>
+                                        <button type="button" class="btn btn-success px-4 fw-bold shadow-sm" onclick="confirmSaveSchedule(true)">
+                                            <i class="bi bi-megaphone-fill me-1"></i>Save &amp; Announce / Publish Now
+                                        </button>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="modal-footer bg-body-tertiary">
+                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Close</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+let autoExamWizardData = null;
+let autoExamPreviewPapers = [];
+const currentExamId = @exam.Id;
+const currentArea = '@areaName';
+const currentController = '@controllerName';
+const isHodUser = @(isHod ? "true" : "false");
+const currentSelectedDeptId = @(currentDeptId.HasValue ? currentDeptId.Value.ToString() : "null");
+
+function openAutoExamWizard() {
+    const modalEl = document.getElementById('autoExamGeneratorModal');
+    const modal = new bootstrap.Modal(modalEl);
+    modal.show();
+
+    if (!autoExamWizardData) {
+        loadAutoExamWizardInit();
+    }
+}
+
+function loadAutoExamWizardInit() {
+    const loading = document.getElementById('wiz-loading');
+    const content = document.getElementById('wiz-content');
+    loading.style.display = 'block';
+    content.style.display = 'none';
+
+    let url = `/${currentArea}/${currentController}/AutoScheduleWizard?id=${currentExamId}`;
+    if (currentSelectedDeptId) {
+        url += `&departmentId=${currentSelectedDeptId}`;
+    }
+
+    fetch(url)
+        .then(res => res.json())
+        .then(res => {
+            if (!res.ok) {
+                alert('Failed to load wizard: ' + (res.message || 'Unknown error'));
+                return;
+            }
+            autoExamWizardData = res.data;
+            renderWizardSessions(res.data.sessions);
+            renderWizardDepartments(res.data.departments, res.data.isHod, res.data.hodDepartmentId);
+            loading.style.display = 'none';
+            content.style.display = 'block';
+        })
+        .catch(err => {
+            alert('Error contacting server: ' + err);
+        });
+}
+
+function renderWizardSessions(sessions) {
+    const container = document.getElementById('wiz-sessions-container');
+    container.innerHTML = '';
+
+    if (!sessions || sessions.length === 0) {
+        container.innerHTML = '<div class="col-12 text-muted small">No academic sessions found in system.</div>';
+        return;
+    }
+
+    sessions.forEach(s => {
+        const hasActiveSem = s.activeSemesterId != null;
+        const col = document.createElement('div');
+        col.className = 'col-md-6 col-lg-3';
+        col.innerHTML = `
+            <div class="border rounded-3 p-3 h-100 ${hasActiveSem ? 'bg-body' : 'bg-body-secondary text-muted'} shadow-sm position-relative">
+                <div class="form-check">
+                    <input class="form-check-input wiz-session-chk" type="checkbox" value="${s.sessionId}" id="sess-chk-${s.sessionId}" ${hasActiveSem ? 'checked' : 'disabled'} />
+                    <label class="form-check-label fw-bold text-dark d-block" for="sess-chk-${s.sessionId}">
+                        ${s.sessionName}
+                        ${s.isCurrent ? '<span class="badge bg-primary-subtle text-primary ms-1" style="font-size:.68rem;">Current Session</span>' : ''}
+                    </label>
+                </div>
+                <div class="mt-2 small">
+                    ${hasActiveSem ? `
+                        <div class="d-flex align-items-center gap-1 mb-1">
+                            <span class="badge bg-success-subtle text-success-emphasis border border-success-subtle">
+                                <i class="bi bi-check-circle-fill me-1"></i>Active: ${s.activeSemesterName || ('Semester ' + s.activeSemesterNumber)}
+                            </span>
+                        </div>
+                        <div class="text-muted" style="font-size:.78rem;">
+                            <i class="bi bi-person me-1"></i>${s.activeStudentCount} Active Students
+                        </div>
+                        <div class="text-muted" style="font-size:.78rem;">
+                            <i class="bi bi-book me-1"></i>${s.theorySubjectCount} Theory Papers · ${s.labSubjectCount} Labs (Excluded)
+                        </div>
+                    ` : `
+                        <span class="badge bg-secondary-subtle text-muted">No active semester detected</span>
+                    `}
+                </div>
+            </div>
+        `;
+        container.appendChild(col);
+    });
+}
+
+function renderWizardDepartments(departments, isHod, hodDeptId) {
+    const container = document.getElementById('wiz-departments-container');
+    container.innerHTML = '';
+
+    if (!departments || departments.length === 0) {
+        container.innerHTML = '<div class="col-12 text-muted small">No departments available.</div>';
+        return;
+    }
+
+    departments.forEach(d => {
+        const isLocked = isHod;
+        const isChecked = isHod ? (d.id === hodDeptId) : (currentSelectedDeptId ? d.id === currentSelectedDeptId : true);
+        const col = document.createElement('div');
+        col.className = 'col-md-6 col-lg-3';
+        col.innerHTML = `
+            <div class="border rounded-3 p-3 h-100 ${isChecked ? 'border-primary bg-primary-subtle' : 'bg-body'} shadow-sm">
+                <div class="form-check">
+                    <input class="form-check-input wiz-dept-chk" type="checkbox" value="${d.id}" id="dept-chk-${d.id}" ${isChecked ? 'checked' : ''} ${isLocked ? 'disabled' : ''} />
+                    <label class="form-check-label fw-bold text-dark d-block" for="dept-chk-${d.id}">
+                        ${d.name} <span class="badge bg-secondary-subtle text-secondary-emphasis">${d.code}</span>
+                    </label>
+                </div>
+                <div class="mt-2 small text-muted">
+                    ${d.hodTeacherId > 0 ? '<span class="badge bg-info-subtle text-info-emphasis"><i class="bi bi-person-badge me-1"></i>HOD Assigned</span>' : '<span class="badge bg-warning-subtle text-warning-emphasis">No HOD set</span>'}
+                </div>
+            </div>
+        `;
+        container.appendChild(col);
+    });
+}
+
+function selectAllSessions(val) {
+    document.querySelectorAll('.wiz-session-chk:not(:disabled)').forEach(c => c.checked = val);
+}
+
+function selectAllDepartments(val) {
+    document.querySelectorAll('.wiz-dept-chk:not(:disabled)').forEach(c => c.checked = val);
+}
+
+function toggleAfternoonInputs() {
+    const enabled = document.getElementById('wiz-shift-afternoon').checked;
+    document.getElementById('wiz-afternoon-start').disabled = !enabled;
+    document.getElementById('wiz-afternoon-end').disabled = !enabled;
+}
+
+function generateAutoPreview() {
+    const sessionIds = Array.from(document.querySelectorAll('.wiz-session-chk:checked')).map(c => parseInt(c.value));
+    if (sessionIds.length === 0) {
+        alert('Please select at least one academic session.');
+        return;
+    }
+
+    let deptIds = Array.from(document.querySelectorAll('.wiz-dept-chk:checked')).map(c => parseInt(c.value));
+    if (isHodUser && autoExamWizardData.hodDepartmentId) {
+        deptIds = [autoExamWizardData.hodDepartmentId];
+    }
+
+    const offDays = Array.from(document.querySelectorAll('.wiz-offday:checked')).map(c => parseInt(c.value));
+
+    const req = {
+        examinationId: currentExamId,
+        sessionIds: sessionIds,
+        departmentIds: deptIds,
+        startDate: document.getElementById('wiz-start-date').value,
+        endDate: document.getElementById('wiz-end-date').value || null,
+        durationMinutes: parseInt(document.getElementById('wiz-duration').value) || 180,
+        morningStartTime: document.getElementById('wiz-morning-start').value,
+        morningEndTime: document.getElementById('wiz-morning-end').value,
+        enableAfternoonShift: document.getElementById('wiz-shift-afternoon').checked,
+        afternoonStartTime: document.getElementById('wiz-afternoon-start').value,
+        afternoonEndTime: document.getElementById('wiz-afternoon-end').value,
+        offDays: offDays,
+        holidays: document.getElementById('wiz-holidays').value,
+        defaultInvigilator: document.getElementById('wiz-invigilator-rule').value,
+        overwriteExisting: document.getElementById('wiz-overwrite').checked
+    };
+
+    const previewSection = document.getElementById('wiz-preview-section');
+    previewSection.style.display = 'block';
+    const tbody = document.getElementById('wiz-preview-tbody');
+    tbody.innerHTML = '<tr><td colspan="7" class="text-center py-4"><div class="spinner-border text-primary me-2"></div>Running Automatic Exam Timetable Engine...</td></tr>';
+    previewSection.scrollIntoView({ behavior: 'smooth' });
+
+    const token = document.querySelector('input[name="__RequestVerificationToken"]')?.value || '';
+    fetch(`/${currentArea}/${currentController}/PreviewAutoSchedule`, {
+        method: 'POST',
+        headers: { 
+            'Content-Type': 'application/json',
+            'RequestVerificationToken': token,
+            'X-Requested-With': 'XMLHttpRequest'
+        },
+        body: JSON.stringify(req)
+    })
+    .then(async res => {
+        const text = await res.text();
+        let json;
+        try {
+            json = JSON.parse(text);
+        } catch (e) {
+            tbody.innerHTML = `<tr><td colspan="7" class="text-danger py-3"><i class="bi bi-exclamation-triangle me-1"></i>Server returned response (${res.status}): ${text.substring(0, 300)}</td></tr>`;
+            return;
+        }
+        if (!res.ok || !json.ok) {
+            tbody.innerHTML = `<tr><td colspan="7" class="text-danger py-3"><i class="bi bi-exclamation-triangle me-1"></i>${json.message || 'Error generating preview'}</td></tr>`;
+            return;
+        }
+        renderPreviewResult(json.data);
+    })
+    .catch(err => {
+        tbody.innerHTML = `<tr><td colspan="7" class="text-danger py-3"><i class="bi bi-exclamation-triangle me-1"></i>Server communication error: ${err}</td></tr>`;
+    });
+}
+
+function renderPreviewResult(data) {
+    autoExamPreviewPapers = data.papers || [];
+
+    document.getElementById('wiz-badge-total-papers').textContent = `${data.totalPapers} Papers Proposed`;
+    document.getElementById('wiz-stat-papers').textContent = data.totalPapers;
+    document.getElementById('wiz-stat-sessions').textContent = data.totalSessions;
+    document.getElementById('wiz-stat-departments').textContent = data.totalDepartments;
+    document.getElementById('wiz-stat-labs').textContent = data.excludedLabsCount;
+
+    // Excluded Labs
+    const labsAlert = document.getElementById('wiz-excluded-labs-alert');
+    if (data.excludedLabsCount > 0 && data.excludedLabNames && data.excludedLabNames.length > 0) {
+        labsAlert.style.display = 'block';
+        document.getElementById('wiz-excluded-labs-list').innerHTML = data.excludedLabNames.map(n => `<span class="badge bg-secondary me-1">${n}</span>`).join(' ');
+    } else {
+        labsAlert.style.display = 'none';
+    }
+
+    // Active Cohorts
+    const cohortsAlert = document.getElementById('wiz-active-cohorts-alert');
+    if (data.activeSemestersSummary && data.activeSemestersSummary.length > 0) {
+        cohortsAlert.style.display = 'block';
+        document.getElementById('wiz-active-cohorts-list').innerHTML = data.activeSemestersSummary.map(s => `<span class="badge bg-primary-subtle text-primary border border-primary-subtle me-1">${s}</span>`).join(' ');
+    }
+
+    // Warnings
+    const warnBox = document.getElementById('wiz-warnings-container');
+    const warnList = document.getElementById('wiz-warnings-list');
+    warnList.innerHTML = '';
+    if (data.warnings && data.warnings.length > 0) {
+        warnBox.style.display = 'block';
+        data.warnings.forEach(w => {
+            const li = document.createElement('li');
+            li.textContent = w;
+            warnList.appendChild(li);
+        });
+    } else {
+        warnBox.style.display = 'none';
+    }
+
+    renderPreviewRows(autoExamPreviewPapers);
+}
+
+function renderPreviewRows(papers) {
+    const tbody = document.getElementById('wiz-preview-tbody');
+    tbody.innerHTML = '';
+
+    if (!papers || papers.length === 0) {
+        tbody.innerHTML = '<tr><td colspan="7" class="text-center py-4 text-muted">No papers were generated.</td></tr>';
+        return;
+    }
+
+    const classrooms = autoExamWizardData?.classrooms || [];
+    const teachers = autoExamWizardData?.teachers || [];
+
+    papers.forEach((p, idx) => {
+        const tr = document.createElement('tr');
+        tr.id = `row-${p.tempId}`;
+
+        // Options for classrooms
+        const roomOpts = classrooms.map(c => `<option value="${c.id}" ${c.id === p.classroomId ? 'selected' : ''}>${c.name} (${c.capacity || 'N/A'})</option>`).join('');
+
+        // Options for teachers
+        const teacherOpts = teachers.map(t => `<option value="${t.id}" ${t.id === p.invigilatorId ? 'selected' : ''}>${t.name}</option>`).join('');
+
+        tr.innerHTML = `
+            <td>
+                <div class="fw-bold text-primary">${p.date}</div>
+                <div class="badge bg-primary-subtle text-primary" style="font-size:.72rem;">${p.startTime.substring(0,5)}–${p.endTime.substring(0,5)}</div>
+            </td>
+            <td>
+                <div class="fw-semibold">${p.sessionName}</div>
+                <span class="badge bg-success-subtle text-success-emphasis border border-success-subtle">${p.semesterName}</span>
+            </td>
+            <td>
+                <div class="fw-bold">${p.subjectCode}</div>
+                <div class="small text-muted text-truncate" style="max-width:200px;">${p.subjectName}</div>
+                <span class="badge bg-body-secondary text-secondary" style="font-size:.68rem;">${p.departmentCode}</span>
+            </td>
+            <td>
+                <select class="form-select form-select-sm" onchange="updatePreviewRowRoom('${p.tempId}', this.value)">
+                    <option value="">-- No Room --</option>
+                    ${roomOpts}
+                </select>
+            </td>
+            <td>
+                <select class="form-select form-select-sm" onchange="updatePreviewRowInvigilator('${p.tempId}', this.value)">
+                    <option value="">-- No Invigilator --</option>
+                    ${teacherOpts}
+                </select>
+            </td>
+            <td>
+                <input type="number" class="form-control form-control-sm text-center" value="${p.totalMarks}" onchange="updatePreviewRowMarks('${p.tempId}', this.value)" style="width:65px;" />
+            </td>
+            <td class="text-center">
+                <button type="button" class="btn btn-sm btn-outline-danger" onclick="removePreviewRow('${p.tempId}')" title="Remove paper from preview">
+                    <i class="bi bi-trash"></i>
+                </button>
+            </td>
+        `;
+        tbody.appendChild(tr);
+    });
+}
+
+function updatePreviewRowRoom(tempId, val) {
+    const p = autoExamPreviewPapers.find(x => x.tempId === tempId);
+    if (p) p.classroomId = val ? parseInt(val) : null;
+}
+
+function updatePreviewRowInvigilator(tempId, val) {
+    const p = autoExamPreviewPapers.find(x => x.tempId === tempId);
+    if (p) p.invigilatorId = val ? parseInt(val) : null;
+}
+
+function updatePreviewRowMarks(tempId, val) {
+    const p = autoExamPreviewPapers.find(x => x.tempId === tempId);
+    if (p) p.totalMarks = parseFloat(val) || 100;
+}
+
+function removePreviewRow(tempId) {
+    autoExamPreviewPapers = autoExamPreviewPapers.filter(x => x.tempId !== tempId);
+    const row = document.getElementById(`row-${tempId}`);
+    if (row) row.remove();
+    document.getElementById('wiz-stat-papers').textContent = autoExamPreviewPapers.length;
+    document.getElementById('wiz-badge-total-papers').textContent = `${autoExamPreviewPapers.length} Papers Proposed`;
+}
+
+function filterPreviewTable() {
+    const q = document.getElementById('wiz-preview-search').value.toLowerCase();
+    const rows = document.querySelectorAll('#wiz-preview-tbody tr');
+    rows.forEach(r => {
+        const text = r.textContent.toLowerCase();
+        r.style.display = text.includes(q) ? '' : 'none';
+    });
+}
+
+function confirmSaveSchedule(publishNow) {
+    if (autoExamPreviewPapers.length === 0) {
+        alert('There are no papers in the preview to save.');
+        return;
+    }
+
+    const actionText = publishNow
+        ? 'Save and Publish this examination schedule immediately? Notifications will be dispatched to students, teachers, HOD, and administrators.'
+        : 'Save this schedule as a Draft? No notifications will be sent until you click "Announce & Send Notifications".';
+
+    if (!confirm(actionText)) return;
+
+    let deptIds = Array.from(document.querySelectorAll('.wiz-dept-chk:checked')).map(c => parseInt(c.value));
+    if (isHodUser && autoExamWizardData.hodDepartmentId) {
+        deptIds = [autoExamWizardData.hodDepartmentId];
+    }
+
+    const saveReq = {
+        examinationId: currentExamId,
+        departmentIds: deptIds,
+        overwriteExisting: document.getElementById('wiz-overwrite').checked,
+        publishNow: publishNow,
+        papers: autoExamPreviewPapers.map(p => ({
+            subjectId: p.subjectId,
+            date: p.date,
+            startTime: p.startTime,
+            endTime: p.endTime,
+            classroomId: p.classroomId,
+            invigilatorTeacherId: p.invigilatorId,
+            totalMarks: p.totalMarks
+        }))
+    };
+
+    const token = document.querySelector('input[name="__RequestVerificationToken"]')?.value || '';
+    fetch(`/${currentArea}/${currentController}/SaveAutoSchedule`, {
+        method: 'POST',
+        headers: { 
+            'Content-Type': 'application/json',
+            'RequestVerificationToken': token,
+            'X-Requested-With': 'XMLHttpRequest'
+        },
+        body: JSON.stringify(saveReq)
+    })
+    .then(async res => {
+        const text = await res.text();
+        let json;
+        try {
+            json = JSON.parse(text);
+        } catch (e) {
+            alert('Server error (' + res.status + '): ' + text.substring(0, 300));
+            return;
+        }
+        if (!res.ok || !json.ok) {
+            alert('Failed to save timetable: ' + (json.message || 'Unknown error'));
+            return;
+        }
+        alert(json.message);
+        window.location.reload();
+    })
+    .catch(err => {
+        alert('Error saving timetable: ' + err);
+    });
+}
+</script>

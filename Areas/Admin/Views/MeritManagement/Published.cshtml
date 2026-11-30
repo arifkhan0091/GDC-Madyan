@@ -1,0 +1,42 @@
+@model List<MeritListRound>
+@{
+    Layout = "~/Views/Shared/_AdminLayout.cshtml";
+    ViewData["Title"] = "Published Merit Lists";
+}
+
+<div class="page-head">
+    <div>
+        <h1><i class="bi bi-megaphone-fill text-success me-2"></i>Published Merit Lists</h1>
+        <div class="text-muted small">All merit lists currently live on the Public Merit Lists Portal.</div>
+    </div>
+    <a class="btn btn-sm btn-outline-primary" href="/MeritLists" target="_blank"><i class="bi bi-box-arrow-up-right me-1"></i>Open Public Merit Portal</a>
+</div>
+
+<div class="card">
+    <div class="table-responsive">
+        <table class="table table-hover align-middle mb-0">
+            <thead class="table-light"><tr><th>Title</th><th>Round / Ver</th><th>Published</th><th>Selected</th><th>Closing Score</th><th>Fee Deadline</th><th class="text-end">Actions</th></tr></thead>
+            <tbody>
+                @foreach (var r in Model)
+                {
+                    <tr>
+                        <td><strong>@r.RoundTitle</strong></td>
+                        <td>Round @r.RoundNumber <span class="badge bg-light text-dark border">v@(r.Version)</span></td>
+                        <td class="small">@r.PublishedAt?.ToLocalTime().ToString("dd MMM yyyy HH:mm") by @r.PublishedByName</td>
+                        <td>@r.Entries.Count(e => e.SelectionStatus is MeritEntryStatus.Selected or MeritEntryStatus.OfferAccepted or MeritEntryStatus.FeePending or MeritEntryStatus.Enrolled)</td>
+                        <td>@r.CutoffPercentage.ToString("0.00")%</td>
+                        <td class="small">@(r.FeeSubmissionDeadline?.ToString("dd MMM yyyy") ?? "-")</td>
+                        <td class="text-end text-nowrap">
+                            <a class="btn btn-sm btn-outline-primary" asp-area="Admin" asp-controller="MeritManagement" asp-action="Details" asp-route-id="@r.Id">Manage</a>
+                            <a class="btn btn-sm btn-outline-danger" asp-area="Admin" asp-controller="MeritManagement" asp-action="Pdf" asp-route-id="@r.Id"><i class="bi bi-file-pdf"></i></a>
+                        </td>
+                    </tr>
+                }
+                @if (Model.Count == 0)
+                {
+                    <tr><td colspan="7" class="text-center text-muted py-4">No merit lists have been published yet.</td></tr>
+                }
+            </tbody>
+        </table>
+    </div>
+</div>

@@ -1,0 +1,23 @@
+@model ReportTable
+@{
+    Layout = "~/Views/Shared/_AdminLayout.cshtml";
+    ViewData["Title"] = Model.Title;
+    var area = (string)ViewContext.RouteData.Values["area"]!;
+    string q = (string?)ViewBag.Query ?? "";
+    string Export(string f) => q.Contains("format=") ? System.Text.RegularExpressions.Regex.Replace(q, "format=[^&]*", "format=" + f) : q + "&format=" + f;
+}
+<div class="page-head"><h1>@Model.Title @if (Model.Subtitle != null) { <small class="text-muted fs-6">@Model.Subtitle</small> }</h1>
+    <div class="d-flex gap-2 no-print">
+        <a class="btn btn-sm btn-outline-secondary" asp-area="@area" asp-controller="Reports" asp-action="Index"><i class="bi bi-arrow-left"></i> Reports</a>
+        <button class="btn btn-sm btn-outline-secondary" onclick="window.print()"><i class="bi bi-printer"></i> Print</button>
+        <a class="btn btn-sm btn-outline-danger" href="@Url.Action("Show", "Reports", new { area })@Export("pdf")"><i class="bi bi-file-earmark-pdf"></i> PDF</a>
+        <a class="btn btn-sm btn-outline-success" href="@Url.Action("Show", "Reports", new { area })@Export("xlsx")"><i class="bi bi-file-earmark-excel"></i> Excel</a>
+    </div></div>
+<div class="card"><div class="table-responsive"><table class="table table-hover table-sm align-middle">
+    <thead><tr>@foreach (var c in Model.Columns) { <th>@c</th> }</tr></thead>
+    <tbody>
+    @if (Model.Rows.Count == 0) { <tr><td colspan="@Model.Columns.Count" class="text-center text-muted py-4">No data for the selected filters.</td></tr> }
+    @foreach (var r in Model.Rows) { <tr>@foreach (var c in r) { <td>@c</td> }</tr> }
+    </tbody></table></div>
+    @if (Model.Summary.Count > 0) { <div class="card-footer">@foreach (var (l, v) in Model.Summary) { <span class="me-4"><strong>@l:</strong> @v</span> }</div> }
+</div>

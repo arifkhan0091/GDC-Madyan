@@ -1,0 +1,448 @@
+@inject SiteService Site
+@{
+    var collegeName = Site.Get("CollegeName", "College");
+    var tagline = Site.Get("Tagline");
+    var logo = Site.Get("Logo");
+    var favicon = Site.Get("Favicon");
+    var siteTitle = Site.Get("SiteTitle", collegeName);
+    var siteDesc = ViewData["MetaDescription"] as string ?? Site.Get("SiteDescription");
+    var primary = Site.Get("PrimaryColor", "#1d3557");
+    var secondary = Site.Get("SecondaryColor", "#457b9d");
+    var accent = Site.Get("AccentColor", "#e9b44c");
+    var rawCookie = Context.Request.Cookies["theme"]
+                 ?? Context.Request.Cookies["cms_theme"]
+                 ?? Context.Request.Cookies["pub_theme"]
+                 ?? Context.Request.Cookies["admin_theme"]
+                 ?? Context.Request.Cookies["gdc_theme"];
+    string theme;
+    if (!string.IsNullOrEmpty(rawCookie))
+    {
+        var rc = rawCookie.Trim().ToLowerInvariant();
+        theme = (rc == "black" || rc == "dark") ? "black" : "white";
+    }
+    else
+    {
+        var dbTheme = Site.Get("Theme", "white").Trim().ToLowerInvariant();
+        theme = (dbTheme == "black" || dbTheme == "dark") ? "black" : "white";
+    }
+    var bsTheme = theme == "black" ? "dark" : "light";
+    var font = Site.Get("FontFamily", "'Segoe UI', system-ui, sans-serif");
+    var boxed = Site.Get("LayoutWidth", "full") == "boxed";
+    var email = Site.Get("Email");
+    var phone = Site.Get("Phone");
+    var address = Site.Get("Address");
+    var fb = Site.Get("Facebook");
+    var tw = Site.Get("Twitter");
+    var yt = Site.Get("YouTube");
+    var ig = Site.Get("Instagram");
+    var footerAbout = Site.Get("FooterAbout");
+    var copyright = Site.Get("CopyrightText", collegeName);
+
+    var menus = Site.Menus();
+    var headerTop = menus
+        .Where(m => m.Location == MenuLocation.Header
+                    && m.ParentId == null
+                    && !string.Equals(m.Url, "/p/admissions", StringComparison.OrdinalIgnoreCase)
+                    && !string.Equals(m.Title, "Admissions", StringComparison.OrdinalIgnoreCase))
+        .ToList();
+    var footerMenus = menus.Where(m => m.Location == MenuLocation.Footer).ToList();
+    var pageTitle = ViewData["Title"] as string;
+    var reqPath = Context.Request.Path.Value?.TrimEnd('/').ToLowerInvariant() ?? "";
+    if (string.IsNullOrEmpty(reqPath)) reqPath = "/";
+    bool IsActiveUrl(string? u)
+    {
+        if (string.IsNullOrWhiteSpace(u) || u == "#") return false;
+        var norm = u.TrimEnd('/').ToLowerInvariant();
+        if (string.IsNullOrEmpty(norm)) norm = "/";
+        return norm == "/" ? reqPath == "/" : reqPath.Equals(norm, StringComparison.OrdinalIgnoreCase) || reqPath.StartsWith(norm + "/", StringComparison.OrdinalIgnoreCase);
+    }
+    var admissionsOpen = string.Equals(Site.Get("AdmissionsOpen", "true"), "true", StringComparison.OrdinalIgnoreCase);
+}
+<!DOCTYPE html>
+<html lang="en" data-pub-theme="@theme" data-theme="@theme" data-bs-theme="@bsTheme" class="theme-@theme theme-@bsTheme">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <script>
+        (function () {
+            function norm(v) {
+                if (!v) return null;
+                v = String(v).trim().toLowerCase();
+                if (v === 'white' || v === 'light') return 'white';
+                if (v === 'black' || v === 'dark') return 'black';
+                return null;
+            }
+            function getCookie(name) {
+                var m = document.cookie.match(new RegExp('(^|; )' + name + '=([^;]+)'));
+                return m ? decodeURIComponent(m[2]) : null;
+            }
+            // Check if user has explicitly chosen a theme under the updated persistent system (v3)
+            var hasUserSelection = localStorage.getItem('theme-v3');
+            var saved = null;
+            if (hasUserSelection) {
+                saved = norm(localStorage.getItem('theme')) || norm(getCookie('theme'));
+            } else {
+                try {
+                    localStorage.removeItem('theme');
+                    localStorage.removeItem('theme-v2');
+                    localStorage.removeItem('cms-theme');
+                    localStorage.removeItem('admin-theme');
+                    localStorage.removeItem('pub-theme');
+                    localStorage.removeItem('gdc_theme');
+                    localStorage.removeItem('selected-theme');
+                } catch (_) {}
+            }
+
+            var srv = norm('@theme') || 'white';
+            var t = saved || srv || 'white';
+            var bs = t === 'black' ? 'dark' : 'light';
+
+            // Apply immediately to root before paint to avoid any flash
+            document.documentElement.setAttribute('data-pub-theme', t);
+            document.documentElement.setAttribute('data-theme', t);
+            document.documentElement.setAttribute('data-bs-theme', bs);
+            document.documentElement.classList.remove('theme-white', 'theme-light', 'theme-black', 'theme-dark');
+            document.documentElement.classList.add('theme-' + t, 'theme-' + bs);
+
+            try {
+                localStorage.setItem('theme', t);
+                localStorage.setItem('theme-v3', '1');
+            } catch (_) {}
+
+            var cVal = t + ";path=/;max-age=31536000;SameSite=Lax";
+            document.cookie = "theme=" + cVal;
+            document.cookie = "cms_theme=" + cVal;
+            document.cookie = "pub_theme=" + cVal;
+            document.cookie = "admin_theme=" + cVal;
+            document.cookie = "gdc_theme=" + cVal;
+        })();
+    </script>
+    <title>@(string.IsNullOrEmpty(pageTitle) ? siteTitle : $"{pageTitle} - {siteTitle}")</title>
+    @if (!string.IsNullOrEmpty(siteDesc)) { <meta name="description" content="@siteDesc" /> }
+    @if (!string.IsNullOrEmpty(favicon)) { <link rel="icon" href="@favicon" /> }
+    <link rel="stylesheet" href="~/lib/bootstrap/dist/css/bootstrap.min.css" />
+    <link rel="stylesheet" href="~/lib/bootstrap-icons/bootstrap-icons.min.css" />
+    <link rel="stylesheet" href="~/css/site.css" asp-append-version="true" />
+    <link rel="stylesheet" href="~/css/public.css" asp-append-version="true" />
+    <style>
+        :root {
+            --pub-primary: #1e3a5f;
+            --pub-secondary: #0f2b48;
+            --pub-accent: var(--gdc-gold-accent, #D4AF37);
+            --pub-font: var(--font-sans);
+        }
+        .pub-brand-name {
+            color: #0f172a !important;
+            font-weight: 700;
+        }
+    </style>
+</head>
+<body class="@(boxed ? "pub-boxed" : "") theme-@theme theme-@bsTheme">
+<div class="pub-wrapper">
+    <div class="pub-topbar py-1">
+        <div class="container-xxl px-3 px-xl-4 d-flex flex-wrap justify-content-between align-items-center py-1 small gap-2">
+            <div class="d-flex flex-wrap align-items-center gap-2 gap-lg-3">
+                <span class="badge rounded-pill px-2.5 py-1 text-white shadow-sm" style="background:#0f2b48;font-size:0.74rem;">
+                    <i class="bi bi-shield-check me-1 text-warning"></i>Govt. of Khyber Pakhtunkhwa &bull; HED
+                </span>
+                <span class="motto-arabic fw-bold d-none d-sm-inline" style="font-size:0.95rem;color:#ffffff!important;">رَبِّ زِدْنِي عِلْماً</span>
+                <span class="badge rounded-pill text-bg-light border text-muted d-none d-md-inline" style="font-size:0.72rem;">Est. 2006</span>
+                @if (!string.IsNullOrEmpty(email)) { <span class="d-none d-lg-inline text-muted"><i class="bi bi-envelope me-1 text-warning"></i>@email</span> }
+                @if (!string.IsNullOrEmpty(phone)) { <span class="d-none d-xl-inline text-muted"><i class="bi bi-telephone me-1 text-warning"></i>@phone</span> }
+            </div>
+            <div class="d-flex align-items-center gap-3">
+                @if (!string.IsNullOrEmpty(fb)) { <a href="@fb" target="_blank" rel="noopener" aria-label="Facebook"><i class="bi bi-facebook"></i></a> }
+                @if (!string.IsNullOrEmpty(tw)) { <a href="@tw" target="_blank" rel="noopener" aria-label="Twitter"><i class="bi bi-twitter-x"></i></a> }
+                @if (!string.IsNullOrEmpty(yt)) { <a href="@yt" target="_blank" rel="noopener" aria-label="YouTube"><i class="bi bi-youtube"></i></a> }
+                @if (!string.IsNullOrEmpty(ig)) { <a href="@ig" target="_blank" rel="noopener" aria-label="Instagram"><i class="bi bi-instagram"></i></a> }
+            </div>
+        </div>
+    </div>
+
+    <nav class="navbar navbar-expand-xl pub-navbar sticky-top">
+        <div class="container-xxl px-3 px-xl-4 pub-nav-inner">
+            <a class="navbar-brand pub-brand d-flex align-items-center gap-2 me-2" asp-controller="Home" asp-action="Index">
+                @if (!string.IsNullOrEmpty(logo))
+                {
+                    <span class="brand-logo-wrap"><img src="@logo" alt="@collegeName" class="pub-logo" onerror="this.classList.add('d-none');this.nextElementSibling.classList.remove('d-none');" /><span class="pub-logo-icon d-none"><i class="bi bi-bank2"></i></span></span>
+                }
+                else { <span class="pub-logo-icon"><i class="bi bi-bank2"></i></span> }
+                <div class="pub-brand-text">
+                    <div class="fw-bold pub-brand-name">@collegeName</div>
+                    @if (!string.IsNullOrEmpty(tagline)) { <div class="pub-tagline">@tagline</div> }
+                </div>
+            </a>
+            <div class="d-flex align-items-center gap-2 ms-auto d-xl-none">
+                @if (admissionsOpen)
+                {
+                    <a class="btn btn-sm btn-gold-apply rounded-3 px-2.5 py-1 fw-bold shadow-xs d-inline-flex align-items-center" href="/p/admissions" title="Apply for Admission">
+                        <i class="bi bi-pencil-square me-1"></i>Apply Online
+                    </a>
+                }
+                <button class="navbar-toggler border-0 shadow-none px-2 py-1" type="button" data-bs-toggle="collapse" data-bs-target="#pubNav" aria-controls="pubNav" aria-expanded="false" aria-label="Toggle navigation">
+                    <span class="navbar-toggler-icon"></span>
+                </button>
+            </div>
+            <div class="collapse navbar-collapse" id="pubNav">
+                <ul class="navbar-nav mx-xl-auto align-items-xl-center gap-1">
+                    @foreach (var m in headerTop)
+                    {
+                        var children = menus
+                            .Where(c => c.ParentId == m.Id
+                                        && !string.Equals(c.Url, "/p/admissions", StringComparison.OrdinalIgnoreCase)
+                                        && !string.Equals(c.Title, "Admissions", StringComparison.OrdinalIgnoreCase))
+                            .ToList();
+                        if (children.Count > 0)
+                        {
+                            var childActive = children.Any(c => IsActiveUrl(c.Url));
+                            <li class="nav-item dropdown">
+                                <a class="nav-link dropdown-toggle @(childActive ? "active" : "")" href="#" role="button" data-bs-toggle="dropdown" data-bs-auto-close="outside" aria-expanded="false">@m.Title</a>
+                                <ul class="dropdown-menu shadow-sm">
+                                    @foreach (var c in children)
+                                    {
+                                        var icon = c.Url.Contains("departments", StringComparison.OrdinalIgnoreCase) ? "bi-building"
+                                            : c.Url.Contains("programs", StringComparison.OrdinalIgnoreCase) ? "bi-journal-bookmark"
+                                            : c.Url.Contains("faculty", StringComparison.OrdinalIgnoreCase) ? "bi-person-workspace"
+                                            : "bi-chevron-right";
+                                        <li><a class="dropdown-item d-flex align-items-center gap-2 @(IsActiveUrl(c.Url) ? "active" : "")" href="@c.Url" target="@(c.OpenInNewTab ? "_blank" : null)"><i class="bi @icon text-brand"></i><span>@c.Title</span></a></li>
+                                    }
+                                    @if (string.Equals(m.Title, "Academics", StringComparison.OrdinalIgnoreCase) && !children.Any(c => c.Url.Contains("/p/faculty", StringComparison.OrdinalIgnoreCase)))
+                                    {
+                                        <li><a class="dropdown-item d-flex align-items-center gap-2 @(IsActiveUrl("/p/faculty") ? "active" : "")" href="/p/faculty"><i class="bi bi-person-workspace text-brand"></i><span>Faculty</span></a></li>
+                                    }
+                                </ul>
+                            </li>
+                        }
+                        else
+                        {
+                            var directUrl = string.IsNullOrWhiteSpace(m.Url) || m.Url == "#" ? "/p/departments" : m.Url;
+                            <li class="nav-item"><a class="nav-link @(IsActiveUrl(directUrl) ? "active" : "")" href="@directUrl" target="@(m.OpenInNewTab ? "_blank" : null)">@m.Title</a></li>
+                        }
+                    }
+                </ul>
+                <div class="d-flex align-items-center gap-2 ms-xl-auto pub-auth-actions">
+                    <button type="button" id="pubThemeToggle" class="btn btn-sm btn-outline-secondary rounded-circle d-inline-flex align-items-center justify-content-center" style="width:36px;height:36px;flex:0 0 36px" title="@(theme == "black" ? "Switch to White (Light) Theme" : "Switch to Black (Dark) Theme")" aria-label="Toggle Theme">
+                        <i class="bi @(theme == "black" ? "bi-sun-fill text-warning" : "bi-moon-stars-fill")"></i>
+                    </button>
+                    @if (User.Identity?.IsAuthenticated == true)
+                    {
+                        <a class="btn btn-sm btn-brand rounded-pill px-3 shadow-sm fw-semibold pub-account-btn" asp-controller="Account" asp-action="Dashboard"><i class="bi bi-speedometer2 me-1"></i>My Portal</a>
+                    }
+                    else
+                    {
+                        <a class="btn btn-sm btn-brand rounded-pill px-3 fw-semibold shadow-sm pub-account-btn" asp-controller="Account" asp-action="Login">
+                            <i class="bi bi-box-arrow-in-right me-1"></i>Portal Login
+                        </a>
+                    }
+                    <a class="btn btn-sm btn-outline-secondary rounded-pill px-2.5 fw-semibold pub-account-btn d-none d-xxl-inline-flex align-items-center" asp-controller="Admissions" asp-action="Track">
+                        <i class="bi bi-compass me-1"></i>Track Application
+                    </a>
+                    @if (admissionsOpen)
+                    {
+                        <a class="btn btn-gold-apply rounded-3 px-3.5 py-1.5 fw-bold shadow-sm d-inline-flex align-items-center pub-account-btn" href="/p/admissions" title="Apply for Admission">
+                            <i class="bi bi-pencil-square me-1.5"></i>Apply Online
+                        </a>
+                    }
+                    else
+                    {
+                        <button type="button" class="btn btn-sm btn-secondary rounded-3 px-3 fw-semibold pub-account-btn disabled" disabled aria-disabled="true" title="Admissions are currently closed">
+                            <i class="bi bi-lock-fill me-1"></i>Apply Online (Closed)
+                        </button>
+                    }
+                </div>
+            </div>
+        </div>
+    </nav>
+
+    @if (TempData["Success"] is string ok)
+    {
+        <div class="container mt-3"><div class="alert alert-success alert-dismissible fade show"><i class="bi bi-check-circle me-2"></i>@ok<button type="button" class="btn-close" data-bs-dismiss="alert"></button></div></div>
+    }
+    @if (TempData["Error"] is string err)
+    {
+        <div class="container mt-3"><div class="alert alert-danger alert-dismissible fade show"><i class="bi bi-exclamation-triangle me-2"></i>@err<button type="button" class="btn-close" data-bs-dismiss="alert"></button></div></div>
+    }
+
+    <main>@RenderBody()</main>
+
+    <footer class="pub-footer mt-5">
+        <div class="container py-5">
+            <div class="row g-4">
+                <div class="col-md-5">
+                    <h5 class="fw-bold text-white mb-2">@collegeName</h5>
+                    @if (!string.IsNullOrEmpty(footerAbout)) { <p class="small opacity-75">@footerAbout</p> }
+                    <div class="d-flex gap-3 fs-5">
+                        @if (!string.IsNullOrEmpty(fb)) { <a href="@fb" target="_blank" rel="noopener"><i class="bi bi-facebook"></i></a> }
+                        @if (!string.IsNullOrEmpty(tw)) { <a href="@tw" target="_blank" rel="noopener"><i class="bi bi-twitter-x"></i></a> }
+                        @if (!string.IsNullOrEmpty(yt)) { <a href="@yt" target="_blank" rel="noopener"><i class="bi bi-youtube"></i></a> }
+                        @if (!string.IsNullOrEmpty(ig)) { <a href="@ig" target="_blank" rel="noopener"><i class="bi bi-instagram"></i></a> }
+                    </div>
+                </div>
+                <div class="col-md-3">
+                    <h6 class="fw-bold text-white mb-2">Important Links</h6>
+                    <ul class="list-unstyled small mb-0">
+                        @foreach (var m in footerMenus)
+                        {
+                            var fTitle = string.Equals(m.Url, "/Account/Login", StringComparison.OrdinalIgnoreCase) && m.Title.Contains("Login", StringComparison.OrdinalIgnoreCase)
+                                ? "Portal Login" : m.Title;
+                            <li class="mb-1"><a href="@m.Url" target="@(m.OpenInNewTab ? "_blank" : null)"><i class="bi bi-chevron-right small me-1"></i>@fTitle</a></li>
+                        }
+                    </ul>
+                </div>
+                <div class="col-md-4">
+                    <h6 class="fw-bold text-white mb-2">Contact Information</h6>
+                    <ul class="list-unstyled small opacity-75 mb-0">
+                        @if (!string.IsNullOrEmpty(address)) { <li class="mb-2"><i class="bi bi-geo-alt me-2"></i>@address</li> }
+                        @if (!string.IsNullOrEmpty(phone)) { <li class="mb-2"><i class="bi bi-telephone me-2"></i>@phone</li> }
+                        @if (!string.IsNullOrEmpty(email)) { <li class="mb-2"><i class="bi bi-envelope me-2"></i>@email</li> }
+                    </ul>
+                </div>
+            </div>
+        </div>
+        <div class="pub-footer-bottom py-3">
+            <div class="container d-flex flex-wrap justify-content-between small">
+                <span>&copy; @DateTime.Now.Year @copyright</span>
+                <a asp-controller="Account" asp-action="Login">Staff &amp; Student Portal</a>
+            </div>
+        </div>
+    </footer>
+</div>
+<script src="~/lib/bootstrap/dist/js/bootstrap.bundle.min.js"></script>
+<script>
+    (function () {
+        var pubThemeBtn = document.getElementById('pubThemeToggle');
+        function norm(v) {
+            if (!v) return null;
+            v = String(v).trim().toLowerCase();
+            if (v === 'white' || v === 'light') return 'white';
+            if (v === 'black' || v === 'dark') return 'black';
+            return null;
+        }
+        function syncPubTheme(t) {
+            t = norm(t) || 'white';
+            var bs = t === 'black' ? 'dark' : 'light';
+            document.documentElement.setAttribute('data-pub-theme', t);
+            document.documentElement.setAttribute('data-theme', t);
+            document.documentElement.setAttribute('data-bs-theme', bs);
+            document.documentElement.classList.remove('theme-white', 'theme-light', 'theme-black', 'theme-dark');
+            document.documentElement.classList.add('theme-' + t, 'theme-' + bs);
+            if (document.body) {
+                document.body.classList.remove('theme-white', 'theme-light', 'theme-black', 'theme-dark');
+                document.body.classList.add('theme-' + t, 'theme-' + bs);
+            }
+            try {
+                localStorage.setItem('theme', t);
+                localStorage.setItem('theme-v2', '1');
+                localStorage.removeItem('cms-theme');
+                localStorage.removeItem('pub-theme');
+                localStorage.removeItem('admin-theme');
+                localStorage.removeItem('gdc_theme');
+                localStorage.removeItem('selected-theme');
+            } catch (_) {}
+            var cVal = t + ";path=/;max-age=31536000;SameSite=Lax";
+            document.cookie = "theme=" + cVal;
+            document.cookie = "cms_theme=" + cVal;
+            document.cookie = "pub_theme=" + cVal;
+            document.cookie = "admin_theme=" + cVal;
+            document.cookie = "gdc_theme=" + cVal;
+            try {
+                if (window.fetch) {
+                    fetch('/Admin/Settings/SetTheme?theme=' + encodeURIComponent(t), {
+                        method: 'POST',
+                        headers: { 'X-Requested-With': 'XMLHttpRequest' },
+                        credentials: 'same-origin'
+                    }).catch(function () {});
+                }
+            } catch (_) {}
+            if (pubThemeBtn) {
+                pubThemeBtn.innerHTML = t === 'black' ? '<i class="bi bi-sun-fill text-warning"></i>' : '<i class="bi bi-moon-stars-fill"></i>';
+                pubThemeBtn.title = t === 'black' ? 'Switch to White (Light) Theme' : 'Switch to Black (Dark) Theme';
+            }
+        }
+        function getCookie(name) {
+            var m = document.cookie.match(new RegExp('(^|; )' + name + '=([^;]+)'));
+            return m ? decodeURIComponent(m[2]) : null;
+        }
+        var activePubTheme = (localStorage.getItem('theme-v2') ? norm(localStorage.getItem('theme')) : null)
+                          || norm(getCookie('theme'))
+                          || norm(document.documentElement.getAttribute('data-pub-theme'))
+                          || norm('@theme')
+                          || 'white';
+        syncPubTheme(activePubTheme);
+        window.addEventListener('storage', function (e) {
+            if (e.key === 'theme' || e.key === 'theme-v2') {
+                var normalized = norm(e.newValue);
+                if (normalized) {
+                    syncPubTheme(normalized);
+                }
+            }
+        });
+        if (pubThemeBtn) {
+            pubThemeBtn.addEventListener('click', function (e) {
+                e.preventDefault();
+                var cur = norm(document.documentElement.getAttribute('data-pub-theme') || localStorage.getItem('theme')) || 'white';
+                var next = cur === 'black' ? 'white' : 'black';
+                syncPubTheme(next);
+                window.dispatchEvent(new Event('themechange'));
+            });
+        }
+        document.addEventListener('keydown', function (e) {
+            if (e.key === 'Escape') {
+                document.querySelectorAll('.pub-navbar .dropdown-menu.show').forEach(function (menu) {
+                    var toggle = menu.parentElement?.querySelector('[data-bs-toggle="dropdown"]');
+                    if (toggle && window.bootstrap?.Dropdown) {
+                        bootstrap.Dropdown.getOrCreateInstance(toggle).hide();
+                        toggle.focus();
+                    }
+                });
+            }
+        });
+        document.querySelectorAll('#pubNav .nav-link:not(.dropdown-toggle), #pubNav .dropdown-item').forEach(function (el) {
+            el.addEventListener('click', function () {
+                var nav = document.getElementById('pubNav');
+                if (nav && nav.classList.contains('show') && window.bootstrap?.Collapse) {
+                    bootstrap.Collapse.getOrCreateInstance(nav).hide();
+                }
+            });
+        });
+        // Persist scroll position across public filter/form submissions
+        (function () {
+            var KEY = 'cms-scroll-pos';
+            function normPath(p) {
+                if (!p) return '/';
+                return p.replace(/\/+$/, '').replace(/\/index$/i, '').toLowerCase() || '/';
+            }
+            try {
+                var raw = sessionStorage.getItem(KEY);
+                if (raw) {
+                    sessionStorage.removeItem(KEY);
+                    var s = JSON.parse(raw);
+                    if (s && typeof s.y === 'number' && s.y > 0 && (s.path === location.pathname || s.base === normPath(location.pathname))) {
+                        if ('scrollRestoration' in history) history.scrollRestoration = 'manual';
+                        window.scrollTo(0, s.y);
+                        requestAnimationFrame(function () { window.scrollTo({ top: s.y, behavior: 'instant' }); });
+                        setTimeout(function () { window.scrollTo({ top: s.y, behavior: 'instant' }); }, 45);
+                    }
+                }
+            } catch (_) {}
+            var save = function () {
+                try {
+                    if (window.scrollY > 0) {
+                        sessionStorage.setItem(KEY, JSON.stringify({ path: location.pathname, base: normPath(location.pathname), y: window.scrollY }));
+                    }
+                } catch (_) {}
+            };
+            window.addEventListener('beforeunload', save);
+            document.addEventListener('submit', save, true);
+            document.addEventListener('change', function (e) { if (e.target && e.target.matches && e.target.matches('select,input')) save(); }, true);
+            document.addEventListener('click', function (e) {
+                var a = e.target && e.target.closest ? e.target.closest('a[href],button[type="submit"]') : null;
+                if (a && !a.closest('.pub-navbar')) save();
+            }, true);
+        })();
+    })();
+</script>
+@await Html.PartialAsync("_AiAssistant")
+@await RenderSectionAsync("Scripts", required: false)
+</body>
+</html>

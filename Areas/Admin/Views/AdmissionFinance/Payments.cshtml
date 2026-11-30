@@ -1,0 +1,65 @@
+@model List<Payment>
+@{
+    Layout = "~/Views/Shared/_AdminLayout.cshtml";
+    ViewData["Title"] = "Admission Payments";
+}
+
+<div class="page-head">
+    <div>
+        <h1><i class="bi bi-cash-coin text-success me-2"></i>Admission Payments &amp; Receipts</h1>
+        <div class="text-muted small">Verified admission challan payments, bank slip evidence, official PDF receipts, and refund records.</div>
+    </div>
+    <a class="btn btn-sm btn-outline-primary" asp-area="Admin" asp-controller="AdmissionFinance" asp-action="Invoices">Back to Invoices</a>
+</div>
+
+<div class="card">
+    <div class="table-responsive">
+        <table class="table table-hover align-middle mb-0">
+            <thead class="table-light">
+                <tr><th>Receipt</th><th>Date</th><th>Applicant / Student</th><th>Invoice</th><th>Fee Head</th><th>Method</th><th>Amount</th><th>Status</th><th class="text-end">Actions</th></tr>
+            </thead>
+            <tbody>
+                @foreach (var p in Model)
+                {
+                    var f = p.StudentFee;
+                    <tr>
+                        <td><code>@p.ReceiptNo</code></td>
+                        <td class="small">@p.PaidOn.ToString("dd MMM yyyy")</td>
+                        <td>
+                            <strong>@(f?.Admission?.ApplicantName ?? f?.Student?.FullName ?? "-")</strong>
+                            <div class="small text-muted font-monospace">@(f?.Admission?.ApplicationNo ?? f?.Student?.RegistrationNo)</div>
+                        </td>
+                        <td><code>@(f?.InvoiceNo)</code></td>
+                        <td class="small">@(f?.FeeStructure?.Name)</td>
+                        <td class="small">@p.Method</td>
+                        <td class="fw-bold text-success">Rs @p.Amount.ToString("N0")</td>
+                        <td>
+                            @if (p.IsRefunded) { <span class="badge text-bg-danger">Refunded</span> }
+                            else { <span class="badge text-bg-success">Verified</span> }
+                        </td>
+                        <td class="text-end text-nowrap">
+                            <a class="btn btn-sm btn-outline-danger" asp-area="Admin" asp-controller="AdmissionFinance" asp-action="Receipt" asp-route-id="@p.Id"><i class="bi bi-file-earmark-pdf me-1"></i>Receipt</a>
+                            @if (!string.IsNullOrEmpty(p.EvidenceFilePath))
+                            {
+                                <a class="btn btn-sm btn-outline-info" href="@p.EvidenceFilePath" target="_blank"><i class="bi bi-paperclip"></i></a>
+                            }
+                            @if (!p.IsRefunded)
+                            {
+                                <form method="post" asp-area="Admin" asp-controller="AdmissionFinance" asp-action="RefundPayment" class="d-inline" onsubmit="return confirm('Mark payment @p.ReceiptNo refunded?');">
+                                    @Html.AntiForgeryToken()
+                                    <input type="hidden" name="paymentId" value="@p.Id" />
+                                    <input type="hidden" name="refundReason" value="Admission withdrawn / fee refund" />
+                                    <button type="submit" class="btn btn-sm btn-outline-warning">Refund</button>
+                                </form>
+                            }
+                        </td>
+                    </tr>
+                }
+                @if (Model.Count == 0)
+                {
+                    <tr><td colspan="9" class="text-center text-muted py-4">No admission payments recorded yet.</td></tr>
+                }
+            </tbody>
+        </table>
+    </div>
+</div>

@@ -1,0 +1,53 @@
+@model List<MeritListEntry>
+@{
+    Layout = "~/Views/Shared/_AdminLayout.cshtml";
+    ViewData["Title"] = "Waiting List";
+    var cycles = ViewBag.Cycles as List<AdmissionSessionCycle> ?? new();
+    int? cycleId = ViewBag.CycleId;
+    var courses = ViewBag.Courses as List<Course> ?? new();
+    int? courseId = ViewBag.CourseId;
+}
+
+<div class="page-head">
+    <div>
+        <h1><i class="bi bi-hourglass-split text-warning me-2"></i>Merit Waiting List</h1>
+        <div class="text-muted small">Verified eligible candidates placed on Waiting Lists across rounds. Generate the next round when seats remain available.</div>
+    </div>
+    <a class="btn btn-sm btn-primary" asp-area="Admin" asp-controller="MeritManagement" asp-action="Generate"><i class="bi bi-cpu me-1"></i>Generate Next Round</a>
+</div>
+
+<div class="card mb-3">
+    <div class="card-body py-2">
+        <form method="get" class="row g-2 align-items-end">
+            <div class="col-md-4"><select name="cycleId" class="form-select form-select-sm" onchange="this.form.submit()">@foreach (var s in cycles) { <option value="@s.Id" selected="@(cycleId == s.Id)">@s.Name</option> }</select></div>
+            <div class="col-md-4"><select name="courseId" class="form-select form-select-sm" onchange="this.form.submit()"><option value="">All Programs</option>@foreach (var c in courses) { <option value="@c.Id" selected="@(courseId == c.Id)">@c.Name</option> }</select></div>
+        </form>
+    </div>
+</div>
+
+<div class="card">
+    <div class="table-responsive">
+        <table class="table table-hover table-sm align-middle mb-0">
+            <thead class="table-light"><tr><th>Program</th><th>Round</th><th>Rank</th><th>Application ID</th><th>Candidate</th><th>Category</th><th>Merit Score</th><th class="text-end">Action</th></tr></thead>
+            <tbody>
+                @foreach (var e in Model)
+                {
+                    <tr>
+                        <td class="small fw-semibold">@e.MeritListRound?.Course?.Name</td>
+                        <td class="small">Round @e.MeritListRound?.RoundNumber</td>
+                        <td>#@e.Rank</td>
+                        <td><code>@e.ApplicationNo</code></td>
+                        <td><strong>@e.Admission?.ApplicantName</strong><div class="small text-muted">@e.Admission?.FatherName</div></td>
+                        <td class="small">@(e.AdmissionCategory?.Name ?? "Open Merit")</td>
+                        <td class="fw-bold">@e.MeritPercentage.ToString("0.00")%</td>
+                        <td class="text-end"><a class="btn btn-sm btn-outline-primary" asp-area="Admin" asp-controller="MeritManagement" asp-action="Details" asp-route-id="@e.MeritListRoundId">View Round</a></td>
+                    </tr>
+                }
+                @if (Model.Count == 0)
+                {
+                    <tr><td colspan="8" class="text-center text-muted py-4">No applicants currently on the Waiting List.</td></tr>
+                }
+            </tbody>
+        </table>
+    </div>
+</div>

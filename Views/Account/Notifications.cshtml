@@ -1,0 +1,90 @@
+@model List<Notification>
+@using CollegeMS.Services
+@{
+    Layout = "~/Views/Shared/_AdminLayout.cshtml";
+    ViewData["Title"] = "Notifications";
+    var selectedCat = (ViewBag.SelectedCategory as string) ?? "All";
+    var counts = (ViewBag.CategoryCounts as Dictionary<string, int>) ?? new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+}
+
+<div class="page-head">
+    <div>
+        <h1 class="mb-1">
+            <i class="bi bi-bell-fill text-primary me-2"></i>Notifications
+            <span class="badge bg-secondary-subtle text-secondary-emphasis fs-6 ms-1">@Model.Count</span>
+        </h1>
+        <div class="text-muted small">Filter notifications by category below so Admissions, Contact Messages, Exams, Attendance, Timetable and Fee alerts stay organized.</div>
+    </div>
+    @if (User.IsInRole(Roles.Admin))
+    {
+        <a class="btn btn-sm btn-outline-primary" asp-area="Admin" asp-controller="ContactMessages" asp-action="Index">
+            <i class="bi bi-envelope-paper me-1"></i>Website Contact Messages
+        </a>
+    }
+</div>
+
+<!-- NOTIFICATION CATEGORY FILTER TABS -->
+<div class="card mb-3 shadow-sm">
+    <div class="card-body py-2 d-flex flex-wrap gap-2 align-items-center">
+        <span class="small fw-bold text-muted me-1"><i class="bi bi-tags-fill text-primary me-1"></i>Categories:</span>
+        @foreach (var cat in NotificationCategoryHelper.Categories)
+        {
+            var cnt = counts.GetValueOrDefault(cat.Key, 0);
+            var isActive = string.Equals(selectedCat, cat.Key, StringComparison.OrdinalIgnoreCase);
+            <a class="btn btn-sm @(isActive ? "btn-primary shadow-sm" : "btn-outline-secondary") rounded-pill px-3"
+               asp-action="Notifications" asp-route-category="@cat.Key">
+                <i class="bi @cat.Icon me-1"></i>@cat.Label
+                <span class="badge @(isActive ? "text-bg-light" : "bg-secondary-subtle text-secondary-emphasis") ms-1">@cnt</span>
+            </a>
+        }
+    </div>
+</div>
+
+<div class="card shadow-sm">
+    <div class="list-group list-group-flush">
+        @foreach (var n in Model)
+        {
+            var catKey = NotificationCategoryHelper.InferCategory(n);
+            var meta = NotificationCategoryHelper.Meta(catKey);
+            <div class="list-group-item bg-transparent d-flex justify-content-between align-items-start gap-3 py-3">
+                <div class="d-flex align-items-start gap-3">
+                    <div class="rounded-circle d-inline-flex align-items-center justify-content-center bg-primary-subtle text-primary-emphasis flex-shrink-0" style="width:40px;height:40px">
+                        <i class="bi @meta.Icon fs-5"></i>
+                    </div>
+                    <div>
+                        <div class="d-flex flex-wrap align-items-center gap-2 mb-1">
+                            <span class="badge @meta.BadgeClass"><i class="bi @meta.Icon me-1"></i>@meta.Label</span>
+                            @if (!n.IsRead)
+                            {
+                                <span class="badge text-bg-primary">Unread</span>
+                            }
+                            else
+                            {
+                                <span class="badge bg-secondary-subtle text-secondary-emphasis">Read</span>
+                            }
+                            <small class="text-muted"><i class="bi bi-clock me-1"></i>@n.CreatedAt.ToLocalTime().ToString("dd MMM yyyy, HH:mm")</small>
+                        </div>
+                        <div class="fw-bold text-body">@n.Title</div>
+                        <div class="small text-muted mt-1" style="white-space:pre-line">@n.Message</div>
+                    </div>
+                </div>
+                @if (!string.IsNullOrEmpty(n.Url))
+                {
+                    <a class="btn btn-sm btn-primary text-nowrap" asp-action="Notifications" asp-route-read="@n.Id">
+                        <i class="bi bi-box-arrow-up-right me-1"></i>Open
+                    </a>
+                }
+                else
+                {
+                    <span class="small text-muted text-nowrap">@(n.IsRead ? "Read" : "Unread")</span>
+                }
+            </div>
+        }
+        @if (Model.Count == 0)
+        {
+            <div class="card-body text-muted text-center py-5">
+                <i class="bi bi-bell-slash fs-2 d-block mb-2"></i>No notifications in this category.
+            </div>
+        }
+    </div>
+</div>

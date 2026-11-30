@@ -1,0 +1,318 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>CollegeMS Classroom Demo - Connect Mobile</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+            background: linear-gradient(135deg, #0d1b2a 0%, #1b263b 100%);
+            color: #ffffff;
+            min-height: 100vh;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            padding: 24px;
+        }
+        .card {
+            background: rgba(255, 255, 255, 0.07);
+            backdrop-filter: blur(16px);
+            border: 1px solid rgba(255, 255, 255, 0.15);
+            border-radius: 24px;
+            max-width: 840px;
+            width: 100%;
+            padding: 36px 40px;
+            box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.5);
+            text-align: center;
+        }
+        .badge {
+            display: inline-block;
+            background: #2563eb;
+            color: white;
+            font-size: 13px;
+            font-weight: 600;
+            padding: 6px 16px;
+            border-radius: 9999px;
+            text-transform: uppercase;
+            letter-spacing: 0.05em;
+            margin-bottom: 12px;
+        }
+        h1 {
+            font-size: 28px;
+            font-weight: 800;
+            margin-bottom: 6px;
+            color: #f8fafc;
+        }
+        p.sub {
+            color: #94a3b8;
+            font-size: 16px;
+            margin-bottom: 20px;
+        }
+        .grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 28px;
+            align-items: center;
+            text-align: left;
+            margin-bottom: 22px;
+        }
+        @media (max-width: 640px) {
+            .grid { grid-template-columns: 1fr; text-align: center; }
+        }
+        .qr-box {
+            background: white;
+            padding: 16px;
+            border-radius: 16px;
+            box-shadow: 0 10px 25px rgba(0,0,0,0.3);
+            display: inline-block;
+        }
+        .qr-box img {
+            width: 230px;
+            height: 230px;
+            display: block;
+            margin: 0 auto;
+        }
+        .url-banner {
+            background: #1e293b;
+            border: 2px dashed #38bdf8;
+            border-radius: 14px;
+            padding: 14px 16px;
+            margin-bottom: 14px;
+            word-break: break-all;
+        }
+        .url-banner a {
+            color: #38bdf8;
+            font-size: 20px;
+            font-weight: 700;
+            text-decoration: none;
+        }
+        .login-sub {
+            font-size: 13px;
+            color: #cbd5e1;
+            margin-top: 6px;
+        }
+        .login-sub a {
+            font-size: 14px;
+            color: #34d399;
+        }
+        .steps {
+            list-style: none;
+            counter-reset: step-counter;
+        }
+        .steps li {
+            position: relative;
+            padding-left: 36px;
+            margin-bottom: 12px;
+            font-size: 15px;
+            color: #cbd5e1;
+            line-height: 1.4;
+        }
+        .steps li::before {
+            content: counter(step-counter);
+            counter-increment: step-counter;
+            position: absolute;
+            left: 0;
+            top: 0;
+            background: #3b82f6;
+            color: white;
+            width: 24px;
+            height: 24px;
+            border-radius: 50%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 12px;
+            font-weight: 700;
+        }
+        .alt-box {
+            background: rgba(30, 41, 59, 0.75);
+            border: 1px solid rgba(148, 163, 184, 0.25);
+            border-radius: 14px;
+            padding: 12px 16px;
+            text-align: left;
+            margin-bottom: 18px;
+        }
+        .alt-title {
+            font-size: 12px;
+            text-transform: uppercase;
+            color: #94a3b8;
+            margin-bottom: 8px;
+            font-weight: 700;
+        }
+        .alt-flex {
+            display: flex;
+            align-items: center;
+            gap: 14px;
+            font-size: 14px;
+            word-break: break-all;
+        }
+        .alt-flex img {
+            width: 68px;
+            height: 68px;
+            background: #fff;
+            padding: 4px;
+            border-radius: 8px;
+        }
+        .alt-flex a {
+            color: #38bdf8;
+            text-decoration: none;
+            font-weight: 600;
+        }
+        .creds {
+            background: rgba(15, 23, 42, 0.6);
+            border-radius: 14px;
+            padding: 16px 20px;
+            text-align: left;
+            margin-top: 10px;
+            border: 1px solid rgba(255,255,255,0.08);
+        }
+        .creds table {
+            width: 100%;
+            border-collapse: collapse;
+            font-size: 14px;
+        }
+        .creds th {
+            color: #94a3b8;
+            font-weight: 600;
+            text-align: left;
+            padding-bottom: 8px;
+            border-bottom: 1px solid rgba(255,255,255,0.1);
+        }
+        .creds td {
+            padding: 8px 0;
+            color: #e2e8f0;
+        }
+        .creds td code {
+            background: #334155;
+            padding: 2px 6px;
+            border-radius: 4px;
+            font-size: 13px;
+            color: #f1f5f9;
+        }
+        .btn-row {
+            display: flex;
+            flex-wrap: wrap;
+            justify-content: center;
+            gap: 12px;
+            margin-top: 18px;
+        }
+        .btn {
+            display: inline-block;
+            background: #10b981;
+            color: white;
+            font-weight: 700;
+            padding: 12px 24px;
+            border-radius: 12px;
+            text-decoration: none;
+            transition: all 0.2s;
+        }
+        .btn:hover {
+            background: #059669;
+            transform: translateY(-1px);
+        }
+        .btn-blue {
+            background: #2563eb;
+        }
+        .btn-blue:hover {
+            background: #1d4ed8;
+        }
+        .urdu-text {
+            direction: rtl;
+            font-size: 16px;
+            color: #38bdf8;
+            margin-bottom: 16px;
+            line-height: 1.7;
+        }
+    </style>
+</head>
+<body>
+    <div class="card">
+        <span class="badge">Laptop Windows Mobile Hotspot</span>
+        <h1>Government Degree College Madyan</h1>
+        <p class="sub">College Management System — Classroom Mobile &amp; Wi-Fi Demo (192.168.137.1:5000)</p>
+
+        <p class="urdu-text">
+            طلباء اور اساتذہ اپنے موبائل کو <strong>موبائل ہاٹ اسپاٹ</strong> یا <strong>لیپ ٹاپ ہاٹ اسپاٹ</strong> (بغیر انٹرنیٹ کے بھی) سے کنیکٹ کریں، کیمرے سے کیو آر کوڈ اسکین کریں یا نیچے دیا گیا لنک براؤزر میں کھولیں:
+        </p>
+
+        <div class="grid">
+            <div style="text-align: center;">
+                <div class="qr-box">
+                    <img src="/demo_qr.png" alt="Demo QR Code">
+                </div>
+                <div style="margin-top: 10px; font-size: 13px; color: #94a3b8;">
+                    کیمرے سے اسکین کریں (Scan with phone camera)
+                </div>
+            </div>
+
+            <div>
+                <div class="url-banner">
+                    <div style="font-size: 12px; color: #94a3b8; margin-bottom: 4px; text-transform: uppercase;">Direct Wi-Fi URL:</div>
+                    <a href="http://192.168.137.1:5000" target="_blank">http://192.168.137.1:5000</a>
+                    <div class="login-sub">Login Page: <a href="http://192.168.137.1:5000/Account/Login" target="_blank">http://192.168.137.1:5000/Account/Login</a></div>
+                </div>
+
+                <ol class="steps">
+                    <li><strong>Connect to Hotspot / Wi-Fi:</strong> Join the presenter's Mobile Hotspot or Laptop Hotspot (works even without mobile internet).</li>
+                    <li><strong>Scan or Type:</strong> Scan the QR code or type <code>192.168.137.1:5000</code> in Chrome / Safari.</li>
+                    <li><strong>Sign In:</strong> Students log in with their Roll No / Registration No to check schedules, attendance &amp; results.</li>
+                </ol>
+            </div>
+        </div>
+
+        
+        <div class="alt-box">
+            <div class="alt-title">Alternate Network / Adapter (Mobile Phone Hotspot / Wi-Fi)</div>
+            <div class="alt-flex">
+                <img src="/demo_qr_alt.png" alt="Alternate QR Code">
+                <div>
+                    <div>URL: <a href="http://172.20.10.2:5000" target="_blank">http://172.20.10.2:5000</a></div>
+                    <div style="margin-top:4px;">Login: <a href="http://172.20.10.2:5000/Account/Login" target="_blank">http://172.20.10.2:5000/Account/Login</a></div>
+                </div>
+            </div>
+        </div>
+        
+
+        <div class="creds">
+            <table>
+                <thead>
+                    <tr>
+                        <th>Role</th>
+                        <th>Username / Roll No</th>
+                        <th>Default Password</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <tr>
+                        <td><strong>Admin</strong></td>
+                        <td><code>admin</code></td>
+                        <td><code>Admin@12345</code> (if unchanged)</td>
+                    </tr>
+                    <tr>
+                        <td><strong>HOD (CS)</strong></td>
+                        <td><code>zahid.haroon@gdcmadyan.edu.pk</code></td>
+                        <td><code>College@123</code></td>
+                    </tr>
+                    <tr>
+                        <td><strong>Teacher (CS)</strong></td>
+                        <td><code>fazali.sabooh@gdcmadyan.edu.pk</code></td>
+                        <td><code>College@123</code></td>
+                    </tr>
+                    <tr>
+                        <td><strong>Student Portal</strong></td>
+                        <td><code>2365052</code> / <code>UOS236500052</code> (your Roll/Reg No)</td>
+                        <td><code>College@123</code></td>
+                    </tr>
+                </tbody>
+            </table>
+        </div>
+
+        <div class="btn-row">
+            <a href="http://192.168.137.1:5000" class="btn">Open CollegeMS Website</a>
+            <a href="http://192.168.137.1:5000/Account/Login" class="btn btn-blue">Open Login Portal</a>
+        </div>
+    </div>
+</body>
+</html>

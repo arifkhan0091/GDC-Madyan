@@ -1,0 +1,515 @@
+@model List<CollegeMS.AdminArea.UserRowVm>
+@{
+    bool isHodOnly = ViewBag.IsHodOnly == true;
+    ViewData["Title"] = isHodOnly ? "Teachers & Roles Management" : "Users & Roles (Teachers & Students)";
+    string tab = ViewBag.Tab ?? "all";
+    bool canManage = ViewBag.CanManageUsers == true;
+    var assignable = (IReadOnlyList<string>?)ViewBag.AssignableRoles ?? Roles.All;
+    int pendingCount = ViewBag.PendingCount ?? Model.Count(r => !r.IsApproved);
+    var pendingRows = Model.Where(r => !r.IsApproved).OrderByDescending(r => r.User.CreatedAt).ToList();
+    var staffRows = Model.Where(r => !r.IsStudent).OrderBy(r => r.Roles).ThenBy(r => r.User.FullName).ToList();
+    var studentRows = Model.Where(r => r.IsStudent).OrderBy(r => ((r.User.FullName ?? "").Contains("(mig)")) ? 2 : (((r.User.FullName ?? "").Contains("(SR)") || string.IsNullOrEmpty(r.RollNo)) ? 1 : 0)).ThenBy(r => r.RollNo).ThenBy(r => r.User.UserName).ThenBy(r => r.User.FullName).ToList();
+    var departments = (IEnumerable<Department>?)ViewBag.Departments ?? Enumerable.Empty<Department>();
+    bool showDept = !isHodOnly && departments.Any();
+}
+<div class="page-head">
+    <h1>@(isHodOnly ? "Teachers & Roles" : "Users & Roles") <span class="badge bg-secondary-subtle text-secondary-emphasis fs-6">@Model.Count</span></h1>
+    @if (canManage)
+    {
+        <a class="btn btn-sm btn-primary" asp-area="Admin" asp-controller="Users" asp-action="Create"><i class="bi bi-plus-lg me-1"></i>@(isHodOnly ? "Add New Teacher" : "Add New User")</a>
+    }
+</div>
+
+@if (!isHodOnly && pendingCount > 0 && tab != "pending")
+{
+    <div class="alert alert-warning border-0 shadow-sm d-flex align-items-center justify-content-between mb-3 py-3">
+        <div class="d-flex align-items-center">
+            <i class="bi bi-person-exclamation fs-2 text-warning me-3"></i>
+            <div>
+                <h6 class="mb-0 fw-bold text-dark">@pendingCount Registration@(pendingCount == 1 ? " Requires" : "s Require") Verification &amp; Approval</h6>
+                <div class="small text-muted">New users have signed up as HOD, Teacher, Student, or Accountant and cannot log in until approved.</div>
+            </div>
+        </div>
+        <a asp-area="Admin" asp-controller="Users" asp-action="Index" asp-route-tab="pending" class="btn btn-sm btn-warning text-dark fw-bold px-3">
+            <i class="bi bi-check2-circle me-1"></i>Review Pending Sign-Ups (@pendingCount)
+        </a>
+    </div>
+}
+
+<div class="card mb-3">
+    <div class="card-body py-3">
+        @if (!isHodOnly)
+        {
+            <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+                <div class="btn-group" role="group">
+                    <a asp-area="Admin" asp-controller="Users" asp-action="Index" asp-route-tab="all" asp-route-q="@ViewBag.Q" class="btn btn-sm @(tab == "all" ? "btn-primary" : "btn-outline-primary")">
+                        <i class="bi bi-grid me-1"></i>All Users (@Model.Count)
+                    </a>
+                    <a asp-area="Admin" asp-controller="Users" asp-action="Index" asp-route-tab="pending" asp-route-q="@ViewBag.Q" class="btn btn-sm @(tab == "pending" ? "btn-warning text-dark fw-bold" : "btn-outline-warning text-dark") position-relative">
+                        <i class="bi bi-clock-history me-1"></i>Pending Approvals
+                        @if (pendingCount > 0)
+                        {
+                            <span class="badge rounded-pill bg-danger text-white ms-1">@pendingCount</span>
+                        }
+                    </a>
+                    <a asp-area="Admin" asp-controller="Users" asp-action="Index" asp-route-tab="teachers" asp-route-q="@ViewBag.Q" class="btn btn-sm @(tab == "teachers" ? "btn-primary" : "btn-outline-primary")">
+                        <i class="bi bi-person-workspace me-1"></i>Teachers &amp; Staff (@staffRows.Count)
+                    </a>
+                    <a asp-area="Admin" asp-controller="Users" asp-action="Index" asp-route-tab="students" asp-route-q="@ViewBag.Q" class="btn btn-sm @(tab == "students" ? "btn-primary" : "btn-outline-primary")">
+                        <i class="bi bi-mortarboard me-1"></i>Students (@studentRows.Count)
+                    </a>
+                </div>
+                <div>
+                    <span class="text-muted small fw-semibold me-1">Filter by Role:</span>
+                    <a asp-area="Admin" asp-controller="Users" asp-action="Index" class="badge rounded-pill text-decoration-none me-1 @(string.IsNullOrEmpty((string?)ViewBag.Role) ? "text-bg-primary" : "text-bg-secondary")">All</a>
+                    @foreach (var r in Roles.All)
+                    {
+                        <a asp-area="Admin" asp-controller="Users" asp-action="Index" asp-route-role="@r" class="badge rounded-pill text-decoration-none me-1 @((string?)ViewBag.Role == r ? "text-bg-primary" : "text-bg-secondary")">@r</a>
+                    }
+                </div>
+            </div>
+        }
+        <form method="get" asp-area="Admin" asp-controller="Users" asp-action="Index" class="row g-2 align-items-center">
+            <input type="hidden" name="tab" value="@tab" />
+            <input type="hidden" name="role" value="@ViewBag.Role" />
+            <div class="col-md-5 position-relative">
+                <input class="form-control" name="q" value="@ViewBag.Q"
+                       data-user-autocomplete="true"
+                       autocomplete="off"
+                       placeholder="@(isHodOnly ? "Search teacher by name (A, Ab), username, or email..." : "Search user by name (A, Ab), roll no, registration no, or email...")" />
+            </div>
+            @if (showDept)
+            {
+                <div class="col-md-4">
+                    <select name="departmentId" class="form-select" onchange="this.form.submit()">
+                        <option value="">All Departments</option>
+                        @foreach (var d in departments)
+                        {
+                            <option value="@d.Id" selected="@((int?)ViewBag.DepartmentId == d.Id)">@d.Name (@d.Code)</option>
+                        }
+                    </select>
+                </div>
+            }
+            <div class="col-auto"><button class="btn btn-primary" data-keep><i class="bi bi-search me-1"></i>Search</button> <a class="btn btn-light border" asp-area="Admin" asp-controller="Users" asp-action="Index">Reset</a></div>
+        </form>
+        @if (showDept)
+        {
+            <div class="mt-2 pt-2 border-top d-flex flex-wrap gap-1 align-items-center">
+                <span class="small text-muted fw-semibold me-1"><i class="bi bi-building me-1"></i>Department Roles:</span>
+                <a asp-area="Admin" asp-controller="Users" asp-action="Index" asp-route-tab="@tab" asp-route-role="@ViewBag.Role" asp-route-q="@ViewBag.Q"
+                   class="badge rounded-pill text-decoration-none @(ViewBag.DepartmentId == null ? "text-bg-primary" : "text-bg-light border text-dark")">
+                    All Departments
+                </a>
+                @foreach (var d in departments)
+                {
+                    var activeDept = (int?)ViewBag.DepartmentId == d.Id;
+                    <a asp-area="Admin" asp-controller="Users" asp-action="Index" asp-route-tab="@tab" asp-route-role="@ViewBag.Role" asp-route-departmentId="@d.Id" asp-route-q="@ViewBag.Q"
+                       class="badge rounded-pill text-decoration-none @(activeDept ? "text-bg-primary" : "text-bg-light border text-dark")">
+                        @d.Name (@d.Code)
+                    </a>
+                }
+            </div>
+        }
+    </div>
+</div>
+
+@if (!isHodOnly && (tab == "pending" || (tab == "all" && pendingRows.Count > 0)))
+{
+    <div class="card mb-4 border-warning shadow-sm">
+        <div class="card-header bg-warning-subtle d-flex justify-content-between align-items-center py-2">
+            <span class="fw-bold text-dark"><i class="bi bi-clock-history me-2 text-warning"></i>Pending Sign-Up Approvals (HOD, Teachers, Students, Accountants)</span>
+            <span class="badge text-bg-warning">@pendingRows.Count Awaiting Verification</span>
+        </div>
+        <div class="table-responsive">
+            <table class="table table-hover align-middle mb-0">
+                <thead class="table-light">
+                    <tr>
+                        <th>#</th>
+                        <th>Applicant Name</th>
+                        <th>Requested Role</th>
+                        <th>Login ID / Username</th>
+                        <th>Email &amp; Phone</th>
+                        <th>Details / Department</th>
+                        <th>Submitted On</th>
+                        <th class="text-end" style="min-width:210px">Admin Action</th>
+                    </tr>
+                </thead>
+                <tbody>
+                @{ int pIdx = 0; }
+                @foreach (var r in pendingRows)
+                {
+                    pIdx++;
+                    <tr>
+                        <td class="text-muted">@pIdx</td>
+                        <td>
+                            <strong>@r.User.FullName</strong>
+                            @if (!string.IsNullOrEmpty(r.RejectionReason))
+                            {
+                                <div class="badge bg-danger-subtle text-danger small mt-1">Rejected: @r.RejectionReason</div>
+                            }
+                        </td>
+                        <td>
+                            @{
+                                var rBadge = r.Roles switch {
+                                    Roles.HOD => "text-bg-warning",
+                                    Roles.Teacher => "text-bg-info text-dark",
+                                    Roles.Student => "text-bg-success",
+                                    Roles.Accountant => "text-bg-primary",
+                                    _ => "text-bg-secondary"
+                                };
+                            }
+                            <span class="badge @rBadge fs-6">@r.Roles</span>
+                        </td>
+                        <td><code>@r.User.UserName</code></td>
+                        <td>
+                            <div><i class="bi bi-envelope me-1 text-muted"></i>@r.User.Email</div>
+                            @if (!string.IsNullOrEmpty(r.User.PhoneNumber))
+                            {
+                                <div class="small text-muted"><i class="bi bi-telephone me-1"></i>@r.User.PhoneNumber</div>
+                            }
+                        </td>
+                        <td>
+                            <span class="small text-muted">@r.SubInfo</span>
+                        </td>
+                        <td class="small text-muted">
+                            <div>@r.User.CreatedAt.ToLocalTime().ToString("dd MMM yyyy")</div>
+                            <div>@r.User.CreatedAt.ToLocalTime().ToString("hh:mm tt")</div>
+                        </td>
+                        <td class="text-end">
+                            <div class="d-inline-flex gap-1">
+                                <form method="post" asp-area="Admin" asp-controller="Users" asp-action="Approve" asp-route-id="@r.User.Id" asp-route-returnTab="@tab" data-confirm="Are you sure you want to verify and approve '@r.User.FullName' for role '@r.Roles'?">
+                                    <button class="btn btn-sm btn-success fw-semibold" title="Approve &amp; Activate"><i class="bi bi-check-circle me-1"></i>Approve</button>
+                                </form>
+                                <button class="btn btn-sm btn-outline-danger" title="Reject Request" data-bs-toggle="modal" data-bs-target="#rejectModal" data-id="@r.User.Id" data-name="@r.User.FullName (@r.Roles)"><i class="bi bi-x-circle me-1"></i>Reject</button>
+                                <a class="btn btn-sm btn-outline-primary" title="Edit / View" asp-area="Admin" asp-controller="Users" asp-action="Edit" asp-route-id="@r.User.Id"><i class="bi bi-pencil"></i></a>
+                                <form method="post" asp-area="Admin" asp-controller="Users" asp-action="Delete" asp-route-id="@r.User.Id" data-confirm="Delete this registration request completely?">
+                                    <button class="btn btn-sm btn-outline-secondary" title="Delete"><i class="bi bi-trash"></i></button>
+                                </form>
+                            </div>
+                        </td>
+                    </tr>
+                }
+                @if (pendingRows.Count == 0)
+                {
+                    <tr>
+                        <td colspan="8" class="text-center text-muted py-5">
+                            <i class="bi bi-check-circle-fill text-success fs-1 d-block mb-2"></i>
+                            <strong>No pending sign-up requests!</strong>
+                            <div class="small">All registered users have been verified and approved.</div>
+                        </td>
+                    </tr>
+                }
+                </tbody>
+            </table>
+        </div>
+    </div>
+}
+
+@if (tab is "all" or "teachers")
+{
+    <div class="card mb-4">
+        <div class="card-header d-flex justify-content-between align-items-center">
+            <span><i class="bi bi-person-workspace text-primary me-2"></i>@(isHodOnly ? "Teachers & Staff Accounts" : "Teachers & Staff Accounts (Admin, HOD, Teacher, Accountant)")</span>
+            <span class="badge text-bg-primary">@staffRows.Count Records</span>
+        </div>
+        <div class="table-responsive">
+            <table class="table table-hover align-middle">
+                <thead>
+                    <tr>
+                        <th>#</th>
+                        <th>Full Name</th>
+                        <th>Username / Login ID</th>
+                        <th>Email</th>
+                        <th>Assigned Department(s)</th>
+                        <th style="width:270px">Assign Role &amp; Department</th>
+                        <th>Status</th>
+                        <th class="text-end">Actions</th>
+                    </tr>
+                </thead>
+                <tbody>
+                @{ int tIdx = 0; }
+                @foreach (var r in staffRows)
+                {
+                    tIdx++;
+                    <tr>
+                        <td class="text-muted">@tIdx</td>
+                        <td>
+                            <strong>@r.User.FullName</strong>
+                            <div class="small text-muted">@r.SubInfo</div>
+                        </td>
+                        <td><code>@r.User.UserName</code></td>
+                        <td>@r.User.Email</td>
+                        <td>
+                            @if (r.AssociatedDepartmentNames.Count > 0)
+                            {
+                                <div class="d-flex flex-wrap gap-1">
+                                    @foreach (var dn in r.AssociatedDepartmentNames)
+                                    {
+                                        var isPrimary = dn == r.DepartmentName;
+                                        <span class="badge @(isPrimary ? "bg-primary-subtle text-primary-emphasis border border-primary-subtle" : "bg-info-subtle text-info-emphasis border border-info-subtle")" title="@(isPrimary ? "Primary Assigned Department" : "Associated Teaching Department")">
+                                            <i class="bi bi-building me-1"></i>@dn
+                                        </span>
+                                    }
+                                </div>
+                            }
+                            else
+                            {
+                                <span class="badge bg-secondary-subtle text-secondary-emphasis">College-Wide (@r.Roles)</span>
+                            }
+                        </td>
+                        <td>
+                            @if (canManage && r.CanModifyRow)
+                            {
+                                <form method="post" asp-area="Admin" asp-controller="Users" asp-action="ChangeRole" class="d-flex gap-1 align-items-center">
+                                    <input type="hidden" name="id" value="@r.User.Id" />
+                                    <input type="hidden" name="returnTab" value="@tab" />
+                                    <input type="hidden" name="filterDepartmentId" value="@ViewBag.DepartmentId" />
+                                    <input type="hidden" name="filterRole" value="@ViewBag.Role" />
+                                    <input type="hidden" name="q" value="@ViewBag.Q" />
+                                    <select name="role" class="form-select form-select-sm fw-semibold" onchange="roleChanged(this)">
+                                        @foreach (var roleName in assignable.Where(x => !(x == "Student" && (r.Roles == "Teacher" || r.Roles == "HOD"))))
+                                        {
+                                            <option value="@roleName" selected="@(r.Roles == roleName)">@roleName</option>
+                                        }
+                                    </select>
+                                    @if (showDept)
+                                    {
+                                        bool needsDeptRow = r.Roles is "Teacher" or "HOD" or "Student";
+                                        <select name="departmentId" class="form-select form-select-sm" style="min-width:150px;@(needsDeptRow ? "" : "display:none")" onchange="deptChanged(this)" title="Assign Department (for HOD: the department this person will head)">
+                                            <option value="">-- Department --</option>
+                                            @foreach (var d in departments) { <option value="@d.Id" selected="@(r.DepartmentId == d.Id)">@d.Name</option> }
+                                        </select>
+                                        <button type="submit" class="btn btn-sm btn-primary" data-role-save title="Save role &amp; department" style="@(needsDeptRow ? "" : "display:none")"><i class="bi bi-check-lg"></i></button>
+                                    }
+                                </form>
+                            }
+                            else
+                            {
+                                <span class="badge text-bg-primary">@r.Roles</span>
+                            }
+                        </td>
+                        <td>
+                            @if (!r.IsApproved)
+                            {
+                                <span class="badge text-bg-warning"><i class="bi bi-clock me-1"></i>Pending</span>
+                            }
+                            else if (r.User.IsActive)
+                            {
+                                <span class="badge text-bg-success">Active</span>
+                            }
+                            else
+                            {
+                                <span class="badge text-bg-danger">Inactive</span>
+                            }
+                        </td>
+                        <td class="text-end row-actions">
+                            @if (canManage && r.CanModifyRow)
+                            {
+                                @if (!r.IsApproved)
+                                {
+                                    <form method="post" asp-area="Admin" asp-controller="Users" asp-action="Approve" asp-route-id="@r.User.Id" asp-route-returnTab="@tab" class="d-inline" data-confirm="Approve this account now?">
+                                        <button class="btn btn-sm btn-success" title="Approve"><i class="bi bi-check-circle me-1"></i>Approve</button>
+                                    </form>
+                                }
+                                <a class="btn btn-sm btn-outline-primary" title="Edit" asp-area="Admin" asp-controller="Users" asp-action="Edit" asp-route-id="@r.User.Id"><i class="bi bi-pencil"></i> Edit</a>
+                                <button class="btn btn-sm btn-outline-warning" title="Reset Password" data-bs-toggle="modal" data-bs-target="#pwModal" data-id="@r.User.Id" data-name="@r.User.UserName"><i class="bi bi-key"></i></button>
+                                <form method="post" asp-area="Admin" asp-controller="Users" asp-action="Toggle" asp-route-id="@r.User.Id" data-confirm="@(r.User.IsActive ? "Deactivate" : "Activate") this teacher account?">
+                                    <button class="btn btn-sm @(r.User.IsActive ? "btn-outline-secondary" : "btn-outline-success")" title="@(r.User.IsActive ? "Deactivate" : "Activate")"><i class="bi @(r.User.IsActive ? "bi-person-x" : "bi-person-check")"></i></button>
+                                </form>
+                                <form method="post" asp-area="Admin" asp-controller="Users" asp-action="Delete" asp-route-id="@r.User.Id" data-confirm="Remove this teacher account?">
+                                    <button class="btn btn-sm btn-outline-danger" title="Remove"><i class="bi bi-trash"></i></button>
+                                </form>
+                            }
+                            else
+                            {
+                                <span class="text-muted small"><i class="bi bi-lock me-1"></i>Protected</span>
+                            }
+                        </td>
+                    </tr>
+                }
+                @if (staffRows.Count == 0)
+                {
+                    <tr><td colspan="8" class="text-center text-muted py-4">No teacher or staff accounts found.</td></tr>
+                }
+                </tbody>
+            </table>
+        </div>
+    </div>
+}
+
+@if (!isHodOnly && tab is "all" or "students")
+{
+    <div class="card">
+        <div class="card-header d-flex justify-content-between align-items-center">
+            <span><i class="bi bi-mortarboard text-success me-2"></i>Students Accounts</span>
+            <span class="badge text-bg-success">@studentRows.Count Students</span>
+        </div>
+        <div class="table-responsive">
+            <table class="table table-hover align-middle">
+                <thead>
+                    <tr>
+                        <th>#</th>
+                        <th>Roll No</th>
+                        <th>Registration No (Login ID)</th>
+                        <th>Student Name</th>
+                        <th>Program &amp; Semester</th>
+                        <th style="width:200px">Assign Role</th>
+                        <th>Status</th>
+                        <th class="text-end">Actions</th>
+                    </tr>
+                </thead>
+                <tbody>
+                @{ int sIdx = 0; }
+                @foreach (var r in studentRows)
+                {
+                    sIdx++;
+                    <tr>
+                        <td class="text-muted">@sIdx</td>
+                        <td><strong>@(r.RollNo ?? "-")</strong></td>
+                        <td><code>@r.User.UserName</code></td>
+                        <td><strong>@r.User.FullName</strong></td>
+                        <td><span class="small text-muted">@r.SubInfo</span></td>
+                        <td>
+                            @if (canManage)
+                            {
+                                <form method="post" asp-area="Admin" asp-controller="Users" asp-action="ChangeRole" class="d-flex gap-1 align-items-center">
+                                    <input type="hidden" name="id" value="@r.User.Id" />
+                                    <input type="hidden" name="returnTab" value="@tab" />
+                                    <input type="hidden" name="filterDepartmentId" value="@ViewBag.DepartmentId" />
+                                    <input type="hidden" name="filterRole" value="@ViewBag.Role" />
+                                    <input type="hidden" name="q" value="@ViewBag.Q" />
+                                    <select name="role" class="form-select form-select-sm" onchange="roleChanged(this)">
+                                        @foreach (var roleName in assignable)
+                                        {
+                                            <option value="@roleName" selected="@(r.Roles == roleName)">@roleName</option>
+                                        }
+                                    </select>
+                                    @if (showDept)
+                                    {
+                                        bool needsDeptRow = r.Roles is "Teacher" or "HOD" or "Student";
+                                        <select name="departmentId" class="form-select form-select-sm" style="min-width:150px;@(needsDeptRow ? "" : "display:none")" onchange="deptChanged(this)" title="Department (for HOD: the department this person will head)">
+                                            <option value="">-- Department --</option>
+                                            @foreach (var d in departments) { <option value="@d.Id" selected="@(r.DepartmentId == d.Id)">@d.Name</option> }
+                                        </select>
+                                        <button type="submit" class="btn btn-sm btn-primary" data-role-save title="Save role &amp; department" style="@(needsDeptRow ? "" : "display:none")"><i class="bi bi-check-lg"></i></button>
+                                    }
+                                </form>
+                            }
+                            else
+                            {
+                                <span class="badge text-bg-success">@r.Roles</span>
+                            }
+                        </td>
+                        <td>
+                            @if (!r.IsApproved)
+                            {
+                                <span class="badge text-bg-warning"><i class="bi bi-clock me-1"></i>Pending</span>
+                            }
+                            else if (r.User.IsActive)
+                            {
+                                <span class="badge text-bg-success">Active</span>
+                            }
+                            else
+                            {
+                                <span class="badge text-bg-danger">Inactive</span>
+                            }
+                        </td>
+                        <td class="text-end row-actions">
+                            @if (canManage)
+                            {
+                                @if (!r.IsApproved)
+                                {
+                                    <form method="post" asp-area="Admin" asp-controller="Users" asp-action="Approve" asp-route-id="@r.User.Id" asp-route-returnTab="@tab" class="d-inline" data-confirm="Approve this student account now?">
+                                        <button class="btn btn-sm btn-success" title="Approve"><i class="bi bi-check-circle me-1"></i>Approve</button>
+                                    </form>
+                                }
+                                <a class="btn btn-sm btn-outline-primary" title="Edit User" asp-area="Admin" asp-controller="Users" asp-action="Edit" asp-route-id="@r.User.Id"><i class="bi bi-pencil"></i> Edit</a>
+                                <button class="btn btn-sm btn-outline-warning" title="Reset Password" data-bs-toggle="modal" data-bs-target="#pwModal" data-id="@r.User.Id" data-name="@r.User.UserName"><i class="bi bi-key"></i></button>
+                                <form method="post" asp-area="Admin" asp-controller="Users" asp-action="Toggle" asp-route-id="@r.User.Id" data-confirm="@(r.User.IsActive ? "Deactivate" : "Activate") this account?">
+                                    <button class="btn btn-sm @(r.User.IsActive ? "btn-outline-danger" : "btn-outline-success")" title="@(r.User.IsActive ? "Deactivate" : "Activate")"><i class="bi @(r.User.IsActive ? "bi-person-x" : "bi-person-check")"></i></button>
+                                </form>
+                            }
+                            else
+                            {
+                                <span class="text-muted small"><i class="bi bi-lock me-1"></i>View only</span>
+                            }
+                        </td>
+                    </tr>
+                }
+                @if (studentRows.Count == 0)
+                {
+                    <tr><td colspan="8" class="text-center text-muted py-4">No student accounts found.</td></tr>
+                }
+                </tbody>
+            </table>
+        </div>
+    </div>
+}
+
+<div class="modal fade" id="rejectModal" tabindex="-1">
+    <div class="modal-dialog modal-dialog-centered">
+        <form class="modal-content" method="post" id="rejectForm">
+            <input type="hidden" name="returnTab" value="@tab" />
+            <div class="modal-header bg-danger-subtle">
+                <h5 class="modal-title text-danger"><i class="bi bi-x-circle me-1"></i>Reject Registration: <span id="rejectName"></span></h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <label class="form-label fw-semibold">Reason for rejection (optional)</label>
+                <textarea class="form-control" name="reason" rows="3" placeholder="e.g. Incomplete details, unverified credentials, incorrect department selected..."></textarea>
+                <div class="form-text small">This reason will be displayed to the user if they attempt to sign in.</div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
+                <button class="btn btn-danger" type="submit">Reject Registration</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<div class="modal fade" id="pwModal" tabindex="-1">
+    <div class="modal-dialog modal-dialog-centered">
+        <form class="modal-content" method="post" id="pwForm">
+            <div class="modal-header"><h5 class="modal-title">Reset password: <span id="pwName"></span></h5><button type="button" class="btn-close" data-bs-dismiss="modal"></button></div>
+            <div class="modal-body">
+                <label class="form-label fw-semibold">New password</label>
+                <div class="input-group">
+                    <input type="password" class="form-control" name="newPassword" id="resetPwInput" required minlength="8" placeholder="Min 8 chars, upper, lower, digit (e.g. College@123)" />
+                    <button class="btn btn-outline-secondary" type="button" data-toggle-pw="#resetPwInput" title="Show/Hide Password"><i class="bi bi-eye"></i></button>
+                </div>
+            </div>
+            <div class="modal-footer"><button class="btn btn-warning">Reset password</button></div>
+        </form>
+    </div>
+</div>
+
+@section Scripts {
+<script>
+  document.getElementById('pwModal')?.addEventListener('show.bs.modal', e => {
+    const b = e.relatedTarget; document.getElementById('pwName').textContent = b.dataset.name;
+    document.getElementById('pwForm').action = '@Url.Action("ResetPassword", "Users", new { area = "Admin" })/' + b.dataset.id;
+  });
+
+  document.getElementById('rejectModal')?.addEventListener('show.bs.modal', e => {
+    const b = e.relatedTarget;
+    document.getElementById('rejectName').textContent = b.dataset.name;
+    document.getElementById('rejectForm').action = '@Url.Action("Reject", "Users", new { area = "Admin" })/' + b.dataset.id;
+  });
+</script>
+}
+
+<script>
+    function roleChanged(sel) {
+        var f = sel.form;
+        var dept = f.querySelector('[name="departmentId"]');
+        if (!dept) { f.submit(); return; }
+        var need = ['Teacher', 'HOD', 'Student'].indexOf(sel.value) >= 0;
+        var btn = f.querySelector('[data-role-save]');
+        dept.style.display = need ? '' : 'none';
+        if (btn) btn.style.display = need ? '' : 'none';
+        if (!need || dept.value) f.submit();
+    }
+    function deptChanged(sel) {
+        if (sel.form && sel.value) sel.form.submit();
+    }
+</script>

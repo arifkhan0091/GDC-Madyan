@@ -1,0 +1,12 @@
+@model int
+@{
+    ViewData["Title"] = Model == 404 ? "Page Not Found" : $"HTTP {Model}";
+}
+<section class="py-5 text-center">
+    <div class="container py-5">
+        <div class="display-1 fw-bold text-brand">@Model</div>
+        <h2 class="fw-bold">@(Model == 404 ? "The page you requested could not be found." : "Unable to complete request.")</h2>
+        <p class="text-muted">Check the address or use the navigation menu above.</p>
+        <a class="btn btn-brand" href="/">Back to Home</a>
+    </div>
+</section>

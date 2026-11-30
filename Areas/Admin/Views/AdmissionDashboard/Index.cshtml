@@ -1,0 +1,196 @@
+@using CollegeMS.AdminArea
+@model AdmissionDashboardVm
+@{
+    Layout = "~/Views/Shared/_AdminLayout.cshtml";
+    ViewData["Title"] = "Admission Dashboard";
+    var f = Model.Filter;
+}
+
+<div class="page-head">
+    <div>
+        <h1><i class="bi bi-mortarboard-fill text-primary me-2"></i>Admission Management Dashboard</h1>
+        <div class="text-muted small">Active Session: <strong>@Model.ActiveSessionName</strong> &bull; Live PostgreSQL applications, merit lists, seat capacity &amp; fee status.</div>
+    </div>
+    <div class="d-flex flex-wrap gap-2">
+        <a class="btn btn-sm btn-primary" asp-area="Admin" asp-controller="Admissions" asp-action="Create"><i class="bi bi-plus-circle me-1"></i>New Walk-in Application</a>
+        <a class="btn btn-sm btn-success" asp-area="Admin" asp-controller="MeritManagement" asp-action="Generate"><i class="bi bi-list-ol me-1"></i>Generate Merit List</a>
+        <a class="btn btn-sm btn-outline-success" asp-area="Admin" asp-controller="AdmissionDashboard" asp-action="ExportExcel" asp-route-sessionCycleId="@f.SessionCycleId" asp-route-departmentId="@f.DepartmentId" asp-route-courseId="@f.CourseId"><i class="bi bi-file-earmark-excel me-1"></i>Excel</a>
+        <a class="btn btn-sm btn-outline-danger" asp-area="Admin" asp-controller="AdmissionDashboard" asp-action="ExportPdf" asp-route-sessionCycleId="@f.SessionCycleId" asp-route-departmentId="@f.DepartmentId" asp-route-courseId="@f.CourseId"><i class="bi bi-file-earmark-pdf me-1"></i>PDF</a>
+    </div>
+</div>
+
+<!-- Dashboard Filters -->
+<div class="card mb-3">
+    <div class="card-body py-2">
+        <form method="get" class="row g-2 align-items-end">
+            <div class="col-md-3">
+                <label class="form-label small mb-1">Admission Session</label>
+                <select name="SessionCycleId" class="form-select form-select-sm">
+                    @foreach (var s in Model.Sessions)
+                    {
+                        <option value="@s.Id" selected="@(f.SessionCycleId == s.Id)">@s.Name (@s.Status)</option>
+                    }
+                </select>
+            </div>
+            <div class="col-md-2">
+                <label class="form-label small mb-1">Department</label>
+                <select name="DepartmentId" class="form-select form-select-sm">
+                    <option value="">All Departments</option>
+                    @foreach (var d in Model.Departments)
+                    {
+                        <option value="@d.Id" selected="@(f.DepartmentId == d.Id)">@d.Name</option>
+                    }
+                </select>
+            </div>
+            <div class="col-md-3">
+                <label class="form-label small mb-1">Program</label>
+                <select name="CourseId" class="form-select form-select-sm">
+                    <option value="">All Programs</option>
+                    @foreach (var c in Model.Courses)
+                    {
+                        <option value="@c.Id" selected="@(f.CourseId == c.Id)">@c.Name</option>
+                    }
+                </select>
+            </div>
+            <div class="col-md-2">
+                <label class="form-label small mb-1">Category</label>
+                <select name="CategoryId" class="form-select form-select-sm">
+                    <option value="">All Categories</option>
+                    @foreach (var c in Model.Categories)
+                    {
+                        <option value="@c.Id" selected="@(f.CategoryId == c.Id)">@c.Name</option>
+                    }
+                </select>
+            </div>
+            <div class="col-md-2 d-flex gap-1">
+                <button type="submit" class="btn btn-sm btn-primary w-100"><i class="bi bi-funnel me-1"></i>Apply</button>
+                <a class="btn btn-sm btn-outline-secondary" asp-area="Admin" asp-controller="AdmissionDashboard" asp-action="Index"><i class="bi bi-x-lg"></i></a>
+            </div>
+        </form>
+    </div>
+</div>
+
+<!-- KPI Row 1 -->
+<div class="row g-3 mb-3">
+    <div class="col-6 col-md-4 col-xl-2"><a class="text-decoration-none d-block h-100" asp-area="Admin" asp-controller="Admissions" asp-action="Index"><div class="stat-card bg-g1"><div class="label">Total Applications</div><div class="value">@Model.TotalApplications</div><i class="bi bi-collection"></i></div></a></div>
+    <div class="col-6 col-md-4 col-xl-2"><a class="text-decoration-none d-block h-100" asp-area="Admin" asp-controller="Admissions" asp-action="Online"><div class="stat-card bg-g2"><div class="label">Online</div><div class="value">@Model.OnlineApplications</div><i class="bi bi-globe"></i></div></a></div>
+    <div class="col-6 col-md-4 col-xl-2"><a class="text-decoration-none d-block h-100" asp-area="Admin" asp-controller="Admissions" asp-action="WalkIn"><div class="stat-card bg-g3"><div class="label">Walk-in</div><div class="value">@Model.WalkInApplications</div><i class="bi bi-person-walking"></i></div></a></div>
+    <div class="col-6 col-md-4 col-xl-2"><a class="text-decoration-none d-block h-100" asp-area="Admin" asp-controller="Admissions" asp-action="Verification"><div class="stat-card bg-g7"><div class="label">Verified</div><div class="value">@Model.VerifiedApplications</div><i class="bi bi-shield-check"></i></div></a></div>
+    <div class="col-6 col-md-4 col-xl-2"><a class="text-decoration-none d-block h-100" asp-area="Admin" asp-controller="Admissions" asp-action="Verification"><div class="stat-card bg-g4"><div class="label">Pending Verif.</div><div class="value">@Model.PendingVerification</div><i class="bi bi-hourglass-split"></i></div></a></div>
+    <div class="col-6 col-md-4 col-xl-2"><a class="text-decoration-none d-block h-100" asp-area="Admin" asp-controller="Admissions" asp-action="Index" asp-route-status="Rejected"><div class="stat-card bg-g6"><div class="label">Rejected</div><div class="value">@Model.RejectedApplications</div><i class="bi bi-x-circle"></i></div></a></div>
+</div>
+
+<!-- KPI Row 2 -->
+<div class="row g-3 mb-4">
+    <div class="col-6 col-md-4 col-xl-2"><a class="text-decoration-none d-block h-100" asp-area="Admin" asp-controller="AdmissionOffers" asp-action="Index"><div class="stat-card bg-g7"><div class="label">Selected</div><div class="value">@Model.SelectedApplicants</div><i class="bi bi-award"></i></div></a></div>
+    <div class="col-6 col-md-4 col-xl-2"><a class="text-decoration-none d-block h-100" asp-area="Admin" asp-controller="MeritManagement" asp-action="WaitingList"><div class="stat-card bg-g4"><div class="label">Waiting List</div><div class="value">@Model.WaitingListApplicants</div><i class="bi bi-clock-history"></i></div></a></div>
+    <div class="col-6 col-md-4 col-xl-2"><a class="text-decoration-none d-block h-100" asp-area="Admin" asp-controller="AdmissionEnrollment" asp-action="Index"><div class="stat-card bg-g5"><div class="label">Enrolled</div><div class="value">@Model.EnrolledStudents</div><i class="bi bi-mortarboard-fill"></i></div></a></div>
+    <div class="col-6 col-md-4 col-xl-2"><a class="text-decoration-none d-block h-100" asp-area="Admin" asp-controller="SeatManagement" asp-action="Index"><div class="stat-card bg-g1"><div class="label">Remaining Seats</div><div class="value">@Model.TotalRemainingSeats <small class="fs-6 opacity-75">/ @Model.TotalConfiguredSeats</small></div><i class="bi bi-grid-3x3-gap"></i></div></a></div>
+    <div class="col-6 col-md-4 col-xl-2"><a class="text-decoration-none d-block h-100" asp-area="Admin" asp-controller="AdmissionFinance" asp-action="Payments"><div class="stat-card bg-g5"><div class="label">Fee Collected</div><div class="value">@MoneyFormatter.Compact(Model.FeeCollected)</div><i class="bi bi-cash-coin"></i></div></a></div>
+    <div class="col-6 col-md-4 col-xl-2"><a class="text-decoration-none d-block h-100" asp-area="Admin" asp-controller="AdmissionFinance" asp-action="Invoices"><div class="stat-card bg-g6"><div class="label">Fee Pending</div><div class="value">@MoneyFormatter.Compact(Model.FeePending)</div><i class="bi bi-receipt"></i></div></a></div>
+</div>
+
+<div class="row g-3 mb-4">
+    <!-- Program-wise Seats & Applications -->
+    <div class="col-lg-8">
+        <div class="card h-100">
+            <div class="card-header d-flex justify-content-between align-items-center fw-semibold">
+                <span><i class="bi bi-bar-chart-fill text-primary me-2"></i>Program-wise Seat Capacity &amp; Applications</span>
+                <a class="btn btn-sm btn-outline-primary" asp-area="Admin" asp-controller="SeatManagement" asp-action="Index">Manage Seats</a>
+            </div>
+            <div class="table-responsive">
+                <table class="table table-sm table-hover align-middle mb-0">
+                    <thead class="table-light">
+                        <tr><th>Program</th><th>Department</th><th>Total Seats</th><th>Enrolled</th><th>Remaining Seats</th><th>Applications</th><th>Admission</th></tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var p in Model.ProgramStats)
+                        {
+                            <tr>
+                                <td><strong>@p.CourseName</strong> <span class="badge bg-light text-dark border">@p.CourseCode</span></td>
+                                <td class="small">@p.DepartmentName</td>
+                                <td>@p.TotalSeats</td>
+                                <td>@p.EnrolledSeats</td>
+                                <td><span class="badge @(p.RemainingSeats > 0 ? "text-bg-success" : "text-bg-danger")">@p.RemainingSeats Left</span></td>
+                                <td>@p.TotalApplicationsCount</td>
+                                <td><span class="badge @(p.IsEnabledForAdmission ? "text-bg-primary" : "text-bg-secondary")">@(p.IsEnabledForAdmission ? "Open" : "Closed")</span></td>
+                            </tr>
+                        }
+                        @if (Model.ProgramStats.Count == 0)
+                        {
+                            <tr><td colspan="7" class="text-center text-muted py-4">No programs configured for this admission session.</td></tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+
+    <!-- Category & Merit Round Summaries -->
+    <div class="col-lg-4 d-flex flex-column gap-3">
+        <div class="card">
+            <div class="card-header fw-semibold"><i class="bi bi-pie-chart text-success me-2"></i>Category Breakdown</div>
+            <div class="table-responsive">
+                <table class="table table-sm mb-0">
+                    <thead class="table-light"><tr><th>Category</th><th>Apps</th><th>Selected</th><th>Enrolled</th></tr></thead>
+                    <tbody>
+                        @foreach (var c in Model.CategoryStats)
+                        {
+                            <tr><td class="small fw-semibold">@c.Category</td><td>@c.Applications</td><td>@c.Selected</td><td>@c.Enrolled</td></tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        </div>
+
+        <div class="card">
+            <div class="card-header fw-semibold"><i class="bi bi-list-ol text-info me-2"></i>Merit Round Summary</div>
+            <div class="table-responsive">
+                <table class="table table-sm mb-0">
+                    <thead class="table-light"><tr><th>Round</th><th>Selected</th><th>Waiting</th><th>Status</th></tr></thead>
+                    <tbody>
+                        @foreach (var r in Model.MeritRoundStats)
+                        {
+                            <tr>
+                                <td><a asp-area="Admin" asp-controller="MeritManagement" asp-action="Round" asp-route-round="@r.RoundNumber">Merit List @r.RoundNumber</a></td>
+                                <td>@r.SelectedCount</td>
+                                <td>@r.WaitingCount</td>
+                                <td class="small"><span class="badge bg-light text-dark border">@r.LatestStatus</span></td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="card">
+    <div class="card-header d-flex justify-content-between align-items-center fw-semibold">
+        <span><i class="bi bi-clock-history text-primary me-2"></i>Recent Applications</span>
+        <a class="btn btn-sm btn-outline-primary" asp-area="Admin" asp-controller="Admissions" asp-action="Index">View All</a>
+    </div>
+    <div class="table-responsive">
+        <table class="table table-sm table-hover align-middle mb-0">
+            <thead class="table-light">
+                <tr><th>Tracking ID</th><th>Application No</th><th>Applicant</th><th>Program</th><th>Category</th><th>Source</th><th>Verification</th><th>Status</th><th class="text-end">Action</th></tr>
+            </thead>
+            <tbody>
+                @foreach (var a in Model.RecentApplications)
+                {
+                    <tr>
+                        <td><code>@(a.TrackingId ?? "-")</code></td>
+                        <td><code>@(a.ApplicationNo ?? "-")</code></td>
+                        <td><strong>@a.ApplicantName</strong><div class="small text-muted">@a.FatherName</div></td>
+                        <td class="small">@(a.Course?.Name ?? "-")</td>
+                        <td class="small">@(a.AdmissionCategory?.Name ?? "Open Merit")</td>
+                        <td><span class="badge @(a.IsWalkIn ? "text-bg-warning" : "text-bg-info")">@(a.IsWalkIn ? "Walk-in" : "Online")</span></td>
+                        <td><span class="badge bg-light text-dark border">@a.VerificationStatus</span></td>
+                        <td><span class="badge text-bg-primary">@a.Status</span></td>
+                        <td class="text-end"><a class="btn btn-sm btn-outline-primary" asp-area="Admin" asp-controller="Admissions" asp-action="Details" asp-route-id="@a.Id">Review</a></td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+</div>

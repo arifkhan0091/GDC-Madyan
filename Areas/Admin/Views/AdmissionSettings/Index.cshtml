@@ -1,0 +1,152 @@
+@{
+    Layout = "~/Views/Shared/_AdminLayout.cshtml";
+    ViewData["Title"] = "Public & Admission Settings";
+    bool emailOn = ViewBag.EmailNotificationsEnabled ?? true;
+    bool waOn = ViewBag.WhatsAppNotificationsEnabled ?? true;
+    bool openOn = ViewBag.AdmissionsOpen ?? true;
+    string ann = ViewBag.Announcement ?? "Admissions Open 2026-2027";
+    string defSeats = ViewBag.DefaultSeats ?? "30";
+    string appFee = ViewBag.AppFeeAmount ?? "500";
+    bool smtpReady = ViewBag.SmtpReady ?? false;
+    bool waReady = ViewBag.WhatsAppReady ?? false;
+    bool statStudents = ViewBag.ShowStatStudents ?? true;
+    bool statTeachers = ViewBag.ShowStatTeachers ?? true;
+    bool statDepts = ViewBag.ShowStatDepartments ?? true;
+    bool statProgs = ViewBag.ShowStatPrograms ?? true;
+    string catalogBadge = ViewBag.AcademicCatalogBadge ?? "Live Academic Catalog";
+    string catalogTitle = ViewBag.AcademicCatalogTitle ?? "Our Academic Programs";
+    var sessions = ViewBag.AcademicSessions as List<AcademicSession> ?? new List<AcademicSession>();
+    int? currentSessionId = ViewBag.CurrentSessionId as int?;
+    bool showSuffix = ViewBag.ShowSessionSuffixOnBanner ?? false;
+}
+
+<div class="page-head">
+    <div>
+        <h1><i class="bi bi-sliders text-primary me-2"></i>Public &amp; Admission Settings</h1>
+        <div class="text-muted small">Control public portal admission status, announcements, statistics visibility, and automated notification channels.</div>
+    </div>
+</div>
+
+<div class="row g-3">
+    <div class="col-lg-7">
+        <div class="card">
+            <div class="card-body p-4">
+                <form method="post" asp-area="Admin" asp-controller="AdmissionSettings" asp-action="Save">
+                    @Html.AntiForgeryToken()
+
+                    <h6 class="fw-bold text-primary mb-3"><i class="bi bi-door-open me-1"></i>Admission Availability &amp; Announcement</h6>
+                    <div class="mb-3 form-check form-switch">
+                        <input class="form-check-input" type="checkbox" id="swOpen" name="admissionsOpen" value="true" checked="@openOn" />
+                        <label class="form-check-label fw-semibold" for="swOpen">Public Online Admissions Open</label>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label small fw-semibold">Public Banner Announcement Text</label>
+                        <input name="announcement" value="@ann" class="form-control" />
+                        <div class="form-text">e.g. <code>Admissions Open 2026-2028</code></div>
+                    </div>
+
+                    <div class="row g-2 mb-3 p-3 bg-light rounded border">
+                        <div class="col-md-6">
+                            <label class="form-label small fw-semibold"><i class="bi bi-calendar3 text-primary me-1"></i>Active Academic Session</label>
+                            <select name="currentAcademicSessionId" class="form-select">
+                                <option value="">-- Select Active Session --</option>
+                                @foreach (var s in sessions)
+                                {
+                                    <option value="@s.Id" selected="@(s.Id == currentSessionId)">@s.Name @(s.IsCurrent ? "★ (Active Current)" : "")</option>
+                                }
+                            </select>
+                            <div class="form-text">Active session for new admissions &amp; student enrollments.</div>
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label small fw-semibold"><i class="bi bi-plus-circle text-success me-1"></i>Or Create New Academic Session</label>
+                            <input name="newAcademicSessionName" placeholder="e.g. 2026-2028 or 2027-2029" class="form-control" />
+                            <div class="form-text">Type a new session to create and activate it automatically.</div>
+                        </div>
+                        <div class="col-12 mt-2">
+                            <div class="form-check form-switch">
+                                <input class="form-check-input" type="checkbox" id="swSessionSuffix" name="showSessionSuffixOnBanner" value="true" checked="@showSuffix" />
+                                <label class="form-check-label small" for="swSessionSuffix">
+                                    Append Session Suffix to Homepage Banner (e.g. <code>— Session 2026-2028</code>)
+                                </label>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="row g-2 mb-3">
+                        <div class="col-6">
+                            <label class="form-label small fw-semibold">Default New Program Seats</label>
+                            <input type="number" name="defaultSeats" value="@defSeats" class="form-control" min="1" />
+                        </div>
+                        <div class="col-6">
+                            <label class="form-label small fw-semibold">Default Application Fee (Rs)</label>
+                            <input type="number" name="appFeeAmount" value="@appFee" class="form-control" min="0" />
+                        </div>
+                    </div>
+
+                    <hr />
+                    <h6 class="fw-bold text-primary mb-3"><i class="bi bi-bar-chart-steps me-1"></i>Homepage Public Statistics &amp; Catalog</h6>
+                    <div class="row g-2 mb-3">
+                        <div class="col-sm-6">
+                            <div class="form-check form-switch">
+                                <input class="form-check-input" type="checkbox" id="swStatStudents" name="showStatStudents" value="true" checked="@statStudents" />
+                                <label class="form-check-label small" for="swStatStudents">Display Students Count</label>
+                            </div>
+                        </div>
+                        <div class="col-sm-6">
+                            <div class="form-check form-switch">
+                                <input class="form-check-input" type="checkbox" id="swStatTeachers" name="showStatTeachers" value="true" checked="@statTeachers" />
+                                <label class="form-check-label small" for="swStatTeachers">Display Faculty Count</label>
+                            </div>
+                        </div>
+                        <div class="col-sm-6">
+                            <div class="form-check form-switch">
+                                <input class="form-check-input" type="checkbox" id="swStatDepts" name="showStatDepartments" value="true" checked="@statDepts" />
+                                <label class="form-check-label small" for="swStatDepts">Display Departments Count</label>
+                            </div>
+                        </div>
+                        <div class="col-sm-6">
+                            <div class="form-check form-switch">
+                                <input class="form-check-input" type="checkbox" id="swStatProgs" name="showStatPrograms" value="true" checked="@statProgs" />
+                                <label class="form-check-label small" for="swStatProgs">Display Programs Count</label>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="row g-2 mb-3">
+                        <div class="col-6">
+                            <label class="form-label small fw-semibold">Academic Catalog Badge</label>
+                            <input name="academicCatalogBadge" value="@catalogBadge" class="form-control form-control-sm" />
+                        </div>
+                        <div class="col-6">
+                            <label class="form-label small fw-semibold">Academic Catalog Title</label>
+                            <input name="academicCatalogTitle" value="@catalogTitle" class="form-control form-control-sm" />
+                        </div>
+                    </div>
+
+                    <hr />
+                    <h6 class="fw-bold text-primary mb-3"><i class="bi bi-envelope-at me-1"></i>Automated Notification Channels</h6>
+                    <div class="mb-2 form-check form-switch">
+                        <input class="form-check-input" type="checkbox" id="swEmail" name="emailNotificationsEnabled" value="true" checked="@emailOn" />
+                        <label class="form-check-label" for="swEmail">Enable Admission Email Notifications</label>
+                        <div class="form-text">SMTP Configured: <strong class="@(smtpReady ? "text-success" : "text-warning")">@(smtpReady ? "Yes" : "Not configured in System Settings")</strong></div>
+                    </div>
+                    <div class="mb-3 form-check form-switch">
+                        <input class="form-check-input" type="checkbox" id="swWa" name="whatsAppNotificationsEnabled" value="true" checked="@waOn" />
+                        <label class="form-check-label" for="swWa">Enable Admission WhatsApp Notifications</label>
+                        <div class="form-text">WhatsApp Cloud API Configured: <strong class="@(waReady ? "text-success" : "text-warning")">@(waReady ? "Yes" : "Not configured in System Settings")</strong></div>
+                    </div>
+
+                    <button type="submit" class="btn btn-primary"><i class="bi bi-save me-1"></i>Save Settings</button>
+                </form>
+            </div>
+        </div>
+    </div>
+    <div class="col-lg-5">
+        <div class="card">
+            <div class="card-header fw-semibold">Merit List Governance Policy</div>
+            <div class="card-body small">
+                <p class="mb-2"><strong>Auto-Publish Disabled:</strong> Merit lists are strictly generated in <strong>Draft</strong> mode and require manual Administrator review, approval, and explicit publication.</p>
+                <p class="mb-0"><strong>ID Policy:</strong> Tracking IDs (<code>TRK-...</code>), Application IDs (<code>ADM-...</code>), and Student Unique IDs (<code>STU-...</code>) are cryptographically random and permanently retained.</p>
+            </div>
+        </div>
+    </div>
+</div>
