@@ -13,6 +13,14 @@ RUN dotnet publish "CollegeMS.csproj" -c Release -o /app/publish /p:UseAppHost=f
 # Runtime Stage
 FROM --platform=linux/amd64 mcr.microsoft.com/dotnet/aspnet:10.0 AS final
 WORKDIR /app
+
+# Install native dependencies required by QuestPDF / SkiaSharp on Linux (prevents SIGSEGV 139)
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    libfontconfig1 \
+    libfreetype6 \
+    fonts-dejavu-core \
+    && rm -rf /var/lib/apt/lists/*
+
 COPY --from=build /app/publish .
 
 # Render environment configurations & fixes for Exit Code 139 (SIGSEGV)

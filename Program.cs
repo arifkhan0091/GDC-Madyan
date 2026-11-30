@@ -136,7 +136,21 @@ using (var scope = app.Services.CreateScope())
     try
     {
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
-        await db.Database.MigrateAsync();
+        Console.WriteLine("[STARTUP] Testing database connection and running migrations...");
+        for (int retry = 1; retry <= 5; retry++)
+        {
+            try
+            {
+                await db.Database.MigrateAsync();
+                Console.WriteLine("[STARTUP] Database migrations applied successfully.");
+                break;
+            }
+            catch (Exception dbEx) when (retry < 5)
+            {
+                Console.WriteLine($"[STARTUP] Database connection attempt {retry}/5 failed: {dbEx.Message}. Retrying in 3s...");
+                await Task.Delay(3000);
+            }
+        }
         // A null CourseId represents a college-wide examination (All courses).
         try { await db.Database.ExecuteSqlRawAsync("ALTER TABLE \"Examinations\" ALTER COLUMN \"CourseId\" DROP NOT NULL"); } catch { }
         try { await db.Database.ExecuteSqlRawAsync("ALTER TABLE \"Timetables\" ADD COLUMN IF NOT EXISTS \"AcademicSessionId\" integer NULL REFERENCES \"AcademicSessions\"(\"Id\") ON DELETE SET NULL"); } catch { }
@@ -298,6 +312,7 @@ using (var scope = app.Services.CreateScope())
     }
     catch (Exception ex)
     {
+        Console.WriteLine($"[CRITICAL STARTUP ERROR] {ex.GetType().Name}: {ex.Message}\n{ex.StackTrace}");
         log.LogCritical(ex, "Database initialization failed. Check the PostgreSQL connection string in appsettings.json.");
         throw;
     }
