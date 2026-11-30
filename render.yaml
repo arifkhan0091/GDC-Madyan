@@ -11,6 +11,10 @@ services:
           property: connectionString
       - key: ASPNETCORE_ENVIRONMENT
         value: Production
+      - key: DOTNET_EnableWriteXorExecute
+        value: "0"
+      - key: DOTNET_gcServer
+        value: "0"
 
 databases:
   - name: gdcmadyan-db
