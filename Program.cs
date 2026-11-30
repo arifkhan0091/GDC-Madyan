@@ -18,6 +18,11 @@ if (!string.IsNullOrEmpty(envPort))
 
 // Database Connection String (Supports Render DATABASE_URL & standard appsettings)
 var rawDbUrl = Environment.GetEnvironmentVariable("DATABASE_URL");
+if (string.IsNullOrWhiteSpace(rawDbUrl) && !OperatingSystem.IsWindows())
+{
+    rawDbUrl = "postgresql://college_madyan_user:FfFoBR29b29SG17jhLmgTIcd7YRcQouC@dpg-dc6su04ipgvc73afbf50-a/college_madyan";
+}
+
 string cs;
 if (!string.IsNullOrWhiteSpace(rawDbUrl) && (rawDbUrl.StartsWith("postgres://", StringComparison.OrdinalIgnoreCase) || rawDbUrl.StartsWith("postgresql://", StringComparison.OrdinalIgnoreCase)))
 {
@@ -28,7 +33,7 @@ if (!string.IsNullOrWhiteSpace(rawDbUrl) && (rawDbUrl.StartsWith("postgres://", 
     var host = uri.Host;
     var port = uri.Port > 0 ? uri.Port : 5432;
     var db = uri.AbsolutePath.TrimStart('/');
-    cs = $"Host={host};Port={port};Database={db};Username={user};Password={pass};SSL Mode=Require;Trust Server Certificate=true;Include Error Detail=true";
+    cs = $"Host={host};Port={port};Database={db};Username={user};Password={pass};SSL Mode=Prefer;Trust Server Certificate=true;Include Error Detail=true";
 }
 else
 {
