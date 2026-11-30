@@ -1,0 +1,20 @@
+services:
+  - type: web
+    name: gdc-madyan-college-ms
+    runtime: docker
+    plan: free
+    region: oregon
+    envVars:
+      - key: DATABASE_URL
+        fromDatabase:
+          name: gdcmadyan-db
+          property: connectionString
+      - key: ASPNETCORE_ENVIRONMENT
+        value: Production
+
+databases:
+  - name: gdcmadyan-db
+    plan: free
+    region: oregon
+    databaseName: college_madyan
+    user: college_admin

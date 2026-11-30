@@ -9,8 +9,33 @@ using Microsoft.EntityFrameworkCore.Diagnostics;
 
 var builder = WebApplication.CreateBuilder(args);
 
-var cs = builder.Configuration.GetConnectionString("DefaultConnection")
-    ?? throw new InvalidOperationException("Connection string 'DefaultConnection' is missing in appsettings.json");
+// Cloud Port Binding (e.g. Render, Railway, Heroku)
+var envPort = Environment.GetEnvironmentVariable("PORT");
+if (!string.IsNullOrEmpty(envPort))
+{
+    builder.WebHost.UseUrls($"http://0.0.0.0:{envPort}");
+}
+
+// Database Connection String (Supports Render DATABASE_URL & standard appsettings)
+var rawDbUrl = Environment.GetEnvironmentVariable("DATABASE_URL");
+string cs;
+if (!string.IsNullOrWhiteSpace(rawDbUrl) && (rawDbUrl.StartsWith("postgres://", StringComparison.OrdinalIgnoreCase) || rawDbUrl.StartsWith("postgresql://", StringComparison.OrdinalIgnoreCase)))
+{
+    var uri = new Uri(rawDbUrl);
+    var userInfo = uri.UserInfo.Split(':');
+    var user = userInfo.Length > 0 ? Uri.UnescapeDataString(userInfo[0]) : "";
+    var pass = userInfo.Length > 1 ? Uri.UnescapeDataString(userInfo[1]) : "";
+    var host = uri.Host;
+    var port = uri.Port > 0 ? uri.Port : 5432;
+    var db = uri.AbsolutePath.TrimStart('/');
+    cs = $"Host={host};Port={port};Database={db};Username={user};Password={pass};SSL Mode=Require;Trust Server Certificate=true;Include Error Detail=true";
+}
+else
+{
+    cs = builder.Configuration.GetConnectionString("DefaultConnection")
+        ?? throw new InvalidOperationException("Connection string 'DefaultConnection' is missing in appsettings.json");
+}
+
 builder.Services.AddDbContext<AppDbContext>(o =>
     o.UseNpgsql(cs).ConfigureWarnings(w => w.Ignore(RelationalEventId.PendingModelChangesWarning)));
 
