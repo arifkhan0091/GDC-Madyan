@@ -181,7 +181,71 @@
                 else if (app.Status == AdmissionStatus.Approved)
                 {
                     <div class="alert alert-success">
-                        <strong><i class="bi bi-check-circle me-1"></i>Application Approved!</strong> Your application is approved and queued for final student enrollment &amp; registration number assignment.
+                        <strong><i class="bi bi-check-circle me-1"></i>Application Approved!</strong> Your admission application is approved and awaiting fee submission / final enrollment at the Admission Office.
+                    </div>
+                }
+                @{
+                    var showBankDetails = !string.Equals(Site.Get("AdmissionBankDetailsEnabled", "true"), "false", StringComparison.OrdinalIgnoreCase);
+                    var bName = Site.Get("AdmissionBankName", "Bank of Khyber / National Bank of Pakistan");
+                    var bTitle = Site.Get("AdmissionBankAccountTitle", "Principal Govt Degree College Madyan");
+                    var bAcc = Site.Get("AdmissionBankAccountNumber", "0123-4567890-1");
+                    var bIban = Site.Get("AdmissionBankIban", "");
+                    var bBranch = Site.Get("AdmissionBankBranch", "Madyan Branch, Swat");
+                    var bInstr = Site.Get("AdmissionPaymentInstructions", "Deposit the admission fee using the bank details above, write your Application ID & CNIC on the deposit slip, and present the paid challan at the Admission Office for final enrollment.");
+                    var shouldShowPaymentPanel = showBankDetails && (app.Status == AdmissionStatus.Approved || Model.Offers.Any() || Model.Invoices.Any(i => i.Status != FeeStatus.Paid));
+                }
+                @if (shouldShowPaymentPanel)
+                {
+                    <div class="card border-primary mb-4">
+                        <div class="card-header bg-primary-subtle text-primary-emphasis d-flex justify-content-between align-items-center fw-bold">
+                            <span><i class="bi bi-bank me-2"></i>Admission Fee &amp; Bank Payment Details</span>
+                            <button type="button" class="btn btn-sm btn-outline-primary" onclick="window.print()">
+                                <i class="bi bi-printer me-1"></i>Print Payment Details
+                            </button>
+                        </div>
+                        <div class="card-body">
+                            <div class="row g-3 small">
+                                <div class="col-md-6">
+                                    <div class="p-3 rounded border bg-body-tertiary h-100">
+                                        <div class="fw-bold text-uppercase text-primary mb-2">Bank Deposit Information</div>
+                                        @if (!string.IsNullOrWhiteSpace(bName)) { <div class="mb-1"><span class="text-muted">Bank Name:</span> <strong>@bName</strong></div> }
+                                        @if (!string.IsNullOrWhiteSpace(bBranch)) { <div class="mb-1"><span class="text-muted">Branch:</span> <strong>@bBranch</strong></div> }
+                                        @if (!string.IsNullOrWhiteSpace(bTitle)) { <div class="mb-1"><span class="text-muted">Account Title:</span> <strong>@bTitle</strong></div> }
+                                        @if (!string.IsNullOrWhiteSpace(bAcc)) { <div class="mb-1"><span class="text-muted">Account Number:</span> <code class="fs-6 fw-bold">@bAcc</code></div> }
+                                        @if (!string.IsNullOrWhiteSpace(bIban)) { <div class="mb-1"><span class="text-muted">IBAN:</span> <code class="fw-semibold">@bIban</code></div> }
+                                        @if (!string.IsNullOrWhiteSpace(bInstr))
+                                        {
+                                            <div class="mt-2 pt-2 border-top text-muted">@bInstr</div>
+                                        }
+                                    </div>
+                                </div>
+                                <div class="col-md-6">
+                                    <div class="p-3 rounded border bg-body-tertiary h-100">
+                                        <div class="fw-bold text-uppercase text-primary mb-2">Applicable Admission Fee Structure</div>
+                                        @if (Model.ApplicableFeeStructures.Count > 0)
+                                        {
+                                            <div class="list-group list-group-flush mb-2">
+                                                @foreach (var fs in Model.ApplicableFeeStructures)
+                                                {
+                                                    <div class="list-group-item bg-transparent px-0 py-1 d-flex justify-content-between align-items-center">
+                                                        <span>@fs.Name <small class="text-muted">(@fs.Frequency)</small></span>
+                                                        <strong>Rs @fs.Amount.ToString("N0")</strong>
+                                                    </div>
+                                                }
+                                            </div>
+                                            <div class="d-flex justify-content-between align-items-center pt-2 border-top fw-bold">
+                                                <span>Total Estimated Payable</span>
+                                                <span class="text-success fs-6">Rs @Model.ApplicableFeeStructures.Sum(x => x.Amount).ToString("N0")</span>
+                                            </div>
+                                        }
+                                        else
+                                        {
+                                            <div class="text-muted">Standard college admission fee applies as notified by the Accounts / Admission Office (Reference Application ID: <code>@app.ApplicationNo</code>).</div>
+                                        }
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
                     </div>
                 }
                 else if (app.Status == AdmissionStatus.Enrolled)

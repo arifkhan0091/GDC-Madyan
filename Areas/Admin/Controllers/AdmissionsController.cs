@@ -18,14 +18,18 @@ public class AdmissionsController : Controller
     private readonly ReportService _reports;
     private readonly AuditService _audit;
     private readonly EmailService _email;
+    private readonly SiteService _site;
+    private readonly RecycleBinService _recycleBin;
 
-    public AdmissionsController(AppDbContext db, AdmissionService admissions, ReportService reports, AuditService audit, EmailService email)
+    public AdmissionsController(AppDbContext db, AdmissionService admissions, ReportService reports, AuditService audit, EmailService email, SiteService site, RecycleBinService recycleBin)
     {
         _db = db;
         _admissions = admissions;
         _reports = reports;
         _audit = audit;
         _email = email;
+        _site = site;
+        _recycleBin = recycleBin;
     }
 
     private string CurrentUserId => User.FindFirstValue(ClaimTypes.NameIdentifier) ?? "";
@@ -37,6 +41,7 @@ public class AdmissionsController : Controller
         const int pageSize = 20;
         var (items, totalFiltered) = await _admissions.QueryAsync(filter, forcedDepartmentId: null, pageSize: pageSize);
         var stats = await _admissions.GetStatsAsync(filter.DepartmentId, filter.SessionId, filter.From, filter.To);
+        var recycleBinCount = await _admissions.GetRecycleBinCountAsync(null);
 
         var vm = new AdminAdmissionIndexVm
         {
@@ -44,6 +49,7 @@ public class AdmissionsController : Controller
             Filter = filter,
             Items = items,
             TotalFiltered = totalFiltered,
+            RecycleBinCount = recycleBinCount,
             Page = filter.Page,
             TotalPages = Math.Max(1, (int)Math.Ceiling(totalFiltered / (double)pageSize)),
             Departments = await _db.Departments.AsNoTracking().OrderBy(d => d.Name).ToListAsync(),
@@ -65,6 +71,13 @@ public class AdmissionsController : Controller
     {
         filter.Category = "walkin";
         ViewBag.PageTitleOverride = "Walk-in Applications";
+        return Index(filter);
+    }
+
+    public Task<IActionResult> RecycleBin([FromQuery] AdminAdmissionFilterVm filter)
+    {
+        filter.RecycleBin = true;
+        ViewBag.PageTitleOverride = "Admissions Recycle Bin";
         return Index(filter);
     }
 
@@ -113,7 +126,7 @@ public class AdmissionsController : Controller
 
     public async Task<IActionResult> Details(int id)
     {
-        var app = await _admissions.GetDetailsByIdAsync(id);
+        var app = await _admissions.GetDetailsByIdAsync(id, includeDeleted: true);
         if (app == null) return NotFound();
 
         var deptId = app.DepartmentId ?? app.Course?.DepartmentId ?? 0;
@@ -188,6 +201,7 @@ public class AdmissionsController : Controller
                 AdminNotes = app.AdminNotes
             },
             IsHodReadOnly = false,
+            BankDetailsEnabled = _site.Get("AdmissionBankDetailsEnabled", "true") == "true",
             JustEnrolledCredentials = flashCreds
         };
         return View(vm);
@@ -248,7 +262,7 @@ public class AdmissionsController : Controller
     {
         var res = await _admissions.ApproveOnlyAsync(id, adminNotes, CurrentUserId, CurrentUserName);
         TempData[res.Ok ? "Success" : "Error"] = res.Ok
-            ? "Application Approved. You can now convert it into a Registered Student record below."
+            ? "Application marked Approved (not directly enrolled). Fee payment & bank details are shown to the applicant if enabled; enroll separately after fee verification."
             : res.Error;
         return RedirectToAction(nameof(Details), new { id });
     }
@@ -271,19 +285,9 @@ public class AdmissionsController : Controller
     }
 
     [HttpPost, ValidateAntiForgeryToken]
-    public async Task<IActionResult> ApproveAndEnroll(int id, AdminEnrollInputVm input)
+    public IActionResult ApproveAndEnroll(int id)
     {
-        input.AdmissionId = id;
-        input.ApproveAndEnroll = true;
-        var res = await _admissions.EnrollApprovedApplicationAsync(input, CurrentUserId, CurrentUserName);
-        if (!res.Ok)
-        {
-            TempData["Error"] = res.Error ?? "Approve & Enroll failed.";
-            return RedirectToAction(nameof(Details), new { id });
-        }
-        if (res.Credentials != null)
-            TempData[EnrolledFlashKey] = JsonSerializer.Serialize(res.Credentials);
-        TempData["Success"] = $"Application approved and student registered ({res.Credentials?.RegistrationNo}).";
+        TempData["Error"] = "Direct Approve & Enroll is disabled. Please click Approve first, then Enroll separately once fee payment is completed.";
         return RedirectToAction(nameof(Details), new { id });
     }
 
@@ -291,8 +295,147 @@ public class AdmissionsController : Controller
     public async Task<IActionResult> Reject(int id, string rejectionReason)
     {
         var res = await _admissions.RejectAsync(id, rejectionReason, CurrentUserId, CurrentUserName);
-        TempData[res.Ok ? "Success" : "Error"] = res.Ok ? "Application rejected." : res.Error;
-        return RedirectToAction(nameof(Details), new { id });
+        TempData[res.Ok ? "Success" : "Error"] = res.Ok ? "Application rejected and moved to the Admissions Recycle Bin." : res.Error;
+        return res.Ok ? RedirectToAction(nameof(Index)) : RedirectToAction(nameof(Details), new { id });
+    }
+
+    [HttpPost, ValidateAntiForgeryToken]
+    public async Task<IActionResult> Restore(int id, string? returnUrl = null)
+    {
+        var res = await _admissions.RestoreFromRecycleBinAsync(id, CurrentUserId, CurrentUserName);
+        TempData[res.Ok ? "Success" : "Error"] = res.Ok ? "Application restored from Recycle Bin back to active applications." : res.Error;
+        if (!string.IsNullOrWhiteSpace(returnUrl) && Url.IsLocalUrl(returnUrl)) return LocalRedirect(returnUrl);
+        return res.Ok ? RedirectToAction(nameof(Details), new { id }) : RedirectToAction(nameof(RecycleBin));
+    }
+
+    [HttpPost, ValidateAntiForgeryToken]
+    public async Task<IActionResult> PermanentDelete(int id, string? returnUrl = null)
+    {
+        var (ok, err) = await _recycleBin.PermanentlyDeleteAdmissionAsync(id);
+        if (ok)
+        {
+            await _audit.LogAsync("PermanentDelete", "Admission", $"Admission #{id} permanently deleted from Recycle Bin", CurrentUserName);
+            TempData["Success"] = "Application permanently deleted from PostgreSQL.";
+        }
+        else
+        {
+            TempData["Error"] = err ?? "Could not permanently delete application.";
+        }
+        if (!string.IsNullOrWhiteSpace(returnUrl) && Url.IsLocalUrl(returnUrl)) return LocalRedirect(returnUrl);
+        return RedirectToAction(nameof(RecycleBin));
+    }
+
+    [HttpPost, ValidateAntiForgeryToken]
+    public async Task<IActionResult> BulkRestore(int[] ids, string? returnUrl = null)
+    {
+        ids = (ids ?? Array.Empty<int>()).Distinct().ToArray();
+        if (ids.Length == 0)
+        {
+            TempData["Error"] = "Select at least one application first.";
+            return (!string.IsNullOrWhiteSpace(returnUrl) && Url.IsLocalUrl(returnUrl)) ? LocalRedirect(returnUrl) : RedirectToAction(nameof(RecycleBin));
+        }
+        int okCount = 0;
+        var errs = new List<string>();
+        foreach (var id in ids)
+        {
+            var res = await _admissions.RestoreFromRecycleBinAsync(id, CurrentUserId, CurrentUserName);
+            if (res.Ok) okCount++; else if (!string.IsNullOrWhiteSpace(res.Error)) errs.Add(res.Error);
+        }
+        if (okCount > 0) TempData["Success"] = $"{okCount} application(s) restored.";
+        if (errs.Count > 0) TempData["Error"] = string.Join(" ", errs.Distinct());
+        if (!string.IsNullOrWhiteSpace(returnUrl) && Url.IsLocalUrl(returnUrl)) return LocalRedirect(returnUrl);
+        return RedirectToAction(nameof(RecycleBin));
+    }
+
+    [HttpPost, ValidateAntiForgeryToken]
+    public async Task<IActionResult> BulkPermanentDelete(int[] ids, string? returnUrl = null)
+    {
+        ids = (ids ?? Array.Empty<int>()).Distinct().ToArray();
+        if (ids.Length == 0)
+        {
+            TempData["Error"] = "Select at least one application first.";
+            return (!string.IsNullOrWhiteSpace(returnUrl) && Url.IsLocalUrl(returnUrl)) ? LocalRedirect(returnUrl) : RedirectToAction(nameof(RecycleBin));
+        }
+        int okCount = 0;
+        var errs = new List<string>();
+        foreach (var id in ids)
+        {
+            var (ok, err) = await _recycleBin.PermanentlyDeleteAdmissionAsync(id, CurrentUserName);
+            if (ok) okCount++; else if (!string.IsNullOrWhiteSpace(err)) errs.Add(err);
+        }
+        if (okCount > 0)
+        {
+            await _audit.LogAsync("BulkPermanentDelete", "Admission", $"{okCount} application(s) permanently deleted from Recycle Bin", CurrentUserName);
+            TempData["Success"] = $"{okCount} application(s) permanently deleted.";
+        }
+        if (errs.Count > 0) TempData["Error"] = string.Join(" ", errs.Distinct());
+        if (!string.IsNullOrWhiteSpace(returnUrl) && Url.IsLocalUrl(returnUrl)) return LocalRedirect(returnUrl);
+        return RedirectToAction(nameof(RecycleBin));
+    }
+
+    [HttpPost, ValidateAntiForgeryToken]
+    public async Task<IActionResult> EditFeeStructure(int id, int admissionId, string name, decimal amount, FeeFrequency frequency, int? courseId, int? academicSessionId, string? description)
+    {
+        var fs = await _db.FeeStructures.FirstOrDefaultAsync(x => x.Id == id);
+        if (fs == null)
+        {
+            TempData["Error"] = "Fee structure was not found.";
+            return RedirectToAction(nameof(Details), new { id = admissionId });
+        }
+        if (string.IsNullOrWhiteSpace(name))
+        {
+            TempData["Error"] = "Please enter a Fee Title / Structure Name.";
+            return RedirectToAction(nameof(Details), new { id = admissionId });
+        }
+        if (amount < 0)
+        {
+            TempData["Error"] = "Fee amount cannot be negative.";
+            return RedirectToAction(nameof(Details), new { id = admissionId });
+        }
+        fs.Name = name.Trim();
+        fs.Amount = amount;
+        fs.Frequency = frequency;
+        fs.CourseId = courseId.HasValue && courseId.Value > 0 ? courseId.Value : null;
+        fs.AcademicSessionId = academicSessionId.HasValue && academicSessionId.Value > 0 ? academicSessionId.Value : null;
+        fs.Description = string.IsNullOrWhiteSpace(description) ? fs.Description : description.Trim();
+        fs.UpdatedAt = DateTime.UtcNow;
+        await _db.SaveChangesAsync();
+        await _audit.LogAsync("EditFeeStructure", "FeeStructure", $"Fee structure #{fs.Id} '{fs.Name}' updated to PKR {fs.Amount:N0}", CurrentUserName);
+        TempData["Success"] = $"Fee structure \"{fs.Name}\" (PKR {fs.Amount:N0}) updated.";
+        return RedirectToAction(nameof(Details), new { id = admissionId });
+    }
+
+    [HttpPost, ValidateAntiForgeryToken]
+    public async Task<IActionResult> CreateFeeStructure(int admissionId, string name, decimal amount, FeeFrequency frequency, int? courseId, int? academicSessionId, string? description)
+    {
+        var app = await _db.Admissions.IgnoreQueryFilters().FirstOrDefaultAsync(a => a.Id == admissionId);
+        if (app == null) return NotFound();
+        if (string.IsNullOrWhiteSpace(name))
+        {
+            TempData["Error"] = "Please enter a Fee Title / Structure Name.";
+            return RedirectToAction(nameof(Details), new { id = admissionId });
+        }
+        if (amount < 0)
+        {
+            TempData["Error"] = "Fee amount cannot be negative.";
+            return RedirectToAction(nameof(Details), new { id = admissionId });
+        }
+        var fs = new FeeStructure
+        {
+            Name = name.Trim(),
+            Amount = amount,
+            Frequency = frequency,
+            AdmissionFeeHeadType = AdmissionFeeHeadType.AdmissionFee,
+            AdmissionSessionCycleId = app.AdmissionSessionCycleId,
+            CourseId = courseId.HasValue && courseId.Value > 0 ? courseId.Value : null,
+            AcademicSessionId = academicSessionId.HasValue && academicSessionId.Value > 0 ? academicSessionId.Value : app.AcademicSessionId,
+            Description = string.IsNullOrWhiteSpace(description) ? $"Created from Admission {app.ApplicationNo}" : description.Trim()
+        };
+        _db.FeeStructures.Add(fs);
+        await _db.SaveChangesAsync();
+        await _audit.LogAsync("CreateFeeStructure", "FeeStructure", $"Fee structure '{fs.Name}' (PKR {fs.Amount:N0}) created from Admission {app.ApplicationNo}", CurrentUserName);
+        TempData["Success"] = $"Fee structure \"{fs.Name}\" (PKR {fs.Amount:N0}) created. It is now available in enrollment & applicant fee details.";
+        return RedirectToAction(nameof(Details), new { id = admissionId });
     }
 
     [HttpPost, ValidateAntiForgeryToken]
@@ -374,7 +517,7 @@ public class AdmissionsController : Controller
     public async Task<IActionResult> Delete(int id)
     {
         var res = await _admissions.SoftDeletePendingAsync(id, CurrentUserName);
-        TempData[res.Ok ? "Success" : "Error"] = res.Ok ? "Application deleted." : res.Error;
+        TempData[res.Ok ? "Success" : "Error"] = res.Ok ? "Application moved to Recycle Bin." : res.Error;
         return RedirectToAction(nameof(Index));
     }
 

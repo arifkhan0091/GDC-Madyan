@@ -49,7 +49,7 @@
         }
         else
         {
-            <a class="btn btn-sm btn-outline-secondary" href="@Link(new() { ["deleted"] = "true", ["page"] = null })"><i class="bi bi-trash3 me-1"></i>Recently Deleted</a>
+            <a class="btn btn-sm btn-outline-secondary" href="@Link(new() { ["deleted"] = "true", ["page"] = null })"><i class="bi bi-trash3 me-1"></i>Recycle Bin @if (Model.RecycleBinCount > 0) { <span class="badge text-bg-danger ms-1">@Model.RecycleBinCount</span> }</a>
         }
         @if (Model.CanCreate) { <a class="btn btn-sm btn-primary" asp-area="@Model.Area" asp-controller="@Model.Controller" asp-action="Create"><i class="bi bi-plus-lg me-1"></i>Add new</a> }
     </div>
@@ -223,9 +223,19 @@
     </div>
 }
 
-@{ var bulkOn = Model.CanDelete && Model.Query.GetValueOrDefault("deleted") != "true"; }
+@{ var isDeletedView = Model.Query.GetValueOrDefault("deleted") == "true"; var bulkOn = Model.CanDelete; }
 <div class="card">
-    @if (bulkOn && Model.Rows.Count > 0) { <div class="card-header py-1 small text-muted no-print"><i class="bi bi-hand-index me-1"></i>Tip: hold <kbd>Ctrl</kbd> and click rows to select several, <kbd>Shift</kbd> for a range - then press <b>Delete selected</b>.</div> }
+    @if (isDeletedView && Model.ShowRecycleBinRetention)
+    {
+        <div class="card-header py-2 small d-flex align-items-center justify-content-between gap-2 no-print">
+            <span class="fw-semibold"><i class="bi bi-trash3 text-danger me-1"></i>Recycle Bin</span>
+            <div class="d-flex align-items-center gap-2">
+                <span class="badge bg-warning-subtle text-warning-emphasis border border-warning-subtle"><i class="bi bi-clock-history me-1"></i>30 days</span>
+                <span class="badge bg-secondary-subtle text-secondary-emphasis border">@Model.Total</span>
+            </div>
+        </div>
+    }
+    @if (bulkOn && Model.Rows.Count > 0) { <div class="card-header py-1 small text-muted no-print"><i class="bi bi-hand-index me-1"></i>Tip: hold <kbd>Ctrl</kbd> and click rows (or tick boxes) to select multiple items.</div> }
     <div class="d-md-none px-3 py-1 bg-body-tertiary border-bottom small text-muted d-flex justify-content-between align-items-center">
         <span><i class="bi bi-arrow-left-right me-1 text-primary"></i>Scroll horizontally for all details</span>
         <span class="badge bg-secondary-subtle text-secondary-emphasis">@Model.Total records</span>
@@ -242,13 +252,17 @@
                         var nextDir = Model.Sort == key && Model.Dir == "asc" ? "desc" : "asc";
                         <th><a href="@Link(new() { ["sort"] = key, ["dir"] = nextDir, ["page"] = null })">@Model.ColumnNames[i] @if (Model.Sort == key) { <i class="bi bi-caret-@(Model.Dir == "asc" ? "up" : "down")-fill small"></i> }</a></th>
                     }
+                    @if (isDeletedView && Model.ShowRecycleBinRetention)
+                    {
+                        <th>Auto-Purge</th>
+                    }
                     <th class="text-center">Actions</th>
                 </tr>
             </thead>
             <tbody id="crud-tbody">
                 @if (Model.Rows.Count == 0)
                 {
-                    <tr><td colspan="@(Model.ColumnNames.Count + 2 + (bulkOn ? 1 : 0))" class="text-center text-muted py-5"><i class="bi bi-inbox fs-3 d-block mb-1"></i>No records found.</td></tr>
+                    <tr><td colspan="@(Model.ColumnNames.Count + 2 + (bulkOn ? 1 : 0) + (isDeletedView && Model.ShowRecycleBinRetention ? 1 : 0))" class="text-center text-muted py-5"><i class="bi bi-inbox fs-3 d-block mb-1"></i>No records found.</td></tr>
                 }
                 @{ int n = (Model.Page - 1) * Model.PageSize; }
                 @foreach (var row in Model.Rows)
@@ -269,10 +283,23 @@
                                 else { @cell }
                             </td>
                         }
+                        @if (isDeletedView && Model.ShowRecycleBinRetention)
+                        {
+                            <td>
+                                @if (row.ExpiresInDays.HasValue)
+                                {
+                                    <span class="badge @(row.ExpiresInDays <= 5 ? "text-bg-danger" : "text-bg-warning")" title="Auto-purge remaining days"><i class="bi bi-hourglass-split me-1"></i>@row.ExpiresInDays d</span>
+                                }
+                            </td>
+                        }
                         <td class="text-center row-actions">
-                            @if (Model.Query.GetValueOrDefault("deleted") == "true")
+                            @if (isDeletedView)
                             {
                                 <form method="post" class="d-inline" asp-area="@Model.Area" asp-controller="@Model.Controller" asp-action="Restore" asp-route-id="@row.Id" data-confirm="Restore this record?"><input type="hidden" name="returnUrl" value="@currentUrl" />@foreach (var q in Model.Query) { if (!string.IsNullOrEmpty(q.Value)) { <input type="hidden" name="@q.Key" value="@q.Value" /> } }<button class="btn btn-sm btn-outline-success" title="Restore"><i class="bi bi-arrow-counterclockwise"></i> <span class="d-none d-xl-inline">Restore</span></button></form>
+                                @if (row.CanDeleteRow && Model.ShowRecycleBinRetention)
+                                {
+                                    <form method="post" class="d-inline ms-1" asp-area="@Model.Area" asp-controller="@Model.Controller" asp-action="PermanentDelete" asp-route-id="@row.Id" data-confirm="Permanently delete this record from the database? This cannot be undone."><input type="hidden" name="returnUrl" value="@currentUrl" />@foreach (var q in Model.Query) { if (!string.IsNullOrEmpty(q.Value)) { <input type="hidden" name="@q.Key" value="@q.Value" /> } }<button class="btn btn-sm btn-outline-danger" title="Delete Permanently"><i class="bi bi-trash-fill"></i></button></form>
+                                }
                             }
                             @foreach (var a in Model.RowActions.Where(a => Show(a, row) && Model.Query.GetValueOrDefault("deleted") != "true"))
                             {
@@ -324,31 +351,35 @@
             </tbody>
         </table>
     </div>
-    @if (Model.Controller == "Students" || Model.Controller == "Enrollments" || Model.Controller == "Subjects")
+    @if (Model.Controller is "Students" or "Teachers" or "Enrollments" or "Subjects")
     {
-        var isEnrollment = Model.Controller == "Enrollments";
-        var isSubjects = Model.Controller == "Subjects";
-        var entityNoun = isSubjects ? "subjects" : (isEnrollment ? "enrolled students" : "student records");
-        var buttonNoun = isSubjects ? "Subjects" : (isEnrollment ? "Enrolled Students" : "Students");
+        var (entityNoun, buttonNoun) = Model.Controller switch
+        {
+            "Teachers" => ("teacher records", "Teachers"),
+            "Enrollments" => ("enrolled students", "Enrolled Students"),
+            "Subjects" => ("subjects", "Subjects"),
+            _ => ("student records", "Students")
+        };
+        var shownPages = Math.Max(Model.Page, Model.LoadedPages);
         <div class="card-footer d-flex flex-column flex-sm-row justify-content-between align-items-center gap-2 py-3">
             <small class="text-muted">
                 Showing <strong id="crud-shown-count">@Model.Rows.Count</strong> of <strong>@Model.Total</strong> @entityNoun
             </small>
-            @if (Model.Page < Model.Pages)
+            @if (shownPages < Model.Pages)
             {
                 <div class="d-flex align-items-center gap-2">
                     <button type="button" class="btn btn-primary btn-sm px-4" id="crud-load-more-btn"
-                            data-next-page="@(Model.Page + 1)"
+                            data-next-page="@(shownPages + 1)"
                             data-total-pages="@Model.Pages"
                             data-button-noun="@buttonNoun"
-                            data-base-url="@Link(new() { ["page"] = "__PAGE__" })">
+                            data-base-url="@Link(new() { ["page"] = "__PAGE__", ["loadedPages"] = null })">
                         <span class="spinner-border spinner-border-sm me-1 d-none" id="crud-load-more-spinner" role="status" aria-hidden="true"></span>
                         <i class="bi bi-arrow-down-circle me-1" id="crud-load-more-icon"></i>
                         <span id="crud-load-more-text">Load More @buttonNoun</span>
                     </button>
                 </div>
             }
-            <small class="text-muted @(Model.Page < Model.Pages ? "d-none" : "")" id="crud-no-more-msg">
+            <small class="text-muted @(shownPages < Model.Pages ? "d-none" : "")" id="crud-no-more-msg">
                 <i class="bi bi-check2-all text-success me-1"></i>All @Model.Total @entityNoun displayed &mdash; no more records available.
             </small>
         </div>
@@ -396,6 +427,25 @@
                             });
 
                             if (shownEl) shownEl.textContent = String(currentCount);
+                            try {
+                                var curUrl = new URL(window.location.href);
+                                curUrl.searchParams.delete('page');
+                                curUrl.searchParams.set('loadedPages', String(nextPage));
+                                var updatedFull = curUrl.pathname + curUrl.search;
+                                history.replaceState(null, '', updatedFull);
+                                document.querySelectorAll('input[name="returnUrl"]').forEach(function (inp) { inp.value = updatedFull; });
+                                document.querySelectorAll('#crud-tbody a[href*="returnUrl="]').forEach(function (lnk) {
+                                    var u = new URL(lnk.getAttribute('href'), window.location.origin);
+                                    u.searchParams.set('returnUrl', updatedFull);
+                                    lnk.setAttribute('href', u.pathname + u.search);
+                                });
+                                var bulkForm = document.getElementById('bulk-form');
+                                if (bulkForm) {
+                                    var lpInp = bulkForm.querySelector('input[name="loadedPages"]');
+                                    if (!lpInp) { lpInp = document.createElement('input'); lpInp.type = 'hidden'; lpInp.name = 'loadedPages'; bulkForm.appendChild(lpInp); }
+                                    lpInp.value = String(nextPage);
+                                }
+                            } catch (_) {}
                             if (nextPage >= totalPages) {
                                 btn.classList.add('d-none');
                                 if (noMoreEl) noMoreEl.classList.remove('d-none');
@@ -431,5 +481,5 @@
 </div>
 @if (bulkOn && Model.Rows.Count > 0)
 {
-    @await Html.PartialAsync("~/Views/Shared/_BulkBar.cshtml", new CollegeMS.ViewModels.BulkBarVm { Area = Model.Area, Controller = Model.Controller, Noun = "records", Hidden = Model.Query.Where(q => !string.IsNullOrEmpty(q.Value)).ToDictionary(q => q.Key, q => q.Value!) })
+    @await Html.PartialAsync("~/Views/Shared/_BulkBar.cshtml", new CollegeMS.ViewModels.BulkBarVm { Area = Model.Area, Controller = Model.Controller, Noun = "records", IsRecycleBin = isDeletedView, ShowPermanentDelete = isDeletedView && Model.ShowRecycleBinRetention, Hidden = Model.Query.Where(q => !string.IsNullOrEmpty(q.Value)).ToDictionary(q => q.Key, q => q.Value!) })
 }

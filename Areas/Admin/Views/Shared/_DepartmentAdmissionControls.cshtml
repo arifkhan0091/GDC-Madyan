@@ -1,0 +1,83 @@
+@model List<DepartmentAdmissionControlVm>
+@{
+    int? cycleId = ViewBag.ControlCycleId as int?;
+    string returnTo = ViewBag.ControlReturnTo as string ?? "SeatManagement";
+    int openDeptCount = Model.Count(d => d.IsAdmissionOpen);
+    int totalDepts = Model.Count;
+}
+
+<div class="card mb-3" id="department-admissions" style="scroll-margin-top: 84px;">
+    <div class="card-header d-flex flex-wrap justify-content-between align-items-center gap-2">
+        <div>
+            <h6 class="mb-0 fw-bold"><i class="bi bi-building-check text-primary me-2"></i>Department &amp; Program Admission Controls</h6>
+            <div class="small text-muted">Choose which departments and programs accept online/walk-in applications.</div>
+        </div>
+        <span class="badge @(openDeptCount > 0 ? "bg-success-subtle text-success-emphasis border border-success-subtle" : "bg-danger-subtle text-danger-emphasis border border-danger-subtle")">
+            @openDeptCount / @totalDepts Departments Open
+        </span>
+    </div>
+    <div class="card-body p-0">
+        @if (Model.Count == 0)
+        {
+            <div class="p-3 text-muted small">No active departments found.</div>
+        }
+        else
+        {
+            <div>
+                @foreach (var dept in Model)
+                {
+                    <div class="p-3 border-bottom">
+                        <div class="d-flex flex-wrap justify-content-between align-items-center gap-2">
+                            <div>
+                                <span class="fw-semibold">@dept.DepartmentName</span>
+                                <span class="badge bg-secondary-subtle text-secondary-emphasis border ms-1">@dept.DepartmentCode</span>
+                                @if (dept.Programs.Count > 0)
+                                {
+                                    <span class="small text-muted ms-2">@dept.OpenProgramCount / @dept.Programs.Count programs open</span>
+                                }
+                            </div>
+                            <div class="d-flex align-items-center gap-2">
+                                <span class="badge @(dept.IsAdmissionOpen ? "text-bg-success" : "text-bg-danger")">
+                                    @(dept.IsAdmissionOpen ? "Admissions Open" : "Admissions Closed")
+                                </span>
+                                <form method="post" asp-area="Admin" asp-controller="SeatManagement" asp-action="ToggleDepartmentAdmission" class="d-inline">
+                                    @Html.AntiForgeryToken()
+                                    <input type="hidden" name="departmentId" value="@dept.DepartmentId" />
+                                    <input type="hidden" name="isOpen" value="@(!dept.IsAdmissionOpen ? "true" : "false")" />
+                                    <input type="hidden" name="cycleId" value="@cycleId" />
+                                    <input type="hidden" name="returnTo" value="@returnTo" />
+                                    <button type="submit" class="btn btn-sm py-0 px-2 @(dept.IsAdmissionOpen ? "btn-outline-danger" : "btn-success")" title="@(dept.IsAdmissionOpen ? "Close all programs in this department" : "Open all programs in this department")">
+                                        <i class="bi @(dept.IsAdmissionOpen ? "bi-lock-fill" : "bi-unlock-fill") me-1"></i>@(dept.IsAdmissionOpen ? "Close Dept" : "Open Dept")
+                                    </button>
+                                </form>
+                            </div>
+                        </div>
+
+                        @if (dept.Programs.Count > 0)
+                        {
+                            <div class="d-flex flex-wrap gap-2 mt-2">
+                                @foreach (var prog in dept.Programs)
+                                {
+                                    <form method="post" asp-area="Admin" asp-controller="SeatManagement" asp-action="ToggleProgramAdmission" class="d-inline">
+                                        @Html.AntiForgeryToken()
+                                        <input type="hidden" name="courseId" value="@prog.CourseId" />
+                                        <input type="hidden" name="isOpen" value="@(!prog.EffectiveOpen ? "true" : "false")" />
+                                        <input type="hidden" name="cycleId" value="@cycleId" />
+                                        <input type="hidden" name="returnTo" value="@returnTo" />
+                                        <button type="submit"
+                                                class="btn btn-sm py-1 px-2 @(prog.EffectiveOpen ? "btn-outline-success" : "btn-outline-secondary opacity-75")"
+                                                title="Click to @(prog.EffectiveOpen ? "close" : "open") admissions for @prog.Name">
+                                            <i class="bi @(prog.EffectiveOpen ? "bi-check-circle-fill text-success" : "bi-slash-circle text-danger") me-1"></i>
+                                            <span class="fw-semibold">@prog.Code</span>
+                                            <small class="ms-1">(@(prog.EffectiveOpen ? "Open" : "Closed"))</small>
+                                        </button>
+                                    </form>
+                                }
+                            </div>
+                        }
+                    </div>
+                }
+            </div>
+        }
+    </div>
+</div>

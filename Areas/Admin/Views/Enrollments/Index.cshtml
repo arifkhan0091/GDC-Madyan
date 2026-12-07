@@ -1,0 +1,297 @@
+@model CollegeMS.ViewModels.EnrollmentGroupedIndexVm
+@using CollegeMS.Models
+@{
+    Layout = "~/Views/Shared/_AdminLayout.cshtml";
+    ViewData["Title"] = "Enrollments";
+    var currentUrl = Context.Request.Path + Context.Request.QueryString;
+    var singleFocused = Model.Groups.Count == 1;
+    var shownPages = Math.Max(Model.Page, Model.LoadedPages);
+    string BuildUrl(int pageNum)
+    {
+        var d = new RouteValueDictionary { ["area"] = "Admin", ["page"] = pageNum };
+        if (!string.IsNullOrEmpty(Model.Q)) d["q"] = Model.Q;
+        if (Model.DepartmentId.HasValue) d["DepartmentId"] = Model.DepartmentId;
+        if (Model.CourseId.HasValue) d["CourseId"] = Model.CourseId;
+        if (Model.SemesterId.HasValue) d["SemesterId"] = Model.SemesterId;
+        if (Model.AcademicSessionId.HasValue) d["AcademicSessionId"] = Model.AcademicSessionId;
+        if (Model.SubjectId.HasValue) d["SubjectId"] = Model.SubjectId;
+        if (Model.StudentId.HasValue) d["StudentId"] = Model.StudentId;
+        return Url.Action("Index", "Enrollments", d)!;
+    }
+}
+
+<div class="page-head">
+    <div>
+        <h1>
+            Enrollments
+            <span class="badge bg-primary-subtle text-primary-emphasis border border-primary-subtle fs-6 ms-1">@Model.TotalStudents Students</span>
+            <span class="badge bg-secondary-subtle text-secondary-emphasis border fs-6">@Model.TotalEnrollments Subjects</span>
+        </h1>
+        <div class="text-muted small">Organized student-wise subject enrollments grouped by semester and program.</div>
+    </div>
+    <div class="d-flex flex-wrap gap-2">
+        <form method="post" class="d-inline" asp-area="Admin" asp-controller="Enrollments" asp-action="AutoEnroll" data-confirm="Enroll every active student into the subjects of their current program and semester?">
+            @Html.AntiForgeryToken()
+            <button class="btn btn-sm btn-outline-primary"><i class="bi bi-magic me-1"></i>Auto-enroll all students</button>
+        </form>
+        @if (Model.OrphanCount > 0)
+        {
+            <form method="post" class="d-inline" asp-area="Admin" asp-controller="Enrollments" asp-action="CleanOrphans" data-confirm="Move @Model.OrphanCount orphaned enrollment record(s) (deleted/missing student or subject) to Recycle Bin?">
+                @Html.AntiForgeryToken()
+                <input type="hidden" name="returnUrl" value="@currentUrl" />
+                <button class="btn btn-sm btn-outline-warning"><i class="bi bi-broom me-1"></i>Clean @Model.OrphanCount Orphans</button>
+            </form>
+        }
+        <a class="btn btn-sm btn-outline-success" asp-area="Admin" asp-controller="Enrollments" asp-action="Index" asp-route-export="xlsx" asp-route-q="@Model.Q" asp-route-DepartmentId="@Model.DepartmentId" asp-route-CourseId="@Model.CourseId" asp-route-SemesterId="@Model.SemesterId" asp-route-AcademicSessionId="@Model.AcademicSessionId"><i class="bi bi-file-earmark-excel me-1"></i>Excel</a>
+        <a class="btn btn-sm btn-outline-danger" asp-area="Admin" asp-controller="Enrollments" asp-action="Index" asp-route-export="pdf" asp-route-q="@Model.Q" asp-route-DepartmentId="@Model.DepartmentId" asp-route-CourseId="@Model.CourseId" asp-route-SemesterId="@Model.SemesterId" asp-route-AcademicSessionId="@Model.AcademicSessionId"><i class="bi bi-file-earmark-pdf me-1"></i>PDF</a>
+        <a class="btn btn-sm btn-outline-secondary" asp-area="Admin" asp-controller="Enrollments" asp-action="Index" asp-route-deleted="true"><i class="bi bi-trash3 me-1"></i>Recycle Bin @if (Model.RecycleBinCount > 0) { <span class="badge text-bg-danger ms-1">@Model.RecycleBinCount</span> }</a>
+        <a class="btn btn-sm btn-primary" asp-area="Admin" asp-controller="Enrollments" asp-action="Create" asp-route-returnUrl="@currentUrl"><i class="bi bi-plus-lg me-1"></i>Assign Subject</a>
+    </div>
+</div>
+
+<!-- Organized Filters -->
+<div class="card mb-3 no-print">
+    <div class="card-body py-3">
+        <form method="get" class="row g-2 align-items-end" asp-area="Admin" asp-controller="Enrollments" asp-action="Index">
+            <div class="col-12 col-md-3">
+                <label class="form-label small text-muted mb-1">Search Student / Subject</label>
+                <div class="input-group input-group-sm">
+                    <span class="input-group-text"><i class="bi bi-search"></i></span>
+                    <input class="form-control" name="q" value="@Model.Q" placeholder="Name, Roll No, Reg No, Subject code..." />
+                </div>
+            </div>
+            <div class="col-6 col-md-2">
+                <label class="form-label small text-muted mb-1">Department</label>
+                <select class="form-select form-select-sm" name="DepartmentId" data-autosubmit>
+                    <option value="">All Departments</option>
+                    @foreach (var d in Model.Departments) { <option value="@d.Id" selected="@(Model.DepartmentId == d.Id)">@d.Name</option> }
+                </select>
+            </div>
+            <div class="col-6 col-md-2">
+                <label class="form-label small text-muted mb-1">Program</label>
+                <select class="form-select form-select-sm" name="CourseId" data-autosubmit>
+                    <option value="">All Programs</option>
+                    @foreach (var c in Model.Courses) { <option value="@c.Id" selected="@(Model.CourseId == c.Id)">@c.Name</option> }
+                </select>
+            </div>
+            <div class="col-6 col-md-1">
+                <label class="form-label small text-muted mb-1">Semester</label>
+                <select class="form-select form-select-sm" name="SemesterId" data-autosubmit>
+                    <option value="">All</option>
+                    @foreach (var sem in Model.Semesters) { <option value="@sem.Id" selected="@(Model.SemesterId == sem.Id)">@sem.Name</option> }
+                </select>
+            </div>
+            <div class="col-6 col-md-2">
+                <label class="form-label small text-muted mb-1">Academic Session</label>
+                <select class="form-select form-select-sm" name="AcademicSessionId" data-autosubmit>
+                    <option value="">All Sessions</option>
+                    @foreach (var ses in Model.Sessions) { <option value="@ses.Id" selected="@(Model.AcademicSessionId == ses.Id)">@ses.Name</option> }
+                </select>
+            </div>
+            <div class="col-auto d-flex gap-1">
+                <button class="btn btn-sm btn-primary" data-keep><i class="bi bi-funnel me-1"></i>Filter</button>
+                <a class="btn btn-sm btn-outline-secondary" asp-area="Admin" asp-controller="Enrollments" asp-action="Index">Reset</a>
+            </div>
+        </form>
+    </div>
+</div>
+
+<div class="card">
+    <div class="card-header py-2 d-flex flex-wrap justify-content-between align-items-center gap-2 small">
+        <span class="fw-semibold"><i class="bi bi-people-fill text-primary me-1"></i>Students &amp; Enrolled Subjects</span>
+        <div class="d-flex gap-2 align-items-center no-print">
+            <button type="button" class="btn btn-sm btn-outline-secondary py-0 px-2" onclick="document.querySelectorAll('.enr-collapse').forEach(el => bootstrap.Collapse.getOrCreateInstance(el, {toggle:false}).show())"><i class="bi bi-arrows-expand me-1"></i>Expand All</button>
+            <button type="button" class="btn btn-sm btn-outline-secondary py-0 px-2" onclick="document.querySelectorAll('.enr-collapse').forEach(el => bootstrap.Collapse.getOrCreateInstance(el, {toggle:false}).hide())"><i class="bi bi-arrows-collapse me-1"></i>Collapse All</button>
+        </div>
+    </div>
+
+    <div id="enr-groups-container">
+        @if (Model.Groups.Count == 0)
+        {
+            <div class="text-center text-muted py-5">
+                <i class="bi bi-inbox fs-3 d-block mb-1"></i>No enrollments found matching the selected filters.
+            </div>
+        }
+        @foreach (var g in Model.Groups)
+        {
+            var collapseId = $"enrStu_{g.StudentId}";
+            var statusCls = g.Status == PersonStatus.Active ? "text-bg-success" : (g.Status == PersonStatus.Graduated ? "text-bg-primary" : "text-bg-danger");
+            var semGroups = g.Subjects.GroupBy(x => x.SemesterName).ToList();
+            <div class="enr-student-card border-bottom p-3" data-student-id="@g.StudentId">
+                <div class="d-flex flex-wrap justify-content-between align-items-center gap-2">
+                    <div class="d-flex align-items-start gap-3">
+                        <button type="button" class="btn btn-sm btn-outline-primary rounded-circle mt-1" style="width:32px;height:32px;padding:0;" data-bs-toggle="collapse" data-bs-target="#@collapseId" aria-expanded="@(singleFocused ? "true" : "false")" title="Show/Hide Subjects">
+                            <i class="bi bi-chevron-down"></i>
+                        </button>
+                        <div>
+                            <div class="d-flex flex-wrap align-items-center gap-2">
+                                <span class="fw-bold">@g.FullName</span>
+                                @if (!string.IsNullOrWhiteSpace(g.FatherName)) { <span class="small text-muted">s/o @g.FatherName</span> }
+                                @if (!string.IsNullOrWhiteSpace(g.RollNo)) { <span class="badge bg-secondary-subtle text-secondary-emphasis border font-monospace">Roll: @g.RollNo</span> }
+                                @if (!string.IsNullOrWhiteSpace(g.RegistrationNo)) { <span class="badge bg-info-subtle text-info-emphasis border font-monospace">@g.RegistrationNo</span> }
+                                <span class="badge @statusCls">@g.Status</span>
+                            </div>
+                            <div class="small text-muted mt-1">
+                                <span><i class="bi bi-building me-1"></i>@g.DepartmentName</span> &middot;
+                                <span><i class="bi bi-mortarboard me-1"></i>@g.CourseName</span> &middot;
+                                <span>@g.SemesterName</span> &middot;
+                                <span>Session: @g.SessionName</span>
+                            </div>
+                            <div class="d-flex flex-wrap gap-1 mt-2">
+                                <span class="badge text-bg-primary"><i class="bi bi-journal-check me-1"></i>@g.Subjects.Count Subjects</span>
+                                @foreach (var s in g.Subjects.Take(6))
+                                {
+                                    <span class="badge bg-body-tertiary text-body border font-monospace">@s.SubjectCode</span>
+                                }
+                                @if (g.Subjects.Count > 6)
+                                {
+                                    <span class="badge bg-body-tertiary text-muted border">+@(g.Subjects.Count - 6) more</span>
+                                }
+                            </div>
+                        </div>
+                    </div>
+                    <div class="d-flex flex-wrap gap-1 align-items-center no-print">
+                        <button type="button" class="btn btn-sm btn-outline-primary" data-bs-toggle="collapse" data-bs-target="#@collapseId">
+                            <i class="bi bi-book me-1"></i>Manage (@g.Subjects.Count)
+                        </button>
+                        <a class="btn btn-sm btn-outline-success" asp-area="Admin" asp-controller="Enrollments" asp-action="Create" asp-route-StudentId="@g.StudentId" asp-route-returnUrl="@currentUrl" title="Assign Single Subject">
+                            <i class="bi bi-plus-circle me-1"></i>Add Subject
+                        </a>
+                        <form method="post" class="d-inline" asp-area="Admin" asp-controller="Enrollments" asp-action="EnrollStudentSubjects" data-confirm="Enroll @g.FullName into all missing subjects of their current program &amp; semester?">
+                            @Html.AntiForgeryToken()
+                            <input type="hidden" name="studentId" value="@g.StudentId" />
+                            <input type="hidden" name="returnUrl" value="@currentUrl" />
+                            <button type="submit" class="btn btn-sm btn-outline-info" title="Auto-enroll missing semester subjects"><i class="bi bi-magic"></i></button>
+                        </form>
+                        <a class="btn btn-sm btn-outline-secondary" asp-area="Admin" asp-controller="Students" asp-action="Details" asp-route-id="@g.StudentId" title="Student 360°">
+                            <i class="bi bi-person-lines-fill"></i>
+                        </a>
+                    </div>
+                </div>
+
+                <div class="collapse enr-collapse @(singleFocused ? "show" : "") mt-3 ms-md-5" id="@collapseId">
+                    @foreach (var sg in semGroups)
+                    {
+                        <div class="mb-2">
+                            <div class="small fw-bold text-uppercase text-primary mb-1"><i class="bi bi-layers me-1"></i>@sg.Key (@sg.Count())</div>
+                            <div class="table-responsive border rounded">
+                                <table class="table table-sm table-hover align-middle mb-0">
+                                    <thead>
+                                        <tr>
+                                            <th style="width:32px">#</th>
+                                            <th>Code</th>
+                                            <th>Subject</th>
+                                            <th>Session</th>
+                                            <th>Enrolled On</th>
+                                            <th class="text-end">Actions</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        @{ int si = 0; }
+                                        @foreach (var item in sg)
+                                        {
+                                            si++;
+                                            <tr data-bulk-id="@item.Id">
+                                                <td class="text-muted small">@si</td>
+                                                <td class="font-monospace fw-semibold small">@item.SubjectCode</td>
+                                                <td class="small">@item.SubjectName</td>
+                                                <td class="small text-muted">@item.SessionName</td>
+                                                <td class="small text-muted">@item.EnrolledOn.ToString("dd MMM yyyy")</td>
+                                                <td class="text-end row-actions">
+                                                    <a class="btn btn-sm btn-outline-primary py-0 px-2" asp-area="Admin" asp-controller="Enrollments" asp-action="Edit" asp-route-id="@item.Id" asp-route-returnUrl="@currentUrl" title="Edit"><i class="bi bi-pencil"></i></a>
+                                                    <form method="post" class="d-inline" asp-area="Admin" asp-controller="Enrollments" asp-action="Delete" asp-route-id="@item.Id" data-confirm="Remove @item.SubjectCode (@item.SubjectName) from @g.FullName?">
+                                                        @Html.AntiForgeryToken()
+                                                        <input type="hidden" name="returnUrl" value="@currentUrl" />
+                                                        <button type="submit" class="btn btn-sm btn-outline-danger py-0 px-2" title="Remove"><i class="bi bi-trash"></i></button>
+                                                    </form>
+                                                </td>
+                                            </tr>
+                                        }
+                                    </tbody>
+                                </table>
+                            </div>
+                        </div>
+                    }
+                </div>
+            </div>
+        }
+    </div>
+
+    <div class="card-footer d-flex flex-column flex-sm-row justify-content-between align-items-center gap-2 py-3">
+        <small class="text-muted">
+            Showing <strong id="enr-shown-count">@Model.Groups.Count</strong> of <strong>@Model.TotalStudents</strong> enrolled students
+        </small>
+        @if (shownPages < Model.Pages)
+        {
+            <button type="button" class="btn btn-primary btn-sm px-4" id="enr-load-more-btn"
+                    data-next-page="@(shownPages + 1)"
+                    data-total-pages="@Model.Pages"
+                    data-base-url="@BuildUrl(999999)">
+                <span class="spinner-border spinner-border-sm me-1 d-none" id="enr-spinner"></span>
+                <i class="bi bi-arrow-down-circle me-1" id="enr-icon"></i>
+                <span>Load More Students</span>
+            </button>
+        }
+        <small class="text-muted @(shownPages < Model.Pages ? "d-none" : "")" id="enr-no-more">
+            <i class="bi bi-check2-all text-success me-1"></i>All @Model.TotalStudents enrolled students displayed.
+        </small>
+    </div>
+</div>
+
+@await Html.PartialAsync("~/Views/Shared/_BulkBar.cshtml", new CollegeMS.ViewModels.BulkBarVm { Area = "Admin", Controller = "Enrollments", Noun = "subject enrollments", Hidden = new Dictionary<string, string> { ["returnUrl"] = currentUrl } })
+
+<script>
+(function () {
+    var btn = document.getElementById('enr-load-more-btn');
+    if (!btn) return;
+    var box = document.getElementById('enr-groups-container');
+    var countEl = document.getElementById('enr-shown-count');
+    var spinner = document.getElementById('enr-spinner');
+    var icon = document.getElementById('enr-icon');
+    var noMore = document.getElementById('enr-no-more');
+
+    btn.addEventListener('click', async function () {
+        var nextPage = parseInt(btn.getAttribute('data-next-page'), 10);
+        var totalPages = parseInt(btn.getAttribute('data-total-pages'), 10);
+        if (!nextPage || nextPage > totalPages) return;
+        btn.disabled = true;
+        if (spinner) spinner.classList.remove('d-none');
+        if (icon) icon.classList.add('d-none');
+        try {
+            var url = btn.getAttribute('data-base-url').replace('999999', String(nextPage));
+            var res = await fetch(url, { credentials: 'same-origin' });
+            if (res.ok) {
+                var html = await res.text();
+                var doc = new DOMParser().parseFromString(html, 'text/html');
+                var existing = new Set(Array.from(box.querySelectorAll('.enr-student-card')).map(el => el.dataset.studentId));
+                doc.querySelectorAll('#enr-groups-container .enr-student-card').forEach(card => {
+                    if (!existing.has(card.dataset.studentId)) {
+                        existing.add(card.dataset.studentId);
+                        box.appendChild(card);
+                    }
+                });
+                if (countEl) countEl.textContent = String(existing.size);
+                try {
+                    var u = new URL(window.location.href);
+                    u.searchParams.delete('page');
+                    u.searchParams.set('loadedPages', String(nextPage));
+                    var updated = u.pathname + u.search;
+                    history.replaceState(null, '', updated);
+                    document.querySelectorAll('input[name="returnUrl"]').forEach(inp => inp.value = updated);
+                } catch (_) {}
+                if (nextPage >= totalPages) {
+                    btn.classList.add('d-none');
+                    if (noMore) noMore.classList.remove('d-none');
+                } else {
+                    btn.setAttribute('data-next-page', String(nextPage + 1));
+                }
+            }
+        } catch (_) {
+        } finally {
+            btn.disabled = false;
+            if (spinner) spinner.classList.add('d-none');
+            if (icon) icon.classList.remove('d-none');
+        }
+    });
+})();
+</script>

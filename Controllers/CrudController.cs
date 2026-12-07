@@ -32,6 +32,8 @@ public class CrudRow
     public string? Image { get; set; }
     public bool CanEditRow { get; set; } = true;
     public bool CanDeleteRow { get; set; } = true;
+    public DateTime? DeletedAt { get; set; }
+    public int? ExpiresInDays { get; set; }
 }
 public class CrudFilter { public string Name { get; set; } = ""; public string Label { get; set; } = ""; public List<SelectListItem> Options { get; set; } = new(); }
 public record RowAction(string Label, string Action, string Icon = "bi-gear", string Css = "btn-outline-secondary", bool Post = false, string? Confirm = null, string? WhenKey = null, string? WhenValue = null, string? Controller = null, string IdParam = "id");
@@ -40,7 +42,9 @@ public class CrudIndexVm
     public string Title { get; set; } = ""; public string Area { get; set; } = ""; public string Controller { get; set; } = "";
     public List<string> ColumnNames { get; set; } = new(); public List<string> ColumnKeys { get; set; } = new();
     public List<CrudRow> Rows { get; set; } = new(); public List<CrudFilter> Filters { get; set; } = new();
-    public string? Q { get; set; } public int Page { get; set; } public int Pages { get; set; } public int Total { get; set; } public int PageSize { get; set; } = 15;
+    public string? Q { get; set; } public int Page { get; set; } public int Pages { get; set; } public int LoadedPages { get; set; } = 1; public int Total { get; set; } public int PageSize { get; set; } = 15;
+    public int RecycleBinCount { get; set; }
+    public bool ShowRecycleBinRetention { get; set; }
     public string SearchPlaceholder { get; set; } = "Type to search...";
     public string? Sort { get; set; } public string Dir { get; set; } = "desc";
     public bool HasDateFilter { get; set; }
@@ -92,6 +96,7 @@ public abstract class CrudController<T> : Controller where T : BaseEntity, new()
     protected virtual bool CanCreate => true;
     protected virtual bool CanEdit => true;
     protected virtual bool CanDelete => true;
+    protected virtual bool ShowRecycleBinRetention => false;
     protected virtual bool CanChangeStudentStatus => false;
     protected virtual bool CanEditEntity(T e) => CanEdit;
     protected virtual bool CanDeleteEntity(T e) => CanDelete;
@@ -108,6 +113,8 @@ public abstract class CrudController<T> : Controller where T : BaseEntity, new()
     protected virtual Task<string?> ValidateAsync(T e, bool isNew) => Task.FromResult<string?>(null);
     protected virtual Task BeforeSaveAsync(T e, bool isNew) => Task.CompletedTask;
     protected virtual Task AfterSaveAsync(T e, bool isNew) => Task.CompletedTask;
+    protected virtual Task AfterRestoreAsync(T e) => Task.CompletedTask;
+    protected virtual Task<(bool handled, string? error)> PermanentDeleteEntityAsync(T e) => Task.FromResult<(bool, string?)>((false, null));
     protected virtual async Task AfterSaveBatchAsync(List<T> saved, bool isNew)
     {
         foreach (var item in saved) await AfterSaveAsync(item, isNew);
@@ -128,13 +135,13 @@ public abstract class CrudController<T> : Controller where T : BaseEntity, new()
             return LocalRedirect(returnUrl);
 
         var state = new RouteValueDictionary();
-        foreach (var key in new[] { "q", "sort", "dir", "page", "date", "state", "focusedStudentId" })
+        foreach (var key in new[] { "q", "sort", "dir", "page", "loadedPages", "deleted", "date", "state", "focusedStudentId" })
         {
             var value = Request.Query[key].ToString();
             if (string.IsNullOrWhiteSpace(value) && Request.HasFormContentType) value = Request.Form[key].ToString();
             if (!string.IsNullOrWhiteSpace(value)) state[key] = value;
         }
-        foreach (var key in Request.Query.Keys.Where(k => k is not ("q" or "sort" or "dir" or "page" or "date" or "state" or "focusedStudentId" or "returnUrl")))
+        foreach (var key in Request.Query.Keys.Where(k => k is not ("q" or "sort" or "dir" or "page" or "loadedPages" or "deleted" or "date" or "state" or "focusedStudentId" or "returnUrl")))
             if (!string.IsNullOrWhiteSpace(Request.Query[key])) state[key] = Request.Query[key].ToString();
         if (Request.HasFormContentType)
         {
@@ -154,9 +161,9 @@ public abstract class CrudController<T> : Controller where T : BaseEntity, new()
             || t == typeof(DateOnly) || t == typeof(TimeOnly) || t == typeof(DateTime) || t == typeof(long);
     }
     protected List<PropertyInfo> FormProps() => typeof(T).GetProperties(BindingFlags.Public | BindingFlags.Instance)
-        .Where(p => p.CanRead && p.CanWrite && IsScalar(p.PropertyType) && p.GetCustomAttribute<ScaffoldColumnAttribute>()?.Scaffold != false && p.Name != "Id").ToList();
+        .Where(p => p.CanRead && p.CanWrite && IsScalar(p.PropertyType) && p.GetCustomAttribute<ScaffoldColumnAttribute>()?.Scaffold != false && p.Name is not ("Id" or "DeletedAt")).ToList();
     protected List<PropertyInfo> AllProps() => typeof(T).GetProperties(BindingFlags.Public | BindingFlags.Instance)
-        .Where(p => p.CanRead && p.CanWrite && IsScalar(p.PropertyType) && !p.IsDefined(typeof(System.ComponentModel.DataAnnotations.Schema.NotMappedAttribute)) && p.Name is not ("Id" or "CreatedAt" or "UpdatedAt" or "IsDeleted") && !(p.Name.EndsWith("Id") && p.Name is "UserId" or "CreatedByUserId")).ToList();
+        .Where(p => p.CanRead && p.CanWrite && IsScalar(p.PropertyType) && !p.IsDefined(typeof(System.ComponentModel.DataAnnotations.Schema.NotMappedAttribute)) && p.Name is not ("Id" or "CreatedAt" or "UpdatedAt" or "IsDeleted" or "DeletedAt") && !(p.Name.EndsWith("Id") && p.Name is "UserId" or "CreatedByUserId")).ToList();
     private Dictionary<string, Microsoft.EntityFrameworkCore.Metadata.IForeignKey> Fks() =>
         EntityType.GetForeignKeys().Where(f => typeof(BaseEntity).IsAssignableFrom(f.PrincipalEntityType.ClrType) && f.Properties.Count == 1)
             .ToDictionary(f => f.Properties[0].Name);
@@ -238,15 +245,17 @@ public abstract class CrudController<T> : Controller where T : BaseEntity, new()
     // ---- list ----
     public virtual async Task<IActionResult> Index(string? q, string? sort, string? dir, int page = 1, string? export = null, bool deleted = false)
     {
+        var loadedPages = int.TryParse(Request.Query["loadedPages"].ToString(), out var parsedLp) ? parsedLp : 1;
         var fks = Fks();
         var props = FormProps();
         var allProps = AllProps();
         var listProps = (ListProps != null ? ListProps.Select(n => allProps.First(p => p.Name == n)) : allProps.Where(p => !IsFile(p) && p.GetCustomAttribute<DataTypeAttribute>()?.DataType != DataType.MultilineText).Take(8)).ToList();
 
         IQueryable<T> query = await ScopeAsync(WithIncludes(Db.Set<T>().IgnoreQueryFilters().AsNoTracking()));
+        var recycleBinCount = await query.CountAsync(e => e.IsDeleted);
         query = query.Where(e => e.IsDeleted == deleted);
         var filters = new List<CrudFilter>();
-        var qs = new Dictionary<string, string?> { ["q"] = q, ["sort"] = sort, ["dir"] = dir, ["page"] = page.ToString(CultureInfo.InvariantCulture), ["deleted"] = deleted ? "true" : null };
+        var qs = new Dictionary<string, string?> { ["q"] = q, ["sort"] = sort, ["dir"] = dir, ["page"] = page.ToString(CultureInfo.InvariantCulture), ["loadedPages"] = loadedPages > 1 ? loadedPages.ToString(CultureInfo.InvariantCulture) : null, ["deleted"] = deleted ? "true" : null };
 
         var excludedFilters = await ExcludeFiltersAsync();
         foreach (var (name, fk) in fks)
@@ -398,11 +407,17 @@ public abstract class CrudController<T> : Controller where T : BaseEntity, new()
 
         var pages = Math.Max(1, (int)Math.Ceiling(total / (double)PageSize));
         page = Math.Clamp(page, 1, pages);
-        var items = await query.Skip((page - 1) * PageSize).Take(PageSize).ToListAsync();
+        loadedPages = Math.Clamp(loadedPages, 1, pages);
+        var effectiveLoaded = page == 1 && loadedPages > 1 ? loadedPages : 1;
+        qs["loadedPages"] = effectiveLoaded > 1 ? effectiveLoaded.ToString(CultureInfo.InvariantCulture) : null;
+        var items = effectiveLoaded > 1
+            ? await query.Take(effectiveLoaded * PageSize).ToListAsync()
+            : await query.Skip((page - 1) * PageSize).Take(PageSize).ToListAsync();
 
         var vm = new CrudIndexVm
         {
-            Title = Title, SearchPlaceholder = SearchPlaceholder, Area = AreaName, Controller = ControllerName, Q = q, Page = page, Pages = pages, Total = total, PageSize = PageSize,
+            Title = Title, SearchPlaceholder = SearchPlaceholder, Area = AreaName, Controller = ControllerName, Q = q, Page = page, Pages = pages, LoadedPages = effectiveLoaded, Total = total, PageSize = PageSize,
+            RecycleBinCount = recycleBinCount, ShowRecycleBinRetention = ShowRecycleBinRetention,
             Sort = sortName, Dir = methodName == "OrderBy" ? "asc" : "desc", Filters = filters, Query = qs,
             HasDateFilter = HasDateFilter, DateFilter = dateFilter,
             CanCreate = CanCreate, CanEdit = CanEdit, CanDelete = CanDelete, RowActions = RowActions, ToolbarActions = ToolbarActions,
@@ -410,6 +425,11 @@ public abstract class CrudController<T> : Controller where T : BaseEntity, new()
         };
         var imgProp = props.FirstOrDefault(p => IsFile(p) && p.Name is "Photo" or "ImageUrl");
         foreach (var e in items)
+        {
+            DateTime? deletedAt = e.IsDeleted ? (e.DeletedAt ?? e.UpdatedAt ?? e.CreatedAt) : null;
+            int? expiresInDays = (e.IsDeleted && ShowRecycleBinRetention && deletedAt.HasValue)
+                ? Math.Max(0, Services.RecycleBinService.RetentionDays - (int)Math.Floor((DateTime.UtcNow - deletedAt.Value).TotalDays))
+                : null;
             vm.Rows.Add(new CrudRow
             {
                 Id = e.Id,
@@ -417,8 +437,11 @@ public abstract class CrudController<T> : Controller where T : BaseEntity, new()
                 StudentStatus = e is Student student ? student.Status.ToString() : null,
                 Image = imgProp?.GetValue(e) as string,
                 CanEditRow = CanEditEntity(e),
-                CanDeleteRow = CanDeleteEntity(e)
+                CanDeleteRow = CanDeleteEntity(e),
+                DeletedAt = deletedAt,
+                ExpiresInDays = expiresInDays
             });
+        }
 
         if (typeof(T) == typeof(Student) && items.Count == 1 && (!string.IsNullOrWhiteSpace(q) || qs.ContainsKey("focusedStudentId")))
         {
@@ -713,9 +736,10 @@ public abstract class CrudController<T> : Controller where T : BaseEntity, new()
         try
         {
             e.IsDeleted = true;
+            e.DeletedAt = DateTime.UtcNow;
             await Db.SaveChangesAsync();
             await Audit.LogAsync("Delete", typeof(T).Name, $"{Title} #{id}" + (e is IHasLabel l ? $" ({l.Label})" : ""));
-            TempData["Success"] = "Record deleted.";
+            TempData["Success"] = "Record moved to Recycle Bin.";
         }
         catch (DbUpdateException ex) { TempData["Error"] = DbErrorMessage(ex); }
         return BackToIndexWithState();
@@ -735,15 +759,68 @@ public abstract class CrudController<T> : Controller where T : BaseEntity, new()
         var allowed = items.Where(CanDeleteEntity).ToList();
         try
         {
-            foreach (var e in allowed) e.IsDeleted = true;
+            var now = DateTime.UtcNow;
+            foreach (var e in allowed) { e.IsDeleted = true; e.DeletedAt = now; }
             await Db.SaveChangesAsync();
             await AfterBulkDeleteAsync(allowed);
             await Audit.LogAsync("BulkDelete", typeof(T).Name, $"{Title}: {allowed.Count} records deleted (ids {string.Join(", ", allowed.Select(a => a.Id))})");
-            TempData["Success"] = $"{allowed.Count} record(s) deleted. You can restore them from Recently Deleted.";
+            TempData["Success"] = $"{allowed.Count} record(s) moved to Recycle Bin.";
             var skipped = ids.Length - allowed.Count;
             if (skipped > 0) TempData["Error"] = $"{skipped} selected record(s) could not be deleted (not allowed or not found).";
         }
         catch (DbUpdateException ex) { TempData["Error"] = DbErrorMessage(ex); }
+        return BackToIndexWithState();
+    }
+
+    [HttpPost, ValidateAntiForgeryToken]
+    public virtual async Task<IActionResult> BulkRestore(int[] ids)
+    {
+        if (!CanDelete) return Forbid();
+        ids = (ids ?? Array.Empty<int>()).Distinct().ToArray();
+        if (ids.Length == 0) { TempData["Error"] = "Select at least one record first."; return BackToIndexWithState(); }
+        var items = await (await ScopeAsync(Db.Set<T>().IgnoreQueryFilters())).Where(x => ids.Contains(x.Id) && x.IsDeleted).ToListAsync();
+        var allowed = items.Where(CanDeleteEntity).ToList();
+        if (allowed.Count == 0) { TempData["Error"] = "No restorable records found."; return BackToIndexWithState(); }
+        foreach (var e in allowed) { e.IsDeleted = false; e.DeletedAt = null; }
+        await Db.SaveChangesAsync();
+        foreach (var e in allowed) await AfterRestoreAsync(e);
+        await Audit.LogAsync("BulkRestore", typeof(T).Name, $"{Title}: {allowed.Count} record(s) restored (ids {string.Join(", ", allowed.Select(a => a.Id))})");
+        TempData["Success"] = $"{allowed.Count} record(s) restored.";
+        return BackToIndexWithState();
+    }
+
+    [HttpPost, ValidateAntiForgeryToken]
+    public virtual async Task<IActionResult> BulkPermanentDelete(int[] ids)
+    {
+        if (!CanDelete) return Forbid();
+        ids = (ids ?? Array.Empty<int>()).Distinct().ToArray();
+        if (ids.Length == 0) { TempData["Error"] = "Select at least one record first."; return BackToIndexWithState(); }
+        var items = await (await ScopeAsync(Db.Set<T>().IgnoreQueryFilters())).Where(x => ids.Contains(x.Id) && x.IsDeleted).ToListAsync();
+        int okCount = 0;
+        var errors = new List<string>();
+        foreach (var e in items.Where(CanDeleteEntity))
+        {
+            var (handled, err) = await PermanentDeleteEntityAsync(e);
+            if (handled)
+            {
+                if (string.IsNullOrWhiteSpace(err)) okCount++;
+                else errors.Add(err);
+                continue;
+            }
+            try
+            {
+                Db.Set<T>().Remove(e);
+                await Db.SaveChangesAsync();
+                okCount++;
+            }
+            catch (DbUpdateException ex) { errors.Add(DbErrorMessage(ex)); }
+        }
+        if (okCount > 0)
+        {
+            await Audit.LogAsync("BulkPermanentDelete", typeof(T).Name, $"{Title}: {okCount} record(s) permanently deleted");
+            TempData["Success"] = $"{okCount} record(s) permanently deleted.";
+        }
+        if (errors.Count > 0) TempData["Error"] = string.Join(" ", errors.Distinct());
         return BackToIndexWithState();
     }
 
@@ -754,9 +831,45 @@ public abstract class CrudController<T> : Controller where T : BaseEntity, new()
         var e = await (await ScopeAsync(Db.Set<T>().IgnoreQueryFilters())).FirstOrDefaultAsync(x => x.Id == id);
         if (e == null || !e.IsDeleted) return NotFound();
         e.IsDeleted = false;
+        e.DeletedAt = null;
         await Db.SaveChangesAsync();
+        await AfterRestoreAsync(e);
         await Audit.LogAsync("Restore", typeof(T).Name, $"{Title} #{id}" + (e is IHasLabel l ? $" ({l.Label})" : ""));
         TempData["Success"] = "Record restored successfully.";
+        return BackToIndexWithState();
+    }
+
+    [HttpPost, ValidateAntiForgeryToken]
+    public virtual async Task<IActionResult> PermanentDelete(int id)
+    {
+        if (!CanDelete) return Forbid();
+        var e = await (await ScopeAsync(Db.Set<T>().IgnoreQueryFilters())).FirstOrDefaultAsync(x => x.Id == id);
+        if (e == null || !e.IsDeleted) return NotFound();
+        if (!CanDeleteEntity(e)) { TempData["Error"] = "You do not have permission to permanently delete this record."; return BackToIndexWithState(); }
+
+        var (handled, error) = await PermanentDeleteEntityAsync(e);
+        if (handled)
+        {
+            if (string.IsNullOrWhiteSpace(error))
+            {
+                await Audit.LogAsync("PermanentDelete", typeof(T).Name, $"{Title} #{id}");
+                TempData["Success"] = "Record permanently deleted from the database.";
+            }
+            else
+            {
+                TempData["Error"] = error;
+            }
+            return BackToIndexWithState();
+        }
+
+        try
+        {
+            Db.Set<T>().Remove(e);
+            await Db.SaveChangesAsync();
+            await Audit.LogAsync("PermanentDelete", typeof(T).Name, $"{Title} #{id}");
+            TempData["Success"] = "Record permanently deleted from the database.";
+        }
+        catch (DbUpdateException ex) { TempData["Error"] = DbErrorMessage(ex); }
         return BackToIndexWithState();
     }
 
@@ -830,6 +943,7 @@ public abstract class CrudController<T> : Controller where T : BaseEntity, new()
             else if (t == typeof(TimeOnly)) f.Kind = "time";
             else if (t == typeof(int) || t == typeof(long)) f.Kind = "number";
             else if (t == typeof(decimal) || t == typeof(double)) f.Kind = "decimal";
+            else if (p.GetCustomAttribute<DataTypeAttribute>()?.DataType == DataType.Password) { f.Kind = "password"; f.Value = ""; }
             else if (p.GetCustomAttribute<DataTypeAttribute>()?.DataType == DataType.MultilineText) f.Kind = "textarea";
             else if (p.IsDefined(typeof(EmailAddressAttribute))) f.Kind = "email";
             vm.Fields.Add(f);

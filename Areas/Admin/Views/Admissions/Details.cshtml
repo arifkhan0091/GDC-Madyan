@@ -37,15 +37,40 @@
         <a class="btn btn-sm btn-outline-secondary" asp-area="@area" asp-controller="Admissions" asp-action="Index">
             <i class="bi bi-arrow-left me-1"></i>All Applications
         </a>
-        @if (!Model.IsHodReadOnly && a.Status != AdmissionStatus.Enrolled && a.StudentId == null)
+        @if (!Model.IsHodReadOnly && a.IsDeleted)
+        {
+            <form method="post" asp-area="Admin" asp-controller="Admissions" asp-action="Restore" asp-route-id="@a.Id"
+                  data-confirm="Restore application @a.ApplicationNo from Recycle Bin back to Under Review?">
+                @Html.AntiForgeryToken()
+                <button class="btn btn-sm btn-success"><i class="bi bi-arrow-counterclockwise me-1"></i>Restore</button>
+            </form>
+            <form method="post" asp-area="Admin" asp-controller="Admissions" asp-action="PermanentDelete" asp-route-id="@a.Id"
+                  data-confirm="Permanently delete application @a.ApplicationNo from the database? This cannot be undone.">
+                @Html.AntiForgeryToken()
+                <button class="btn btn-sm btn-danger"><i class="bi bi-trash-fill me-1"></i>Delete Permanently</button>
+            </form>
+        }
+        else if (!Model.IsHodReadOnly && a.Status != AdmissionStatus.Enrolled && a.StudentId == null)
         {
             <form method="post" asp-area="Admin" asp-controller="Admissions" asp-action="Delete" asp-route-id="@a.Id"
-                  data-confirm="Soft-delete application @a.ApplicationNo?">
+                  data-confirm="Move application @a.ApplicationNo to Recycle Bin?">
+                @Html.AntiForgeryToken()
                 <button class="btn btn-sm btn-outline-danger"><i class="bi bi-trash me-1"></i>Delete</button>
             </form>
         }
     </div>
 </div>
+
+@if (a.IsDeleted)
+{
+    <div class="alert alert-warning d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+        <span><i class="bi bi-recycle me-2"></i><strong>This application is currently in the Recycle Bin.</strong> Restore it to make it active again, or permanently delete it.</span>
+        @if (a.DeletedAt.HasValue)
+        {
+            <span class="small text-muted">Moved to Recycle Bin: @a.DeletedAt.Value.ToLocalTime().ToString("dd MMM yyyy, HH:mm")</span>
+        }
+    </div>
+}
 
 @if (Model.JustEnrolledCredentials is { } creds)
 {
@@ -426,7 +451,8 @@
 
                         <form method="post" asp-area="Admin" asp-controller="Admissions" asp-action="Approve" asp-route-id="@a.Id">
                             <input class="form-control form-control-sm mb-2" name="adminNotes" placeholder="Approval note (optional)..." />
-                            <button class="btn btn-sm btn-success w-100 fw-semibold"><i class="bi bi-patch-check me-1"></i>Approve Application (Ready for Enrollment)</button>
+                            <button class="btn btn-sm btn-success w-100 fw-semibold"><i class="bi bi-patch-check me-1"></i>Approve Application</button>
+                            <div class="form-text small">Approving marks the applicant Verified &amp; Eligible for Merit List and displays fee/bank payment details (does not auto-enroll).</div>
                         </form>
 
                         <hr class="my-1" />
@@ -440,29 +466,163 @@
                         <hr class="my-1" />
 
                         <form method="post" asp-area="Admin" asp-controller="Admissions" asp-action="Reject" asp-route-id="@a.Id"
-                              data-confirm="Reject application @a.ApplicationNo?">
+                              data-confirm="Reject application @a.ApplicationNo? It will disappear from the active list and move to the Recycle Bin.">
                             <label class="form-label small fw-semibold mb-1 text-danger">Reject Application</label>
                             <textarea class="form-control form-control-sm mb-2" rows="2" name="rejectionReason" required placeholder="Reason for rejection (visible to applicant)..."></textarea>
-                            <button class="btn btn-sm btn-outline-danger w-100"><i class="bi bi-x-circle me-1"></i>Reject Application</button>
+                            <button class="btn btn-sm btn-outline-danger w-100"><i class="bi bi-x-circle me-1"></i>Reject &amp; Move to Recycle Bin</button>
                         </form>
                     </div>
                 </div>
-
-                @if (!Model.IsAlreadyEnrolledElsewhere)
-                {
-                    <!-- Optional 1-Click Atomic Approve & Enroll -->
-                    <div class="card border-primary">
-                        <div class="card-header bg-primary-subtle text-primary-emphasis fw-bold">
-                            <i class="bi bi-lightning-charge-fill me-1"></i>Quick Approve &amp; Enroll Student (Atomic)
+            }
+            @if (!a.IsDeleted && a.Status != AdmissionStatus.Enrolled)
+            {
+                <!-- Create Fee Structure Directly from Application View -->
+                <div class="card mb-3">
+                    <div class="card-header d-flex justify-content-between align-items-center fw-bold">
+                        <span><i class="bi bi-cash-coin me-2 text-success"></i>Admission Fee Structure</span>
+                        <span class="badge @(Model.BankDetailsEnabled ? "bg-success-subtle text-success-emphasis" : "bg-secondary-subtle text-secondary-emphasis") border">
+                            Bank Details: @(Model.BankDetailsEnabled ? "ON" : "OFF")
+                        </span>
+                    </div>
+                    <div class="card-body">
+                        @if (Model.ApplicableFeeStructures.Count > 0)
+                        {
+                            <div class="small mb-2 fw-semibold text-muted">Currently Applicable Fee Structures (@Model.ApplicableFeeStructures.Count):</div>
+                            <ul class="list-group list-group-flush small mb-3 border rounded">
+                                @foreach (var fs in Model.ApplicableFeeStructures)
+                                {
+                                    <li class="list-group-item py-2 px-2">
+                                        <div class="d-flex justify-content-between align-items-center gap-2">
+                                            <span class="me-auto">@fs.Name <small class="text-muted">(@fs.Frequency)</small></span>
+                                            <span class="fw-semibold text-nowrap">Rs @fs.Amount.ToString("N0")</span>
+                                            <button type="button" class="btn btn-sm btn-outline-primary py-0 px-2" data-bs-toggle="collapse" data-bs-target="#editFs_@fs.Id" title="Edit Fee Structure">
+                                                <i class="bi bi-pencil"></i>
+                                            </button>
+                                        </div>
+                                        <div class="collapse mt-2" id="editFs_@fs.Id">
+                                            <form method="post" asp-area="Admin" asp-controller="Admissions" asp-action="EditFeeStructure" class="border rounded p-2 bg-body-tertiary">
+                                                @Html.AntiForgeryToken()
+                                                <input type="hidden" name="id" value="@fs.Id" />
+                                                <input type="hidden" name="admissionId" value="@a.Id" />
+                                                <div class="mb-2">
+                                                    <label class="form-label small fw-semibold mb-1">Fee Title *</label>
+                                                    <input class="form-control form-control-sm" name="name" value="@fs.Name" required />
+                                                </div>
+                                                <div class="row g-2 mb-2">
+                                                    <div class="col-6">
+                                                        <label class="form-label small fw-semibold mb-1">Amount (PKR) *</label>
+                                                        <input type="number" step="1" min="0" class="form-control form-control-sm" name="amount" value="@((long)fs.Amount)" required />
+                                                    </div>
+                                                    <div class="col-6">
+                                                        <label class="form-label small fw-semibold mb-1">Frequency</label>
+                                                        <select class="form-select form-select-sm" name="frequency">
+                                                            @foreach (FeeFrequency freq in Enum.GetValues<FeeFrequency>())
+                                                            {
+                                                                <option value="@freq" selected="@(freq == fs.Frequency)">@freq</option>
+                                                            }
+                                                        </select>
+                                                    </div>
+                                                </div>
+                                                <div class="row g-2 mb-2">
+                                                    <div class="col-6">
+                                                        <label class="form-label small fw-semibold mb-1">Program</label>
+                                                        <select class="form-select form-select-sm" name="courseId">
+                                                            <option value="">All Programs</option>
+                                                            @foreach (var c in Model.DepartmentCourses)
+                                                            {
+                                                                <option value="@c.Id" selected="@(c.Id == fs.CourseId)">@c.Name</option>
+                                                            }
+                                                        </select>
+                                                    </div>
+                                                    <div class="col-6">
+                                                        <label class="form-label small fw-semibold mb-1">Academic Session</label>
+                                                        <select class="form-select form-select-sm" name="academicSessionId">
+                                                            <option value="">All Sessions</option>
+                                                            @foreach (var ses in Model.Sessions)
+                                                            {
+                                                                <option value="@ses.Id" selected="@(ses.Id == fs.AcademicSessionId)">@ses.Name</option>
+                                                            }
+                                                        </select>
+                                                    </div>
+                                                </div>
+                                                <div class="mb-2">
+                                                    <input class="form-control form-control-sm" name="description" value="@fs.Description" placeholder="Optional note / description..." />
+                                                </div>
+                                                <div class="d-flex gap-2">
+                                                    <button type="submit" class="btn btn-sm btn-primary flex-grow-1 fw-semibold">
+                                                        <i class="bi bi-check-lg me-1"></i>Update
+                                                    </button>
+                                                    <button type="button" class="btn btn-sm btn-outline-secondary" data-bs-toggle="collapse" data-bs-target="#editFs_@fs.Id">Cancel</button>
+                                                </div>
+                                            </form>
+                                        </div>
+                                    </li>
+                                }
+                            </ul>
+                        }
+                        <div class="d-flex flex-wrap gap-2 mb-2">
+                            <button class="btn btn-sm btn-outline-primary flex-grow-1" type="button" data-bs-toggle="collapse" data-bs-target="#createFeeStructureBox">
+                                <i class="bi bi-plus-circle me-1"></i>Create New Fee Structure
+                            </button>
+                            <a class="btn btn-sm btn-outline-secondary" asp-area="Admin" asp-controller="AdmissionSettings" asp-action="Index" asp-fragment="bank-settings" title="Manage Bank & Fee Settings">
+                                <i class="bi bi-bank me-1"></i>Bank Settings
+                            </a>
                         </div>
-                        <div class="card-body">
-                            <form method="post" asp-area="Admin" asp-controller="Admissions" asp-action="ApproveAndEnroll" asp-route-id="@a.Id" data-confirm="@enrollConfirmMsg">
-                                @await Html.PartialAsync("_EnrollFields", Model)
-                                <button class="btn btn-primary w-100 fw-semibold mt-2"><i class="bi bi-check2-circle me-1"></i>Approve &amp; Enroll Student Now</button>
+                        <div class="collapse" id="createFeeStructureBox">
+                            <form method="post" asp-area="Admin" asp-controller="Admissions" asp-action="CreateFeeStructure" class="border rounded p-2 mt-2 bg-body-tertiary">
+                                @Html.AntiForgeryToken()
+                                <input type="hidden" name="admissionId" value="@a.Id" />
+                                <div class="mb-2">
+                                    <label class="form-label small fw-semibold mb-1">Fee Title *</label>
+                                    <input class="form-control form-control-sm" name="name" required placeholder="e.g. BSCS Admission &amp; Semester 1 Fee" />
+                                </div>
+                                <div class="row g-2 mb-2">
+                                    <div class="col-6">
+                                        <label class="form-label small fw-semibold mb-1">Amount (PKR) *</label>
+                                        <input type="number" step="1" min="0" class="form-control form-control-sm" name="amount" required placeholder="e.g. 15000" />
+                                    </div>
+                                    <div class="col-6">
+                                        <label class="form-label small fw-semibold mb-1">Frequency</label>
+                                        <select class="form-select form-select-sm" name="frequency">
+                                            @foreach (FeeFrequency freq in Enum.GetValues<FeeFrequency>())
+                                            {
+                                                <option value="@freq" selected="@(freq == FeeFrequency.Semester)">@freq</option>
+                                            }
+                                        </select>
+                                    </div>
+                                </div>
+                                <div class="row g-2 mb-2">
+                                    <div class="col-6">
+                                        <label class="form-label small fw-semibold mb-1">Program</label>
+                                        <select class="form-select form-select-sm" name="courseId">
+                                            <option value="">All Programs</option>
+                                            @foreach (var c in Model.DepartmentCourses)
+                                            {
+                                                <option value="@c.Id" selected="@(c.Id == Model.EnrollForm.CourseId)">@c.Name</option>
+                                            }
+                                        </select>
+                                    </div>
+                                    <div class="col-6">
+                                        <label class="form-label small fw-semibold mb-1">Academic Session</label>
+                                        <select class="form-select form-select-sm" name="academicSessionId">
+                                            <option value="">All Sessions</option>
+                                            @foreach (var ses in Model.Sessions)
+                                            {
+                                                <option value="@ses.Id" selected="@(ses.Id == Model.EnrollForm.AcademicSessionId)">@ses.Name</option>
+                                            }
+                                        </select>
+                                    </div>
+                                </div>
+                                <div class="mb-2">
+                                    <input class="form-control form-control-sm" name="description" placeholder="Optional note / description..." />
+                                </div>
+                                <button type="submit" class="btn btn-sm btn-success w-100 fw-semibold">
+                                    <i class="bi bi-check-lg me-1"></i>Save Fee Structure
+                                </button>
                             </form>
                         </div>
                     </div>
-                }
+                </div>
             }
         }
     </div>

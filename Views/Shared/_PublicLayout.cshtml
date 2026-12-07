@@ -131,13 +131,16 @@
             --pub-accent: var(--gdc-gold-accent, #D4AF37);
             --pub-font: var(--font-sans);
         }
-        .pub-brand-name {
-            color: #0f172a !important;
-            font-weight: 700;
-        }
     </style>
 </head>
-<body class="@(boxed ? "pub-boxed" : "") theme-@theme theme-@bsTheme">
+<body class="@(boxed ? "pub-boxed" : "")">
+<script>
+    (function () {
+        var t = document.documentElement.getAttribute('data-theme') || 'white';
+        var bs = t === 'black' ? 'dark' : 'light';
+        document.body.classList.add('theme-' + t, 'theme-' + bs);
+    })();
+</script>
 <div class="pub-wrapper">
     <div class="pub-topbar py-1">
         <div class="container-xxl px-3 px-xl-4 d-flex flex-wrap justify-content-between align-items-center py-1 small gap-2">
@@ -146,7 +149,7 @@
                     <i class="bi bi-shield-check me-1 text-warning"></i>Govt. of Khyber Pakhtunkhwa &bull; HED
                 </span>
                 <span class="motto-arabic fw-bold d-none d-sm-inline" style="font-size:0.95rem;color:#ffffff!important;">رَبِّ زِدْنِي عِلْماً</span>
-                <span class="badge rounded-pill text-bg-light border text-muted d-none d-md-inline" style="font-size:0.72rem;">Est. 2006</span>
+                <span class="badge rounded-pill text-bg-light border text-dark d-none d-md-inline" style="font-size:0.72rem;">Est. 2006</span>
                 @if (!string.IsNullOrEmpty(email)) { <span class="d-none d-lg-inline text-muted"><i class="bi bi-envelope me-1 text-warning"></i>@email</span> }
                 @if (!string.IsNullOrEmpty(phone)) { <span class="d-none d-xl-inline text-muted"><i class="bi bi-telephone me-1 text-warning"></i>@phone</span> }
             </div>
@@ -318,7 +321,7 @@
             if (v === 'black' || v === 'dark') return 'black';
             return null;
         }
-        function syncPubTheme(t) {
+        function syncPubTheme(t, persistServer) {
             t = norm(t) || 'white';
             var bs = t === 'black' ? 'dark' : 'light';
             document.documentElement.setAttribute('data-pub-theme', t);
@@ -332,7 +335,8 @@
             }
             try {
                 localStorage.setItem('theme', t);
-                localStorage.setItem('theme-v2', '1');
+                localStorage.setItem('theme-v3', '1');
+                localStorage.removeItem('theme-v2');
                 localStorage.removeItem('cms-theme');
                 localStorage.removeItem('pub-theme');
                 localStorage.removeItem('admin-theme');
@@ -345,15 +349,17 @@
             document.cookie = "pub_theme=" + cVal;
             document.cookie = "admin_theme=" + cVal;
             document.cookie = "gdc_theme=" + cVal;
-            try {
-                if (window.fetch) {
-                    fetch('/Admin/Settings/SetTheme?theme=' + encodeURIComponent(t), {
-                        method: 'POST',
-                        headers: { 'X-Requested-With': 'XMLHttpRequest' },
-                        credentials: 'same-origin'
-                    }).catch(function () {});
-                }
-            } catch (_) {}
+            if (persistServer) {
+                try {
+                    if (window.fetch) {
+                        fetch('/Admin/Settings/SetTheme?theme=' + encodeURIComponent(t), {
+                            method: 'POST',
+                            headers: { 'X-Requested-With': 'XMLHttpRequest' },
+                            credentials: 'same-origin'
+                        }).catch(function () {});
+                    }
+                } catch (_) {}
+            }
             if (pubThemeBtn) {
                 pubThemeBtn.innerHTML = t === 'black' ? '<i class="bi bi-sun-fill text-warning"></i>' : '<i class="bi bi-moon-stars-fill"></i>';
                 pubThemeBtn.title = t === 'black' ? 'Switch to White (Light) Theme' : 'Switch to Black (Dark) Theme';
@@ -363,17 +369,17 @@
             var m = document.cookie.match(new RegExp('(^|; )' + name + '=([^;]+)'));
             return m ? decodeURIComponent(m[2]) : null;
         }
-        var activePubTheme = (localStorage.getItem('theme-v2') ? norm(localStorage.getItem('theme')) : null)
-                          || norm(getCookie('theme'))
+        var activePubTheme = (localStorage.getItem('theme-v3') ? norm(localStorage.getItem('theme')) : null)
                           || norm(document.documentElement.getAttribute('data-pub-theme'))
+                          || norm(getCookie('theme'))
                           || norm('@theme')
                           || 'white';
-        syncPubTheme(activePubTheme);
+        syncPubTheme(activePubTheme, false);
         window.addEventListener('storage', function (e) {
-            if (e.key === 'theme' || e.key === 'theme-v2') {
-                var normalized = norm(e.newValue);
+            if (e.key === 'theme' || e.key === 'theme-v3') {
+                var normalized = norm(localStorage.getItem('theme'));
                 if (normalized) {
-                    syncPubTheme(normalized);
+                    syncPubTheme(normalized, false);
                 }
             }
         });
@@ -382,7 +388,7 @@
                 e.preventDefault();
                 var cur = norm(document.documentElement.getAttribute('data-pub-theme') || localStorage.getItem('theme')) || 'white';
                 var next = cur === 'black' ? 'white' : 'black';
-                syncPubTheme(next);
+                syncPubTheme(next, true);
                 window.dispatchEvent(new Event('themechange'));
             });
         }
@@ -442,7 +448,6 @@
         })();
     })();
 </script>
-@await Html.PartialAsync("_AiAssistant")
 @await RenderSectionAsync("Scripts", required: false)
 </body>
 </html>

@@ -107,7 +107,7 @@ public class MeritListService
                         && a.MeritLifecycleStatus != MeritEntryStatus.AdmissionCancelled);
 
         if (criterion.RequireVerifiedStatus)
-            candQ = candQ.Where(a => a.VerificationStatus == ApplicationVerificationStatus.Verified);
+            candQ = candQ.Where(a => a.VerificationStatus == ApplicationVerificationStatus.Verified || a.Status == AdmissionStatus.Approved);
 
         var candidates = await candQ.ToListAsync();
         var eligible = new List<(Admission Adm, decimal MatricPct, decimal InterPct, decimal MatricPart, decimal InterPart, decimal CompositeScore)>();

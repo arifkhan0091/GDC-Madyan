@@ -67,7 +67,12 @@ public class AdmissionSeatService
             .Where(p => p.AdmissionSessionCycleId == cycle.Id && p.Course != null && !p.Course.IsDeleted && !p.Course.IsArchived);
 
         if (onlyOpenPrograms)
-            configsQ = configsQ.Where(p => p.IsEnabled && p.Course!.IsActive && p.Course!.IsAdmissionOpen);
+            configsQ = configsQ.Where(p => p.IsEnabled
+                && p.Course!.IsActive
+                && p.Course!.IsAdmissionOpen
+                && p.Course!.Department != null
+                && p.Course!.Department.IsActive
+                && p.Course!.Department.IsAdmissionOpen);
         if (departmentId.HasValue)
             configsQ = configsQ.Where(p => p.Course!.DepartmentId == departmentId.Value);
         if (courseId.HasValue)
@@ -150,11 +155,62 @@ public class AdmissionSeatService
                 EnrolledSeats = enrolledTotal,
                 ActiveOfferedSeats = courseOffers.Count,
                 TotalApplicationsCount = courseApps.Count,
-                IsEnabledForAdmission = cfg.IsEnabled && c.IsActive && c.IsAdmissionOpen,
+                IsEnabledForAdmission = cfg.IsEnabled && c.IsActive && c.IsAdmissionOpen && (c.Department?.IsActive ?? false) && (c.Department?.IsAdmissionOpen ?? false),
                 Quotas = courseQuotas
             });
         }
 
         return result;
+    }
+
+    public async Task<List<DepartmentAdmissionControlVm>> GetDepartmentAdmissionControlsAsync(int? cycleId = null, int? departmentId = null)
+    {
+        if (!cycleId.HasValue)
+        {
+            cycleId = await _db.AdmissionSessionCycles.AsNoTracking()
+                .Where(c => c.Status == AdmissionSessionStatus.Open && c.IsApplicationsOpen)
+                .OrderByDescending(c => c.Id)
+                .Select(c => (int?)c.Id)
+                .FirstOrDefaultAsync()
+                ?? await _db.AdmissionSessionCycles.AsNoTracking().OrderByDescending(c => c.Id).Select(c => (int?)c.Id).FirstOrDefaultAsync();
+        }
+
+        var deptsQ = _db.Departments.AsNoTracking().Where(d => d.IsActive);
+        if (departmentId.HasValue)
+            deptsQ = deptsQ.Where(d => d.Id == departmentId.Value);
+        var depts = await deptsQ.OrderBy(d => d.Name).ToListAsync();
+
+        var courses = await _db.Courses.AsNoTracking()
+            .Where(c => c.IsActive && !c.IsArchived)
+            .OrderBy(c => c.Name)
+            .ToListAsync();
+
+        var cycleMap = cycleId.HasValue
+            ? await _db.AdmissionSessionPrograms.AsNoTracking()
+                .Where(p => p.AdmissionSessionCycleId == cycleId.Value)
+                .ToDictionaryAsync(p => p.CourseId, p => p.IsEnabled)
+            : new Dictionary<int, bool>();
+
+        return depts.Select(d =>
+        {
+            var progs = courses.Where(c => c.DepartmentId == d.Id).Select(c => new ProgramAdmissionToggleVm
+            {
+                CourseId = c.Id,
+                Name = c.Name,
+                Code = c.Code,
+                DegreeLevel = c.DegreeLevel,
+                IsAdmissionOpen = c.IsAdmissionOpen,
+                IsEnabledInCycle = !cycleMap.TryGetValue(c.Id, out var enabled) || enabled
+            }).ToList();
+
+            return new DepartmentAdmissionControlVm
+            {
+                DepartmentId = d.Id,
+                DepartmentName = d.Name,
+                DepartmentCode = d.Code,
+                IsAdmissionOpen = d.IsAdmissionOpen && (progs.Count == 0 || progs.Any(p => p.EffectiveOpen)),
+                Programs = progs
+            };
+        }).ToList();
     }
 }

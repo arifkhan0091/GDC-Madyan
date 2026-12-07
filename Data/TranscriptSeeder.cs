@@ -89,6 +89,9 @@ public static class TranscriptSeeder
 
         // Seed Session 2024-28 (54 students, Semesters I-IV) & Session 2025-29 (50 students, Semesters I-II)
         await SeedSessions2428And2529Async(db, userMgr, csDept, bscs, session2327, session2428, session2529);
+
+        // Ensure BS Chemistry Session 2023-27 (52 students, Semesters I-VI) matches the official transcript PDF
+        await ChemistryTranscriptSeeder.SeedSession2327Async(db, userMgr);
     }
 
     private static async Task SeedSession2327Async(AppDbContext db, UserManager<ApplicationUser> userMgr, Department csDept, Course bscs, AcademicSession session2327)

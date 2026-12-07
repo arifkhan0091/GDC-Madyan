@@ -38,6 +38,13 @@ public class AdmissionSettingsController : Controller
         ViewBag.ShowStatPrograms = !string.Equals(_site.Get("ShowStatPrograms", "true"), "false", StringComparison.OrdinalIgnoreCase);
         ViewBag.AcademicCatalogBadge = _site.Get("AcademicCatalogBadge", "Live Academic Catalog");
         ViewBag.AcademicCatalogTitle = _site.Get("AcademicCatalogTitle", "Our Academic Programs");
+        ViewBag.BankDetailsEnabled = !string.Equals(_site.Get("AdmissionBankDetailsEnabled", "true"), "false", StringComparison.OrdinalIgnoreCase);
+        ViewBag.BankName = _site.Get("AdmissionBankName", "Bank of Khyber / National Bank of Pakistan");
+        ViewBag.BankAccountTitle = _site.Get("AdmissionBankAccountTitle", "Principal Govt Degree College Madyan");
+        ViewBag.BankAccountNumber = _site.Get("AdmissionBankAccountNumber", "0123-4567890-1");
+        ViewBag.BankIban = _site.Get("AdmissionBankIban", "");
+        ViewBag.BankBranch = _site.Get("AdmissionBankBranch", "Madyan Branch, Swat");
+        ViewBag.PaymentInstructions = _site.Get("AdmissionPaymentInstructions", "Deposit the admission fee using the bank details above, write your Application ID & CNIC on the deposit slip, and present the paid challan at the Admission Office for final enrollment.");
         ViewBag.SmtpReady = _email.IsConfigured;
         ViewBag.WhatsAppReady = _wa.IsConfigured;
 
@@ -63,7 +70,14 @@ public class AdmissionSettingsController : Controller
         bool showStatDepartments = true,
         bool showStatPrograms = true,
         string? academicCatalogBadge = "Live Academic Catalog",
-        string? academicCatalogTitle = "Our Academic Programs")
+        string? academicCatalogTitle = "Our Academic Programs",
+        bool bankDetailsEnabled = true,
+        string? bankName = null,
+        string? bankAccountTitle = null,
+        string? bankAccountNumber = null,
+        string? bankIban = null,
+        string? bankBranch = null,
+        string? paymentInstructions = null)
     {
         async Task Upsert(string group, string key, string value)
         {
@@ -133,6 +147,13 @@ public class AdmissionSettingsController : Controller
         await Upsert("PublicAdmissions", "ShowStatPrograms", showStatPrograms ? "true" : "false");
         await Upsert("PublicAdmissions", "AcademicCatalogBadge", academicCatalogBadge?.Trim() ?? "Live Academic Catalog");
         await Upsert("PublicAdmissions", "AcademicCatalogTitle", academicCatalogTitle?.Trim() ?? "Our Academic Programs");
+        await Upsert("Admissions", "AdmissionBankDetailsEnabled", bankDetailsEnabled ? "true" : "false");
+        await Upsert("Admissions", "AdmissionBankName", bankName?.Trim() ?? "");
+        await Upsert("Admissions", "AdmissionBankAccountTitle", bankAccountTitle?.Trim() ?? "");
+        await Upsert("Admissions", "AdmissionBankAccountNumber", bankAccountNumber?.Trim() ?? "");
+        await Upsert("Admissions", "AdmissionBankIban", bankIban?.Trim() ?? "");
+        await Upsert("Admissions", "AdmissionBankBranch", bankBranch?.Trim() ?? "");
+        await Upsert("Admissions", "AdmissionPaymentInstructions", paymentInstructions?.Trim() ?? "");
 
         _db.AdmissionAuditLogs.Add(new AdmissionAuditLog
         {

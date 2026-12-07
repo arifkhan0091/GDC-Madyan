@@ -230,6 +230,7 @@ public class PublicAdmissionTrackVm
     public List<MeritListEntry> MeritEntries { get; set; } = new();
     public List<AdmissionOffer> Offers { get; set; } = new();
     public List<StudentFee> Invoices { get; set; } = new();
+    public List<FeeStructure> ApplicableFeeStructures { get; set; } = new();
     public CorrectionResubmitVm? Correction { get; set; }
 }
 
@@ -261,6 +262,7 @@ public class AdminAdmissionFilterVm
     public DateOnly? To { get; set; }
     public int Page { get; set; } = 1;
     public string? Category { get; set; } // null=All, "online", "walkin"
+    public bool RecycleBin { get; set; }
 }
 
 public class AdminAdmissionIndexVm
@@ -269,6 +271,7 @@ public class AdminAdmissionIndexVm
     public AdminAdmissionFilterVm Filter { get; set; } = new();
     public List<Admission> Items { get; set; } = new();
     public int TotalFiltered { get; set; }
+    public int RecycleBinCount { get; set; }
     public int Page { get; set; } = 1;
     public int TotalPages { get; set; } = 1;
     public List<Department> Departments { get; set; } = new();
@@ -341,8 +344,30 @@ public class AdminAdmissionDetailsVm
     public Admission? EnrolledSiblingApplication { get; set; }
     public bool IsAlreadyEnrolledElsewhere => EnrolledSiblingApplication != null;
     public bool IsHodReadOnly { get; set; }
+    public bool BankDetailsEnabled { get; set; }
     public EnrolledCredentialsFlashVm? JustEnrolledCredentials { get; set; }
     public string AreaName => IsHodReadOnly ? "HOD" : "Admin";
+}
+
+public class ProgramAdmissionToggleVm
+{
+    public int CourseId { get; set; }
+    public string Name { get; set; } = "";
+    public string Code { get; set; } = "";
+    public string DegreeLevel { get; set; } = "";
+    public bool IsAdmissionOpen { get; set; }
+    public bool IsEnabledInCycle { get; set; }
+    public bool EffectiveOpen => IsAdmissionOpen && IsEnabledInCycle;
+}
+
+public class DepartmentAdmissionControlVm
+{
+    public int DepartmentId { get; set; }
+    public string DepartmentName { get; set; } = "";
+    public string DepartmentCode { get; set; } = "";
+    public bool IsAdmissionOpen { get; set; }
+    public List<ProgramAdmissionToggleVm> Programs { get; set; } = new();
+    public int OpenProgramCount => Programs.Count(p => p.EffectiveOpen);
 }
 
 public record AdmissionServiceResult(

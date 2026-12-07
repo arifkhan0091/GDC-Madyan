@@ -77,7 +77,6 @@
                     <th>Program</th>
                     <th>Department</th>
                     <th>Level / Structure</th>
-                    <th>Admissions</th>
                     <th>Seats (Open Cycle)</th>
                     <th>Academic Usage</th>
                     <th>Status</th>
@@ -100,21 +99,6 @@
                         <td class="small">
                             <div><strong>@c.DegreeLevel</strong> &bull; @c.DurationYears yrs</div>
                             <div class="text-muted">@c.TotalSemesters sems &bull; @c.TotalCreditHours Cr.Hrs</div>
-                        </td>
-                        <td>
-                            @if (c.IsArchived)
-                            {
-                                <span class="badge text-bg-secondary">Archived</span>
-                            }
-                            else
-                            {
-                                <form method="post" asp-area="Admin" asp-controller="Courses" asp-action="ToggleAdmissionOpen" asp-route-id="@c.Id" class="d-inline">
-                                    @Html.AntiForgeryToken()
-                                    <button type="submit" class="btn btn-xs @(c.IsAdmissionOpen ? "btn-outline-success" : "btn-outline-warning")" title="Click to toggle Admissions Open/Closed">
-                                        <i class="bi @(c.IsAdmissionOpen ? "bi-door-open" : "bi-door-closed") me-1"></i>@(c.IsAdmissionOpen ? "Open" : "Closed")
-                                    </button>
-                                </form>
-                            }
                         </td>
                         <td class="small">
                             @if (seat != null)

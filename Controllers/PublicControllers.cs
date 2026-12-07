@@ -43,6 +43,7 @@ public class SiteVm
     public List<AdmissionSessionCycle> AdmissionSessionCycles { get; set; } = new();
     public List<AdmissionCategory> AdmissionCategories { get; set; } = new();
     public List<DepartmentProgramSeatSummaryVm> SeatSummaries { get; set; } = new();
+    public HashSet<int> OpenAdmissionDepartmentIds { get; set; } = new();
 }
 
 public class HomeController : Controller
@@ -58,7 +59,10 @@ public class HomeController : Controller
         vm.Departments = await db.Departments.AsNoTracking().Include(d => d.HodTeacher).Where(d => d.IsActive).OrderBy(d => d.Name).ToListAsync();
         vm.Courses = await db.Courses.AsNoTracking().Include(c => c.Department).Where(c => c.IsActive && c.Department != null && c.Department.IsActive).OrderBy(c => c.Department!.Name).ThenBy(c => c.Name).ToListAsync();
         var today = DateOnly.FromDateTime(DateTime.Today);
-        vm.Notices = await db.Notices.AsNoTracking().Where(n => n.IsPublished && n.PublishedOn <= today && (n.ExpiresOn == null || n.ExpiresOn >= today) && n.Audience == Audience.Everyone)
+        vm.Notices = await db.Notices.AsNoTracking()
+            .Where(n => n.IsPublished && n.PublishedOn <= today && (n.ExpiresOn == null || n.ExpiresOn >= today)
+                && n.Audience == Audience.Everyone && n.DepartmentId == null
+                && (n.CreatedByName == null || (!n.CreatedByName.EndsWith("(Teacher)") && !n.CreatedByName.EndsWith("(HOD)"))))
             .OrderByDescending(n => n.PublishedOn).ThenByDescending(n => n.Id).Take(page == null ? 6 : 50).ToListAsync();
         vm.Events = await db.Events.AsNoTracking().Where(e => e.IsPublished && (e.EndDate ?? e.StartDate) >= today).OrderBy(e => e.StartDate).Take(page == null ? 4 : 50).ToListAsync();
         vm.Gallery = await db.MediaFiles.AsNoTracking().Where(m => m.ShowInGallery).OrderByDescending(m => m.Id).Take(page == null ? 8 : 60).ToListAsync();
@@ -160,14 +164,21 @@ public class HomeController : Controller
                     var defaultCycleId = vm.AdmissionSessionCycles.FirstOrDefault()?.Id;
                     var seatSvc = new AdmissionSeatService(db);
                     vm.SeatSummaries = await seatSvc.GetSeatSummariesAsync(defaultCycleId, onlyOpenPrograms: true);
+                    vm.OpenAdmissionDepartmentIds = vm.SeatSummaries
+                        .Where(s => s.IsEnabledForAdmission)
+                        .Select(s => s.DepartmentId)
+                        .ToHashSet();
                     vm.Application = new Admission();
+                    var requestedCourse = selectedCourseId.HasValue
+                        ? vm.Courses.FirstOrDefault(c => c.Id == selectedCourseId.Value && c.IsAdmissionOpen && (c.Department?.IsAdmissionOpen ?? false))
+                        : null;
                     var resolvedDeptId = selectedDepartmentId
-                        ?? (selectedCourseId.HasValue ? vm.Courses.FirstOrDefault(c => c.Id == selectedCourseId.Value)?.DepartmentId ?? 0 : 0);
+                        ?? requestedCourse?.DepartmentId ?? 0;
                     vm.AdmissionInput = new PublicAdmissionInputVm
                     {
                         DepartmentId = resolvedDeptId,
-                        CourseId = selectedCourseId,
-                        SelectedCourseIds = selectedCourseId.HasValue ? new List<int> { selectedCourseId.Value } : new List<int>(),
+                        CourseId = requestedCourse?.Id,
+                        SelectedCourseIds = requestedCourse != null ? new List<int> { requestedCourse.Id } : new List<int>(),
                         AdmissionSessionCycleId = defaultCycleId,
                         AdmissionCategoryId = vm.AdmissionCategories.FirstOrDefault(c => c.Code == "OPEN")?.Id ?? vm.AdmissionCategories.FirstOrDefault()?.Id,
                         AcademicSessionId = vm.AdmissionSessionCycles.FirstOrDefault()?.AcademicSessionId

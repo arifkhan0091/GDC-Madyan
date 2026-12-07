@@ -3,6 +3,7 @@
   --pub-primary:#1e3a5f; --pub-secondary:#0f2b48; --pub-accent:#D4AF37;
   --pub-bg:#ffffff; --pub-card:#ffffff; --pub-alt:#f8fafc; --pub-text:#0f172a; --pub-muted:#475569; --pub-border:#e2e8f0;
   --pub-shadow:0 8px 24px rgba(15,23,42,.06);
+  --bs-body-bg:#ffffff; --bs-body-color:#0f172a; --bs-card-bg:#ffffff; --bs-tertiary-bg:#f8fafc; --bs-border-color:#e2e8f0;
 }
 :is([data-pub-theme="dark"], [data-pub-theme="black"], [data-theme="dark"], [data-theme="black"], .theme-dark, .theme-black) {
   --pub-primary:#38bdf8; --pub-secondary:#0284c7; --pub-accent:#D4AF37;

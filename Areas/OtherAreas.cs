@@ -159,7 +159,15 @@ namespace CollegeMS.TeacherArea
                 vm.UpcomingExams = await examQ.OrderBy(e => e.Date).ThenBy(e => e.StartTime).Take(10).ToListAsync();
             }
             var today = DateOnly.FromDateTime(DateTime.Today);
-            vm.Notices = await _db.Notices.AsNoTracking().Where(n => n.IsPublished && (n.Audience == Audience.Everyone || n.Audience == Audience.Teachers || n.Audience == Audience.TeachersAndHOD) && (n.ExpiresOn == null || n.ExpiresOn >= today)).OrderByDescending(n => n.PublishedOn).Take(5).ToListAsync();
+            var deptIds = vm.AssignedDepartments.Select(d => d.Id).ToList();
+            vm.Notices = await _db.Notices.AsNoTracking()
+                .Where(n => n.IsPublished
+                    && (n.Audience == Audience.Everyone || n.Audience == Audience.Teachers || n.Audience == Audience.TeachersAndHOD)
+                    && (n.DepartmentId == null || deptIds.Contains(n.DepartmentId.Value))
+                    && (n.ExpiresOn == null || n.ExpiresOn >= today))
+                .OrderByDescending(n => n.PublishedOn)
+                .Take(5)
+                .ToListAsync();
             return View(vm);
         }
 
@@ -804,10 +812,14 @@ namespace CollegeMS.TeacherArea
             }
             return null;
         }
-        protected override Task<IQueryable<Notice>> ScopeAsync(IQueryable<Notice> q)
+        protected override async Task<IQueryable<Notice>> ScopeAsync(IQueryable<Notice> q)
         {
             var uid = CurrentUserId;
-            return Task.FromResult(q.Where(n => n.CreatedByUserId == uid || n.Audience == Audience.Everyone || n.Audience == Audience.Teachers || n.Audience == Audience.TeachersAndHOD));
+            var t = await Svc<CurrentPerson>().TeacherAsync();
+            var deptIds = (await TeacherScope.AssignedDepartmentsAsync(Db, t)).Select(d => d.Id).ToList();
+            return q.Where(n => n.CreatedByUserId == uid
+                || ((n.Audience == Audience.Everyone || n.Audience == Audience.Teachers || n.Audience == Audience.TeachersAndHOD)
+                    && (n.DepartmentId == null || deptIds.Contains(n.DepartmentId.Value))));
         }
     }
 
@@ -1426,10 +1438,57 @@ namespace CollegeMS.HodArea
     [Area("HOD"), Authorize(Roles = Roles.HOD)]
     public class NoticesController : CollegeMS.AdminArea.ScopedNoticesBase
     {
-        protected override Task<IQueryable<Notice>> ScopeAsync(IQueryable<Notice> q)
+        protected override async Task OnCreatedDefaults(Notice e)
+        {
+            e.Audience = Audience.Students;
+            var deptId = await HodScope.DeptId(HttpContext);
+            if (deptId > 0) e.DepartmentId = deptId;
+        }
+        protected override async Task<List<SelectListItem>> FormOptionsAsync(string name, Type principal)
+        {
+            if (name == "DepartmentId")
+            {
+                var deptId = await HodScope.DeptId(HttpContext);
+                return await Db.Departments.AsNoTracking()
+                    .Where(d => d.Id == deptId)
+                    .Select(d => new SelectListItem(d.Name, d.Id.ToString()))
+                    .ToListAsync();
+            }
+            return await base.FormOptionsAsync(name, principal);
+        }
+        protected override async Task<List<SelectListItem>> FilterOptionsAsync(string name, Type principal)
+        {
+            if (name == "DepartmentId")
+            {
+                var deptId = await HodScope.DeptId(HttpContext);
+                return await Db.Departments.AsNoTracking()
+                    .Where(d => d.Id == deptId)
+                    .Select(d => new SelectListItem(d.Name, d.Id.ToString()))
+                    .ToListAsync();
+            }
+            return await base.FilterOptionsAsync(name, principal);
+        }
+        protected override async Task<string?> ValidateAsync(Notice e, bool isNew)
+        {
+            var deptId = await HodScope.DeptId(HttpContext);
+            if (deptId <= 0)
+                return "Unable to determine your department for this notice.";
+            e.DepartmentId = deptId;
+            return null;
+        }
+        protected override async Task BeforeSaveAsync(Notice e, bool isNew)
+        {
+            var deptId = await HodScope.DeptId(HttpContext);
+            if (deptId > 0) e.DepartmentId = deptId;
+            await base.BeforeSaveAsync(e, isNew);
+        }
+        protected override async Task<IQueryable<Notice>> ScopeAsync(IQueryable<Notice> q)
         {
             var uid = CurrentUserId;
-            return Task.FromResult(q.Where(n => n.CreatedByUserId == uid || n.Audience == Audience.Everyone || n.Audience == Audience.HOD || n.Audience == Audience.Teachers || n.Audience == Audience.TeachersAndHOD));
+            var deptId = await HodScope.DeptId(HttpContext);
+            return q.Where(n => n.CreatedByUserId == uid
+                || ((n.Audience == Audience.Everyone || n.Audience == Audience.HOD || n.Audience == Audience.Teachers || n.Audience == Audience.TeachersAndHOD)
+                    && (n.DepartmentId == null || n.DepartmentId == deptId)));
         }
     }
 

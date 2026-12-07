@@ -1,0 +1,99 @@
+@model List<DepartmentAdmissionControlVm>
+@{
+    Layout = "~/Views/Shared/_AdminLayout.cshtml";
+    ViewData["Title"] = "Admission Controls";
+    var cycles = ViewBag.Cycles as List<AdmissionSessionCycle> ?? new();
+    int? cycleId = ViewBag.CycleId;
+    var depts = ViewBag.Departments as List<Department> ?? new();
+    int? deptId = ViewBag.DepartmentId;
+    bool globalOpen = ViewBag.AdmissionsOpenGlobal ?? true;
+    int openDeptCount = Model.Count(d => d.IsAdmissionOpen);
+    int openProgCount = Model.Sum(d => d.OpenProgramCount);
+    int totalProgCount = Model.Sum(d => d.Programs.Count);
+}
+
+<div class="page-head">
+    <div>
+        <h1><i class="bi bi-toggles text-primary me-2"></i>Admission Controls</h1>
+        <div class="text-muted small">Control which departments and academic programs are open or closed for admission applications.</div>
+    </div>
+    <div class="d-flex flex-wrap gap-2 align-items-center">
+        <span class="badge @(globalOpen ? "bg-success-subtle text-success-emphasis border border-success-subtle" : "bg-danger-subtle text-danger-emphasis border border-danger-subtle") px-3 py-2">
+            <i class="bi @(globalOpen ? "bi-globe2" : "bi-lock-fill") me-1"></i>
+            Master Portal: @(globalOpen ? "Open" : "Closed")
+        </span>
+        <a class="btn btn-sm btn-outline-secondary" asp-area="Admin" asp-controller="AdmissionSettings" asp-action="Index">
+            <i class="bi bi-sliders me-1"></i>Admission Settings
+        </a>
+        <a class="btn btn-sm btn-outline-primary" asp-area="Admin" asp-controller="SeatManagement" asp-action="Index" asp-route-cycleId="@cycleId">
+            <i class="bi bi-grid-3x3-gap me-1"></i>Seat Management
+        </a>
+    </div>
+</div>
+
+@if (!globalOpen)
+{
+    <div class="alert alert-warning d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
+        <div>
+            <i class="bi bi-exclamation-triangle-fill me-2"></i>
+            <strong>Master Online Admissions switch is currently OFF.</strong> Public applicants cannot submit applications until you enable it in Admission Settings.
+        </div>
+        <a class="btn btn-sm btn-warning fw-semibold" asp-area="Admin" asp-controller="AdmissionSettings" asp-action="Index">Open Admission Settings</a>
+    </div>
+}
+
+<div class="row g-3 mb-3">
+    <div class="col-md-4">
+        <div class="stat-card bg-g2">
+            <div class="label">Open Departments</div>
+            <div class="value">@openDeptCount<small class="fs-6 opacity-75 ms-1">/@Model.Count</small></div>
+            <i class="bi bi-building-check"></i>
+        </div>
+    </div>
+    <div class="col-md-4">
+        <div class="stat-card bg-g5">
+            <div class="label">Open Programs</div>
+            <div class="value">@openProgCount<small class="fs-6 opacity-75 ms-1">/@totalProgCount</small></div>
+            <i class="bi bi-mortarboard"></i>
+        </div>
+    </div>
+    <div class="col-md-4">
+        <div class="stat-card bg-g6">
+            <div class="label">Closed Departments</div>
+            <div class="value">@(Model.Count - openDeptCount)</div>
+            <i class="bi bi-lock-fill"></i>
+        </div>
+    </div>
+</div>
+
+<div class="card mb-3">
+    <div class="card-body py-2">
+        <form method="get" class="row g-2 align-items-end">
+            <div class="col-md-4">
+                <label class="form-label small mb-1">Admission Session</label>
+                <select name="cycleId" class="form-select form-select-sm" onchange="this.form.submit()">
+                    @foreach (var s in cycles) { <option value="@s.Id" selected="@(cycleId == s.Id)">@s.Name (@s.Status)</option> }
+                </select>
+            </div>
+            <div class="col-md-4">
+                <label class="form-label small mb-1">Department Filter</label>
+                <select name="departmentId" class="form-select form-select-sm" onchange="this.form.submit()">
+                    <option value="">All Departments</option>
+                    @foreach (var d in depts) { <option value="@d.Id" selected="@(deptId == d.Id)">@d.Name</option> }
+                </select>
+            </div>
+            @if (deptId.HasValue)
+            {
+                <div class="col-md-2">
+                    <a class="btn btn-sm btn-outline-secondary" asp-area="Admin" asp-controller="SeatManagement" asp-action="AdmissionControls" asp-route-cycleId="@cycleId">Show All</a>
+                </div>
+            }
+        </form>
+    </div>
+</div>
+
+@{
+    ViewBag.ControlCycleId = cycleId;
+    ViewBag.ControlReturnTo = "AdmissionControls";
+}
+<partial name="~/Areas/Admin/Views/Shared/_DepartmentAdmissionControls.cshtml" model="Model" />

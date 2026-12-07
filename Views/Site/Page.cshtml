@@ -93,7 +93,7 @@
                                     <p class="text-muted small">@c.Description</p>
                                 </div>
                                 <div>
-                                    @if (Model.AdmissionsOpen)
+                                    @if (Model.AdmissionsOpen && c.IsAdmissionOpen && (c.Department?.IsAdmissionOpen ?? true))
                                     {
                                         <a class="btn btn-sm btn-brand" href="/p/admissions?courseId=@c.Id">Apply Now <i class="bi bi-arrow-right ms-1"></i></a>
                                     }
@@ -517,7 +517,15 @@
                                             <option value="">-- Select Department --</option>
                                             @foreach (var d in Model.Departments)
                                             {
-                                                <option value="@d.Id" selected="@(inp.DepartmentId == d.Id)">@d.Name (@d.Code)</option>
+                                                var isDeptOpen = Model.OpenAdmissionDepartmentIds.Contains(d.Id);
+                                                if (isDeptOpen)
+                                                {
+                                                    <option value="@d.Id" selected="@(inp.DepartmentId == d.Id)">@d.Name (@d.Code)</option>
+                                                }
+                                                else
+                                                {
+                                                    <option value="@d.Id" disabled>@d.Name (@d.Code) — Admissions Closed</option>
+                                                }
                                             }
                                         </select>
                                     </div>
@@ -532,18 +540,14 @@
                                     </div>
                                 </div>
 
-                                <!-- Live Department Seat Capacity & Remaining Seats Box -->
+                                <!-- Department Programs Selection Box -->
                                 <div id="deptSeatPanel" class="alert alert-info border-info-subtle rounded-3 mb-4 d-none">
                                     <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
-                                        <div class="fw-bold"><i class="bi bi-grid-3x3-gap-fill me-2"></i><span id="seatDeptTitle">Department Seat Availability</span></div>
-                                        <div class="small">
-                                            <span class="badge bg-secondary-subtle text-secondary-emphasis border me-1">Total Seats: <span id="seatTotalCount">0</span></span>
-                                            <span class="badge text-bg-secondary me-1">Enrolled: <span id="seatEnrolledCount">0</span></span>
-                                            <span class="badge text-bg-success">Remaining Available: <span id="seatRemainingCount">0</span></span>
-                                        </div>
+                                        <div class="fw-bold"><i class="bi bi-grid-3x3-gap-fill me-2"></i><span id="seatDeptTitle">Available Programs in Selected Department</span></div>
+                                        <span class="badge bg-primary-subtle text-primary-emphasis border border-primary-subtle">Open for Merit Applications</span>
                                     </div>
                                     <div id="deptProgramsBox" class="row g-2"></div>
-                                    <div class="form-text mt-2">Select one or more programs in this department. Remaining seats decrease automatically as students enroll.</div>
+                                    <div class="form-text mt-2">Select one or more programs in this department. All eligible applications are considered for the merit list.</div>
                                 </div>
 
                                 <h6 class="fw-bold text-brand text-uppercase small mb-3"><i class="bi bi-person-vcard me-1"></i>2. Personal &amp; Contact Information</h6>
@@ -590,7 +594,7 @@
                                     <div class="col-12"><label class="form-label fw-semibold small">Additional Remarks (Optional)</label><textarea class="form-control" rows="2" name="Remarks" placeholder="Any optional note for the admission committee...">@inp.Remarks</textarea></div>
                                 </div>
 
-                                <button class="btn btn-brand btn-lg px-4" type="submit"><i class="bi bi-send-check me-2"></i>Submit Online Application</button>
+                                <button class="btn btn-brand btn-lg px-4" type="submit" id="pubAdmSubmitBtn"><i class="bi bi-send-check me-2"></i>Submit Online Application</button>
                             </form>
                         </div>
                         <script>
@@ -622,22 +626,35 @@
                                         const res = await fetch('/Admissions/DepartmentSeatSummary?sessionCycleId=' + encodeURIComponent(cId) + '&departmentId=' + encodeURIComponent(dId));
                                         if (!res.ok) return;
                                         const data = await res.json();
+                                        const submitBtn = document.getElementById('pubAdmSubmitBtn');
+                                        const statusBadge = panel?.querySelector('.badge');
                                         panel?.classList.remove('d-none');
-                                        document.getElementById('seatTotalCount').innerText = data.totalSeats;
-                                        document.getElementById('seatEnrolledCount').innerText = data.enrolledSeats;
-                                        document.getElementById('seatRemainingCount').innerText = data.remainingSeats;
                                         if (box) {
                                             box.innerHTML = '';
-                                            if (!data.programs || data.programs.length === 0) {
-                                                box.innerHTML = '<div class="col-12 small text-muted">Standard department admission program will be assigned automatically.</div>';
+                                            if (!data.departmentOpen || !data.programs || data.programs.length === 0) {
+                                                panel?.classList.remove('alert-info', 'border-info-subtle');
+                                                panel?.classList.add('alert-danger', 'border-danger-subtle');
+                                                if (statusBadge) {
+                                                    statusBadge.className = 'badge bg-danger-subtle text-danger-emphasis border border-danger-subtle';
+                                                    statusBadge.textContent = 'Admissions Closed';
+                                                }
+                                                box.innerHTML = '<div class="col-12 small fw-semibold text-danger"><i class="bi bi-lock-fill me-1"></i>Admissions for the selected department / program are currently closed. Please select an open department.</div>';
+                                                if (submitBtn) submitBtn.disabled = true;
                                             } else {
+                                                panel?.classList.remove('alert-danger', 'border-danger-subtle');
+                                                panel?.classList.add('alert-info', 'border-info-subtle');
+                                                if (statusBadge) {
+                                                    statusBadge.className = 'badge bg-primary-subtle text-primary-emphasis border border-primary-subtle';
+                                                    statusBadge.textContent = 'Open for Merit Applications';
+                                                }
+                                                if (submitBtn) submitBtn.disabled = false;
                                                 data.programs.forEach((pr, idx) => {
                                                     const checked = preSelectedCourse ? (pr.courseId === preSelectedCourse) : (idx === 0);
                                                     const col = document.createElement('div');
                                                     col.className = 'col-md-6';
-                                                    col.innerHTML = `<label class="d-flex justify-content-between align-items-center p-2 bg-white text-dark rounded border cursor-pointer">
+                                                    col.innerHTML = `<label class="d-flex justify-content-between align-items-center p-2 bg-body-tertiary text-body rounded border cursor-pointer">
                                                         <span><input type="checkbox" class="form-check-input me-2" name="SelectedCourseIds" value="${pr.courseId}" ${checked ? 'checked' : ''} /> <strong>${pr.courseName}</strong> <small class="text-muted">(${pr.courseCode})</small></span>
-                                                        <span class="badge ${pr.remainingSeats > 0 ? 'text-bg-success' : 'text-bg-danger'}">${pr.remainingSeats} / ${pr.totalSeats} seats left</span>
+                                                        <span class="badge bg-success-subtle text-success-emphasis border border-success-subtle">Open</span>
                                                     </label>`;
                                                     box.appendChild(col);
                                                 });
@@ -647,6 +664,13 @@
                                 }
                                 deptSel?.addEventListener('change', loadSeatSummary);
                                 cycSel?.addEventListener('change', loadSeatSummary);
+                                document.getElementById('publicAdmissionForm')?.addEventListener('submit', function (e) {
+                                    const checks = box ? box.querySelectorAll('input[name="SelectedCourseIds"]') : [];
+                                    if (checks.length > 0 && box.querySelectorAll('input[name="SelectedCourseIds"]:checked').length === 0) {
+                                        e.preventDefault();
+                                        alert('Please select at least one open program in the selected department.');
+                                    }
+                                });
                                 if (deptSel?.value) loadSeatSummary();
                             })();
                         </script>

@@ -618,6 +618,9 @@ public class UsersController : Controller
         }
 
         var allUsers = await query.OrderBy(u => u.UserName).ToListAsync();
+        var deletedTeacherUserIds = await _db.Teachers.IgnoreQueryFilters().AsNoTracking().Where(t => t.IsDeleted && t.UserId != null).Select(t => t.UserId!).ToListAsync();
+        var deletedStudentUserIds = await _db.Students.IgnoreQueryFilters().AsNoTracking().Where(s => s.IsDeleted && s.UserId != null).Select(s => s.UserId!).ToListAsync();
+        var recycleBinUserIds = deletedTeacherUserIds.Concat(deletedStudentUserIds).ToHashSet();
         var activeDepts = await _db.Departments.AsNoTracking().Where(d => d.IsActive).ToDictionaryAsync(d => d.Id, d => d);
         var teachers = await _db.Teachers.AsNoTracking().Include(t => t.Department).Where(t => t.UserId != null).ToListAsync();
         var teacherByUserId = teachers.GroupBy(t => t.UserId!).ToDictionary(g => g.Key, g => g.First());
@@ -650,6 +653,7 @@ public class UsersController : Controller
         var rows = new List<UserRowVm>();
         foreach (var u in allUsers)
         {
+            if (recycleBinUserIds.Contains(u.Id)) continue;
             var rName = (await _um.GetRolesAsync(u)).FirstOrDefault() ?? u.RequestedRole ?? Roles.Student;
             if (IsHodOnly && rName is Roles.Student or Roles.Admin or Roles.Accountant) continue;
 

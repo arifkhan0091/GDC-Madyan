@@ -18,6 +18,13 @@
     var sessions = ViewBag.AcademicSessions as List<AcademicSession> ?? new List<AcademicSession>();
     int? currentSessionId = ViewBag.CurrentSessionId as int?;
     bool showSuffix = ViewBag.ShowSessionSuffixOnBanner ?? false;
+    bool bankEnabled = ViewBag.BankDetailsEnabled ?? true;
+    string bankName = ViewBag.BankName ?? "";
+    string bankTitle = ViewBag.BankAccountTitle ?? "";
+    string bankAccNo = ViewBag.BankAccountNumber ?? "";
+    string bankIban = ViewBag.BankIban ?? "";
+    string bankBranch = ViewBag.BankBranch ?? "";
+    string payInstructions = ViewBag.PaymentInstructions ?? "";
 }
 
 <div class="page-head">
@@ -35,9 +42,12 @@
                     @Html.AntiForgeryToken()
 
                     <h6 class="fw-bold text-primary mb-3"><i class="bi bi-door-open me-1"></i>Admission Availability &amp; Announcement</h6>
-                    <div class="mb-3 form-check form-switch">
-                        <input class="form-check-input" type="checkbox" id="swOpen" name="admissionsOpen" value="true" checked="@openOn" />
-                        <label class="form-check-label fw-semibold" for="swOpen">Public Online Admissions Open</label>
+                    <div class="mb-3 d-flex flex-wrap justify-content-between align-items-center gap-2">
+                        <div class="form-check form-switch mb-0">
+                            <input class="form-check-input" type="checkbox" id="swOpen" name="admissionsOpen" value="true" checked="@openOn" />
+                            <label class="form-check-label fw-semibold" for="swOpen">Public Online Admissions Open (Master Switch)</label>
+                        </div>
+                        <a asp-area="Admin" asp-controller="SeatManagement" asp-action="AdmissionControls" class="btn btn-sm btn-outline-primary"><i class="bi bi-toggles me-1"></i>Admission Controls</a>
                     </div>
                     <div class="mb-3">
                         <label class="form-label small fw-semibold">Public Banner Announcement Text</label>
@@ -45,7 +55,7 @@
                         <div class="form-text">e.g. <code>Admissions Open 2026-2028</code></div>
                     </div>
 
-                    <div class="row g-2 mb-3 p-3 bg-light rounded border">
+                    <div class="row g-2 mb-3 p-3 bg-body-tertiary rounded border">
                         <div class="col-md-6">
                             <label class="form-label small fw-semibold"><i class="bi bi-calendar3 text-primary me-1"></i>Active Academic Session</label>
                             <select name="currentAcademicSessionId" class="form-select">
@@ -133,6 +143,42 @@
                         <input class="form-check-input" type="checkbox" id="swWa" name="whatsAppNotificationsEnabled" value="true" checked="@waOn" />
                         <label class="form-check-label" for="swWa">Enable Admission WhatsApp Notifications</label>
                         <div class="form-text">WhatsApp Cloud API Configured: <strong class="@(waReady ? "text-success" : "text-warning")">@(waReady ? "Yes" : "Not configured in System Settings")</strong></div>
+                    </div>
+
+                    <hr id="bank-settings" style="scroll-margin-top: 84px;" />
+                    <div class="p-3 rounded border bg-body-tertiary mb-3" id="bank-settings-box">
+                    <h6 class="fw-bold text-primary mb-3"><i class="bi bi-bank me-1"></i>Fee Payment &amp; Bank Details (Applicant Tracker)</h6>
+                    <div class="mb-3 form-check form-switch">
+                        <input class="form-check-input" type="checkbox" id="swBankEnabled" name="bankDetailsEnabled" value="true" checked="@bankEnabled" />
+                        <label class="form-check-label fw-semibold" for="swBankEnabled">Show Bank &amp; Fee Payment Details to Approved Applicants</label>
+                        <div class="form-text">Turn this ON to show bank account details and applicable fee structures on the Applicant Tracker after approval. Turn OFF to hide payment instructions.</div>
+                    </div>
+                    <div class="row g-2">
+                        <div class="col-md-6">
+                            <label class="form-label small fw-semibold">Bank Name</label>
+                            <input name="bankName" value="@bankName" class="form-control form-control-sm" placeholder="e.g. Bank of Khyber / NBP" />
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label small fw-semibold">Branch Name / Code</label>
+                            <input name="bankBranch" value="@bankBranch" class="form-control form-control-sm" placeholder="e.g. Madyan Branch, Swat" />
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label small fw-semibold">Account Title</label>
+                            <input name="bankAccountTitle" value="@bankTitle" class="form-control form-control-sm" placeholder="e.g. Principal Govt Degree College Madyan" />
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label small fw-semibold">Account Number</label>
+                            <input name="bankAccountNumber" value="@bankAccNo" class="form-control form-control-sm" placeholder="e.g. 0123-4567890-1" />
+                        </div>
+                        <div class="col-12">
+                            <label class="form-label small fw-semibold">IBAN (Optional)</label>
+                            <input name="bankIban" value="@bankIban" class="form-control form-control-sm" placeholder="e.g. PK00BOKH0000000123456789" />
+                        </div>
+                        <div class="col-12">
+                            <label class="form-label small fw-semibold">Fee Deposit Instructions</label>
+                            <textarea name="paymentInstructions" rows="2" class="form-control form-control-sm" placeholder="Instructions for applicant fee deposit...">@payInstructions</textarea>
+                        </div>
+                    </div>
                     </div>
 
                     <button type="submit" class="btn btn-primary"><i class="bi bi-save me-1"></i>Save Settings</button>

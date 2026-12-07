@@ -24,6 +24,7 @@ public abstract class BaseEntity
     [ScaffoldColumn(false)] public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
     [ScaffoldColumn(false)] public DateTime? UpdatedAt { get; set; }
     [ScaffoldColumn(false)] public bool IsDeleted { get; set; }
+    [ScaffoldColumn(false)] public DateTime? DeletedAt { get; set; }
 }
 
 public class ApplicationUser : IdentityUser
@@ -106,6 +107,7 @@ public class Department : BaseEntity, IHasLabel
     public Teacher? HodTeacher { get; set; }
     [Display(Name = "Image"), DataType(DataType.Upload)] public string? ImageUrl { get; set; }
     [Display(Name = "Active Department")] public bool IsActive { get; set; } = true;
+    [ScaffoldColumn(false), Display(Name = "Admissions Open")] public bool IsAdmissionOpen { get; set; } = true;
     public string Label => Name;
 }
 
@@ -153,7 +155,7 @@ public class Course : BaseEntity, IHasLabel
     [Range(0, 300), Display(Name = "Credit Hours")] public int TotalCreditHours { get; set; } = 130;
     [StringLength(1000), DataType(DataType.MultilineText), Display(Name = "Eligibility Criteria")] public string? EligibilityCriteria { get; set; }
     [StringLength(1000), DataType(DataType.MultilineText), Display(Name = "Program-Specific Admission Requirements")] public string? AdmissionRequirements { get; set; }
-    [Display(Name = "Admissions Available")] public bool IsAdmissionOpen { get; set; } = true;
+    [ScaffoldColumn(false), Display(Name = "Admissions Available")] public bool IsAdmissionOpen { get; set; } = true;
     [Display(Name = "Archived")] public bool IsArchived { get; set; } = false;
     [Display(Name = "Status (Enabled)")] public bool IsActive { get; set; } = true;
     [ScaffoldColumn(false), Display(Name = "Show on Homepage")] public bool ShowOnHomepage { get; set; } = true;
@@ -207,6 +209,7 @@ public class Teacher : BaseEntity, IHasLabel
     [DataType(DataType.MultilineText)] public string? Address { get; set; }
     [Display(Name = "Photo"), DataType(DataType.Upload)] public string? Photo { get; set; }
     [Display(Name = "Show in Public Gallery")] public bool ShowInGallery { get; set; } = true;
+    [NotMapped, DataType(DataType.Password), StringLength(100), Display(Name = "Portal Login Password (Optional)")] public string? InitialPassword { get; set; }
     public string Label => FullName;
 }
 

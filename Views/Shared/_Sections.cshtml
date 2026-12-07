@@ -151,9 +151,13 @@
                                             <div class="min-w-0 flex-grow-1">
                                                 <h6 class="fw-bold mb-1 text-truncate" title="@c.Name">@c.Name</h6>
                                                 <div class="small text-muted mb-2">@c.Code &middot; @c.DurationYears Years</div>
-                                                @if (Model.AdmissionsOpen)
+                                                @if (Model.AdmissionsOpen && c.IsAdmissionOpen && (c.Department?.IsAdmissionOpen ?? true))
                                                 {
                                                     <a class="small fw-semibold text-brand text-decoration-none" href="/p/admissions?courseId=@c.Id">Apply Now <i class="bi bi-arrow-right"></i></a>
+                                                }
+                                                else if (Model.AdmissionsOpen)
+                                                {
+                                                    <span class="small fw-semibold text-muted">Admissions Closed</span>
                                                 }
                                                 else
                                                 {

@@ -4,6 +4,7 @@
     ViewData["Title"] = Model.IsHodReadOnly ? "Department Admissions" : (ViewBag.PageTitleOverride as string ?? "Admission Management");
     var f = Model.Filter;
     var area = Model.AreaName;
+    var currentUrl = Context.Request.Path + Context.Request.QueryString;
 }
 
 <div class="page-head">
@@ -14,6 +15,22 @@
     <div class="d-flex flex-wrap gap-2">
         @if (!Model.IsHodReadOnly)
         {
+            @if (f.RecycleBin)
+            {
+                <a class="btn btn-sm btn-outline-primary" asp-area="Admin" asp-controller="Admissions" asp-action="Index">
+                    <i class="bi bi-arrow-left me-1"></i>Active Applications
+                </a>
+            }
+            else
+            {
+                <a class="btn btn-sm btn-outline-secondary" asp-area="Admin" asp-controller="Admissions" asp-action="RecycleBin">
+                    <i class="bi bi-trash3 me-1"></i>Recycle Bin
+                    @if (Model.RecycleBinCount > 0)
+                    {
+                        <span class="badge text-bg-danger ms-1">@Model.RecycleBinCount</span>
+                    }
+                </a>
+            }
             <a class="btn btn-sm btn-primary" asp-area="Admin" asp-controller="Admissions" asp-action="Create">
                 <i class="bi bi-plus-circle me-1"></i>New Walk-In Application
             </a>
@@ -70,9 +87,9 @@
         </a>
     </div>
     <div class="col-6 col-md-4 col-xl-2">
-        <a class="text-decoration-none d-block h-100" asp-area="@area" asp-controller="Admissions" asp-action="Index" asp-route-status="Rejected">
+        <a class="text-decoration-none d-block h-100" asp-area="@area" asp-controller="Admissions" asp-action="@(Model.IsHodReadOnly ? "Index" : "RecycleBin")">
             <div class="stat-card bg-g6">
-                <div class="label">Rejected</div>
+                <div class="label">Rejected / Recycle Bin</div>
                 <div class="value">@Model.Stats.Rejected</div>
                 <i class="bi bi-x-circle"></i>
             </div>
@@ -94,6 +111,17 @@
     <div class="alert alert-warning d-flex justify-content-between align-items-center py-2 mb-3">
         <span><i class="bi bi-pencil-square me-2"></i><strong>@Model.Stats.CorrectionRequested</strong> application(s) currently awaiting applicant corrections.</span>
         <a class="btn btn-sm btn-warning fw-semibold" asp-area="@area" asp-controller="Admissions" asp-action="Index" asp-route-status="CorrectionRequested">View Correction Requested</a>
+    </div>
+}
+
+@if (f.RecycleBin)
+{
+    <div class="alert alert-warning py-2 d-flex align-items-center justify-content-between gap-2 mb-3">
+        <span class="fw-semibold small"><i class="bi bi-trash3 me-1"></i>Recycle Bin</span>
+        <div class="d-flex align-items-center gap-2">
+            <span class="badge text-bg-light border"><i class="bi bi-clock-history me-1"></i>30 days</span>
+            <span class="badge text-bg-dark">@Model.TotalFiltered</span>
+        </div>
     </div>
 }
 
@@ -192,6 +220,7 @@
     </div>
 </div>
 
+@{ var bulkBin = f.RecycleBin && !Model.IsHodReadOnly; }
 <div class="card">
     <div class="card-header d-flex justify-content-between align-items-center">
         <span>Applications <span class="badge bg-secondary-subtle text-secondary-emphasis ms-1">@Model.TotalFiltered</span></span>
@@ -201,6 +230,10 @@
         <table class="table table-hover align-middle mb-0">
             <thead>
                 <tr>
+                    @if (bulkBin)
+                    {
+                        <th style="width:34px"><input type="checkbox" class="form-check-input bulk-all" title="Select all" /></th>
+                    }
                     <th>Application ID</th>
                     <th>Applicant &amp; Father</th>
                     <th>CNIC &amp; Contact</th>
@@ -216,11 +249,15 @@
             <tbody>
                 @if (Model.Items.Count == 0)
                 {
-                    <tr><td colspan="10" class="text-center text-muted py-4">No admission applications match the current filters.</td></tr>
+                    <tr><td colspan="@(bulkBin ? 11 : 10)" class="text-center text-muted py-4">No admission applications match the current filters.</td></tr>
                 }
                 @foreach (var a in Model.Items)
                 {
-                    <tr>
+                    <tr data-row-id="@a.Id" data-bulk-id="@(bulkBin ? a.Id.ToString() : null)">
+                        @if (bulkBin)
+                        {
+                            <td><input type="checkbox" class="form-check-input bulk-chk" /></td>
+                        }
                         <td>
                             <a class="fw-bold font-monospace text-decoration-none d-block" asp-area="@area" asp-controller="Admissions" asp-action="Details" asp-route-id="@a.Id">@a.ApplicationNo</a>
                             @if (!string.IsNullOrWhiteSpace(a.TrackingId))
@@ -263,9 +300,28 @@
                             }
                         </td>
                         <td class="text-end">
-                            <a class="btn btn-sm btn-outline-primary" asp-area="@area" asp-controller="Admissions" asp-action="Details" asp-route-id="@a.Id">
-                                <i class="bi bi-eye me-1"></i>@(Model.IsHodReadOnly ? "View" : "Review")
-                            </a>
+                            <div class="d-inline-flex gap-1 align-items-center">
+                                <a class="btn btn-sm btn-outline-primary" asp-area="@area" asp-controller="Admissions" asp-action="Details" asp-route-id="@a.Id">
+                                    <i class="bi bi-eye me-1"></i>@(Model.IsHodReadOnly ? "View" : "Review")
+                                </a>
+                                @if (!Model.IsHodReadOnly && f.RecycleBin)
+                                {
+                                    <form method="post" class="d-inline" asp-area="Admin" asp-controller="Admissions" asp-action="Restore" asp-route-id="@a.Id" data-confirm="Restore this application back to active Under Review list?">
+                                        @Html.AntiForgeryToken()
+                                        <input type="hidden" name="returnUrl" value="@currentUrl" />
+                                        <button type="submit" class="btn btn-sm btn-outline-success" title="Restore Application">
+                                            <i class="bi bi-arrow-counterclockwise me-1"></i>Restore
+                                        </button>
+                                    </form>
+                                    <form method="post" class="d-inline" asp-area="Admin" asp-controller="Admissions" asp-action="PermanentDelete" asp-route-id="@a.Id" data-confirm="Permanently delete this application from the database? This cannot be undone.">
+                                        @Html.AntiForgeryToken()
+                                        <input type="hidden" name="returnUrl" value="@currentUrl" />
+                                        <button type="submit" class="btn btn-sm btn-outline-danger" title="Delete Permanently">
+                                            <i class="bi bi-trash-fill"></i>
+                                        </button>
+                                    </form>
+                                }
+                            </div>
                         </td>
                     </tr>
                 }
@@ -289,3 +345,7 @@
         </div>
     }
 </div>
+@if (bulkBin && Model.Items.Count > 0)
+{
+    @await Html.PartialAsync("~/Views/Shared/_BulkBar.cshtml", new CollegeMS.ViewModels.BulkBarVm { Area = "Admin", Controller = "Admissions", Noun = "applications", IsRecycleBin = true, ShowPermanentDelete = true, Hidden = new Dictionary<string, string> { ["returnUrl"] = currentUrl } })
+}

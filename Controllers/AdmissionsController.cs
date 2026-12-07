@@ -29,11 +29,38 @@ public class AdmissionsController : Controller
     public async Task<IActionResult> DepartmentSeatSummary(int? sessionCycleId, int? departmentId, int? courseId)
     {
         var items = await _seats.GetSeatSummariesAsync(sessionCycleId, departmentId, courseId, onlyOpenPrograms: true);
+        bool departmentOpen = items.Count > 0;
+        if (departmentId.HasValue)
+        {
+            var dept = await _db.Departments.AsNoTracking().FirstOrDefaultAsync(d => d.Id == departmentId.Value && d.IsActive);
+            departmentOpen = dept != null && dept.IsAdmissionOpen && items.Count > 0;
+        }
+        bool isStaff = User.IsInRole(Roles.Admin) || User.IsInRole(Roles.Staff);
+        if (isStaff)
+        {
+            return Json(new
+            {
+                departmentOpen,
+                totalSeats = items.Sum(x => x.TotalSeats),
+                enrolledSeats = items.Sum(x => x.EnrolledSeats),
+                remainingSeats = items.Sum(x => x.RemainingSeats),
+                programs = items.Select(x => new
+                {
+                    x.CourseId,
+                    x.CourseName,
+                    x.CourseCode,
+                    x.DepartmentId,
+                    x.DepartmentName,
+                    x.TotalSeats,
+                    x.EnrolledSeats,
+                    x.RemainingSeats,
+                    x.IsEnabledForAdmission
+                })
+            });
+        }
         return Json(new
         {
-            totalSeats = items.Sum(x => x.TotalSeats),
-            enrolledSeats = items.Sum(x => x.EnrolledSeats),
-            remainingSeats = items.Sum(x => x.RemainingSeats),
+            departmentOpen,
             programs = items.Select(x => new
             {
                 x.CourseId,
@@ -41,9 +68,6 @@ public class AdmissionsController : Controller
                 x.CourseCode,
                 x.DepartmentId,
                 x.DepartmentName,
-                x.TotalSeats,
-                x.EnrolledSeats,
-                x.RemainingSeats,
                 x.IsEnabledForAdmission
             })
         });
@@ -240,6 +264,17 @@ public class AdmissionsController : Controller
             .Include(f => f.Payments)
             .Where(f => (f.AdmissionId != null && appIds.Contains(f.AdmissionId.Value)) || (app.StudentId != null && f.StudentId == app.StudentId))
             .OrderByDescending(f => f.Id)
+            .ToListAsync();
+
+        var deptId = app.DepartmentId ?? app.Course?.DepartmentId;
+        var deptCourseIds = deptId.HasValue
+            ? await _db.Courses.AsNoTracking().Where(c => c.DepartmentId == deptId.Value).Select(c => c.Id).ToListAsync()
+            : new List<int>();
+        vm.ApplicableFeeStructures = await _db.FeeStructures.AsNoTracking()
+            .Where(fs => !fs.IsDeleted && (fs.CourseId == null
+                         || (app.CourseId != null && fs.CourseId == app.CourseId)
+                         || (fs.CourseId != null && deptCourseIds.Contains(fs.CourseId.Value))))
+            .OrderBy(fs => fs.Name)
             .ToListAsync();
     }
 

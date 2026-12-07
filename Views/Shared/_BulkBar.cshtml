@@ -6,7 +6,18 @@
 </form>
 <div id="bulk-bar" class="bulk-bar no-print" hidden>
     <span class="bulk-count"><i class="bi bi-check2-square me-1"></i><b id="bulk-count">0</b> @Model.Noun selected</span>
-    <button type="button" id="bulk-delete" class="btn btn-sm btn-danger"><i class="bi bi-trash me-1"></i>Delete selected</button>
+    @if (Model.IsRecycleBin)
+    {
+        <button type="button" class="btn btn-sm btn-success" data-bulk-action="@Url.Action("BulkRestore", Model.Controller, new { area = Model.Area })" data-bulk-confirm="Restore {count} selected {noun}?"><i class="bi bi-arrow-counterclockwise me-1"></i>Restore selected</button>
+        @if (Model.ShowPermanentDelete)
+        {
+            <button type="button" class="btn btn-sm btn-danger" data-bulk-action="@Url.Action("BulkPermanentDelete", Model.Controller, new { area = Model.Area })" data-bulk-confirm="Permanently delete {count} selected {noun} from the database? This cannot be undone."><i class="bi bi-trash-fill me-1"></i>Delete permanently</button>
+        }
+    }
+    else
+    {
+        <button type="button" id="bulk-delete" class="btn btn-sm btn-danger"><i class="bi bi-trash me-1"></i>Delete selected</button>
+    }
     <button type="button" id="bulk-clear" class="btn btn-sm btn-outline-light">Clear</button>
     <span class="small bulk-tip d-none d-md-inline">Ctrl+click = pick many · Shift+click = range · Ctrl+A = all</span>
 </div>

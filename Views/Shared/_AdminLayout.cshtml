@@ -59,7 +59,7 @@
             groups.Add(("Library", Section(("Books", "Index", "Books", "bi-book-half", null), ("BookCategories", "Index", "Categories", "bi-tags", null), ("BookIssues", "Index", "Issue / Return", "bi-arrow-left-right", null))));
             groups.Add(("Communication", Section(("ContactMessages", "Index", "Contact Messages", "bi-envelope-paper", null), ("Notices", "Index", "Notices", "bi-megaphone", null), ("Events", "Index", "Events", "bi-calendar-event", null), ("Complaints", "Index", "Complaint Box", "bi-chat-left-dots", null))));
             groups.Add(("Website CMS", Section(("Settings", "Index", "Branding & Design", "bi-palette", new { scope = "website" }), ("WebsiteSections", "Index", "Homepage Sections", "bi-layout-text-window", null), ("WebsitePages", "Index", "Pages", "bi-file-earmark-richtext", null), ("WebsiteMenus", "Index", "Menus", "bi-list-nested", null), ("Media", "Index", "Gallery Management", "bi-images", null))));
-            groups.Add(("System", Section(("Reports", "Index", "Reports", "bi-bar-chart-line", null), ("Users", "Index", "Users & Roles", "bi-people", null), ("AuditLogs", "Index", "Audit Logs", "bi-shield-check", null), ("AiSettings", "Index", "AI Engine & KB", "bi-robot", null), ("Settings", "Index", "System Settings", "bi-gear", new { scope = "system" }))));
+            groups.Add(("System", Section(("Reports", "Index", "Reports", "bi-bar-chart-line", null), ("Users", "Index", "Users & Roles", "bi-people", null), ("AuditLogs", "Index", "Audit Logs", "bi-shield-check", null), ("Settings", "Index", "System Settings", "bi-gear", new { scope = "system" }))));
             break;
         case "Teacher":
             groups.Add(("Overview", Section(("Dashboard", "Index", "Dashboard", "bi-speedometer2", null), ("Profile", "Index", "My Profile & Photo", "bi-person-bounding-box", null))));
@@ -141,10 +141,6 @@
             document.cookie = "admin_theme=" + cVal;
             document.cookie = "pub_theme=" + cVal;
             document.cookie = "gdc_theme=" + cVal;
-
-            if (sessionStorage.getItem('sidebar-hovering') === 'true' && window.innerWidth >= 992) {
-                document.documentElement.classList.add('sidebar-hovering');
-            }
         })();
     </script>
     <title>@title - @collegeName</title>
@@ -160,7 +156,23 @@
         }
     </style>
 </head>
-<body class="admin-body theme-@serverTheme theme-@bsTheme">
+<body class="admin-body">
+<script>
+    (function () {
+        var t = document.documentElement.getAttribute('data-theme') || 'white';
+        var bs = t === 'black' ? 'dark' : 'light';
+        document.body.classList.add('theme-' + t, 'theme-' + bs, 'sidebar-no-anim');
+        try {
+            if (window.innerWidth >= 992) {
+                if (localStorage.getItem('sidebar-pinned') === '1') {
+                    document.body.classList.add('sidebar-pinned');
+                } else if (sessionStorage.getItem('sidebar-keep-hover') === '1') {
+                    document.body.classList.add('sidebar-hover-init');
+                }
+            }
+        } catch (_) {}
+    })();
+</script>
 <div class="admin-shell">
     <aside class="sidebar" id="sidebar">
         <a class="sidebar-brand" asp-controller="Home" asp-action="Index" asp-area="" target="_blank">
@@ -189,7 +201,8 @@
                         && (string.Equals(curActNav, a, StringComparison.OrdinalIgnoreCase)
                             || (string.Equals(a, "Index", StringComparison.OrdinalIgnoreCase)
                                 && !string.Equals(curActNav, "Mark", StringComparison.OrdinalIgnoreCase)
-                                && !string.Equals(curActNav, "Marks", StringComparison.OrdinalIgnoreCase)));
+                                && !string.Equals(curActNav, "Marks", StringComparison.OrdinalIgnoreCase)
+                                && !string.Equals(curActNav, "AdmissionControls", StringComparison.OrdinalIgnoreCase)));
                 }
                 bool MeritActive = string.Equals(curCtrlNav, "MeritManagement", StringComparison.OrdinalIgnoreCase)
                                 || string.Equals(curCtrlNav, "AdmissionCategories", StringComparison.OrdinalIgnoreCase);
@@ -227,6 +240,13 @@
                    data-nav-ctrl="AdmissionSessions" data-nav-act="Index"
                    asp-area="Admin" asp-controller="AdmissionSessions" asp-action="Index">
                     <i class="bi bi-calendar2-week"></i><span>Admission Sessions</span>
+                </a>
+
+                @* 4. Admission Controls (Department & Program Open/Close) *@
+                <a class="nav-link-item @(NavActive("SeatManagement","AdmissionControls") ? "active" : "")"
+                   data-nav-ctrl="SeatManagement" data-nav-act="AdmissionControls"
+                   asp-area="Admin" asp-controller="SeatManagement" asp-action="AdmissionControls">
+                    <i class="bi bi-toggles"></i><span>Admission Controls</span>
                 </a>
 
                 @* 4. Merit Management (single item) *@
@@ -274,6 +294,20 @@
         (function () {
             var sb = document.getElementById('sidebar');
             if (!sb) return;
+            try {
+                if (window.innerWidth >= 992 && sessionStorage.getItem('sidebar-keep-hover') === '1') {
+                    sessionStorage.removeItem('sidebar-keep-hover');
+                    if (!document.body.classList.contains('sidebar-pinned')) {
+                        sb.classList.add('hover-expanded');
+                    }
+                }
+                document.body.classList.remove('sidebar-hover-init');
+            } catch (_) {}
+            requestAnimationFrame(function () {
+                requestAnimationFrame(function () {
+                    document.body.classList.remove('sidebar-no-anim');
+                });
+            });
             var curCtrl = '@(navArea == "Student" && string.Equals(ctrl, "Marks", StringComparison.OrdinalIgnoreCase) ? "Results" : ctrl)'.toLowerCase();
             var curAct = '@((string?)ViewContext.RouteData.Values["action"] ?? "Index")'.toLowerCase();
             var curScope = '@(Context.Request.Query["scope"].ToString())'.toLowerCase() || 'website';
@@ -297,7 +331,7 @@
                     } else if (c === 'admissionfinance' && curCtrl === 'admissionfinance') {
                         isMatch = (a === curAct);
                     } else if (c === curCtrl) {
-                        isMatch = (a === curAct) || (a === 'index' && curAct !== 'mark' && curAct !== 'marks' && curAct !== 'online' && curAct !== 'walkin' && curAct !== 'verification' && curAct !== 'invoices' && curAct !== 'payments');
+                        isMatch = (a === curAct) || (a === 'index' && curAct !== 'mark' && curAct !== 'marks' && curAct !== 'online' && curAct !== 'walkin' && curAct !== 'verification' && curAct !== 'invoices' && curAct !== 'payments' && curAct !== 'admissioncontrols');
                     }
                     el.classList.toggle('active', isMatch);
                     if (!isMatch && document.activeElement === el) el.blur();
@@ -658,7 +692,6 @@
         });
     })();
 </script>
-@await Html.PartialAsync("_AiAssistant")
 @await RenderSectionAsync("Scripts", required: false)
 </body>
 </html>

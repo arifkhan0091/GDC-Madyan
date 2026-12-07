@@ -374,19 +374,38 @@ public class AdmissionService
         }
 
         // Resolve target program(s) — supports multi-program selection under 1 centralized Tracking ID
+        var disabledCycleCourseIds = cycle != null
+            ? (await _db.AdmissionSessionPrograms.AsNoTracking()
+                .Where(p => p.AdmissionSessionCycleId == cycle.Id && !p.IsEnabled)
+                .Select(p => p.CourseId)
+                .ToListAsync()).ToHashSet()
+            : new HashSet<int>();
+
         var targetCourses = new List<Course>();
         var selectedIds = vm.SelectedCourseIds?.Where(x => x > 0).Distinct().ToList() ?? new List<int>();
         if (selectedIds.Count > 0)
         {
-            targetCourses = await _db.Courses
+            var requestedCourses = await _db.Courses
                 .Include(c => c.Department)
-                .Where(c => selectedIds.Contains(c.Id) && c.IsActive && !c.IsArchived)
+                .Where(c => selectedIds.Contains(c.Id))
                 .ToListAsync();
+            if (requestedCourses.Count != selectedIds.Count || requestedCourses.Any(c => !c.IsActive || c.IsArchived || c.Department == null || !c.Department.IsActive))
+                return new AdmissionServiceResult(false, "One or more selected programs are unavailable or inactive.");
+
+            var closedCourse = requestedCourses.FirstOrDefault(c => !c.IsAdmissionOpen || !c.Department!.IsAdmissionOpen || disabledCycleCourseIds.Contains(c.Id));
+            if (closedCourse != null)
+                return new AdmissionServiceResult(false, $"Admissions for '{closedCourse.Name}' ({closedCourse.Department?.Name}) are currently closed.");
+
+            targetCourses = requestedCourses;
         }
-        if (targetCourses.Count == 0 && vm.CourseId.HasValue)
+        else if (vm.CourseId.HasValue)
         {
             var c = await _db.Courses.Include(x => x.Department).FirstOrDefaultAsync(x => x.Id == vm.CourseId.Value);
-            if (c != null) targetCourses.Add(c);
+            if (c == null || !c.IsActive || c.IsArchived || c.Department == null || !c.Department.IsActive)
+                return new AdmissionServiceResult(false, "Selected program is unavailable or inactive.");
+            if (!c.IsAdmissionOpen || !c.Department.IsAdmissionOpen || disabledCycleCourseIds.Contains(c.Id))
+                return new AdmissionServiceResult(false, $"Admissions for '{c.Name}' ({c.Department.Name}) are currently closed.");
+            targetCourses.Add(c);
         }
 
         var deptId = vm.DepartmentId;
@@ -396,16 +415,21 @@ public class AdmissionService
         var dept = await _db.Departments.FirstOrDefaultAsync(d => d.Id == deptId && d.IsActive);
         if (dept == null)
             return new AdmissionServiceResult(false, "Selected department was not found or is inactive.");
+        if (!dept.IsAdmissionOpen)
+            return new AdmissionServiceResult(false, $"Admissions for the {dept.Name} department are currently closed.");
 
         if (targetCourses.Count == 0)
         {
-            var fallbackCourse = await _db.Courses
+            var deptCourses = await _db.Courses
                 .Include(c => c.Department)
                 .Where(c => c.DepartmentId == dept.Id && c.IsActive && !c.IsArchived)
                 .OrderByDescending(c => c.DurationYears)
                 .ThenBy(c => c.Id)
-                .FirstOrDefaultAsync();
-            if (fallbackCourse != null) targetCourses.Add(fallbackCourse);
+                .ToListAsync();
+            var openFallback = deptCourses.FirstOrDefault(c => c.IsAdmissionOpen && !disabledCycleCourseIds.Contains(c.Id));
+            if (openFallback == null)
+                return new AdmissionServiceResult(false, $"Admissions for {dept.Name} are currently closed. No open programs are accepting applications.");
+            targetCourses.Add(openFallback);
         }
 
         // Resolve AcademicSession (Batch)
@@ -690,9 +714,11 @@ public class AdmissionService
         }
     }
 
-    public async Task<Admission?> GetDetailsByIdAsync(int id)
+    public async Task<Admission?> GetDetailsByIdAsync(int id, bool includeDeleted = false)
     {
-        return await _db.Admissions
+        IQueryable<Admission> q = _db.Admissions;
+        if (includeDeleted) q = q.IgnoreQueryFilters();
+        return await q
             .Include(a => a.Department)
             .Include(a => a.Course!).ThenInclude(c => c.Department)
             .Include(a => a.AcademicSession)
@@ -978,6 +1004,9 @@ public class AdmissionService
 
         var prev = a.Status;
         a.Status = AdmissionStatus.Approved;
+        a.VerificationStatus = ApplicationVerificationStatus.Verified;
+        if (a.MeritLifecycleStatus is MeritEntryStatus.Applied or MeritEntryStatus.UnderVerification)
+            a.MeritLifecycleStatus = MeritEntryStatus.Verified;
         a.ApprovedByUserId = userId;
         a.ApprovedByName = userName;
         a.ApprovedAt = DateTime.UtcNow;
@@ -1059,6 +1088,8 @@ public class AdmissionService
             a.Status = AdmissionStatus.Rejected;
             a.MeritLifecycleStatus = MeritEntryStatus.Rejected;
             a.RejectionReason = string.IsNullOrWhiteSpace(notes) ? "Rejected during application verification." : notes.Trim();
+            a.IsDeleted = true;
+            a.DeletedAt = DateTime.UtcNow;
         }
 
         _db.AdmissionStatusHistories.Add(new AdmissionStatusHistory
@@ -1133,11 +1164,14 @@ public class AdmissionService
 
         var prev = a.Status;
         a.Status = AdmissionStatus.Rejected;
+        a.MeritLifecycleStatus = MeritEntryStatus.Rejected;
         a.RejectionReason = rejectionReason.Trim();
         a.Remarks = rejectionReason.Trim();
         a.ReviewedByUserId = userId;
         a.ReviewedByName = userName;
         a.ReviewedAt = DateTime.UtcNow;
+        a.IsDeleted = true;
+        a.DeletedAt = DateTime.UtcNow;
 
         _db.AdmissionStatusHistories.Add(new AdmissionStatusHistory
         {
@@ -1953,7 +1987,12 @@ public class AdmissionService
             UnderReview = Get(AdmissionStatus.UnderReview),
             CorrectionRequested = Get(AdmissionStatus.CorrectionRequested),
             Approved = Get(AdmissionStatus.Approved),
-            Rejected = Get(AdmissionStatus.Rejected),
+            Rejected = await _db.Admissions.IgnoreQueryFilters().AsNoTracking()
+                .CountAsync(a => a.Status == AdmissionStatus.Rejected
+                    && (!departmentId.HasValue || a.DepartmentId == departmentId.Value || (a.Course != null && a.Course.DepartmentId == departmentId.Value))
+                    && (!sessionId.HasValue || a.AcademicSessionId == sessionId.Value)
+                    && (!from.HasValue || a.AppliedOn >= from.Value)
+                    && (!to.HasValue || a.AppliedOn <= to.Value)),
             Enrolled = Get(AdmissionStatus.Enrolled),
             WalkInCount = walkInCount,
             OnlineCount = counts.Sum(x => x.Count) - walkInCount
@@ -1961,10 +2000,21 @@ public class AdmissionService
         return stats;
     }
 
+    public async Task<int> GetRecycleBinCountAsync(int? forcedDepartmentId = null)
+    {
+        var q = _db.Admissions.IgnoreQueryFilters().AsNoTracking().Where(a => a.IsDeleted);
+        if (forcedDepartmentId.HasValue)
+            q = q.Where(a => a.DepartmentId == forcedDepartmentId.Value || (a.Course != null && a.Course.DepartmentId == forcedDepartmentId.Value));
+        return await q.CountAsync();
+    }
+
     public async Task<(List<Admission> Items, int TotalFiltered)> QueryAsync(AdminAdmissionFilterVm filter, int? forcedDepartmentId = null, int pageSize = 20)
     {
         await ExpireEnrolledApplicationsAsync();
-        var q = _db.Admissions.AsNoTracking()
+        IQueryable<Admission> baseQ = filter.RecycleBin
+            ? _db.Admissions.IgnoreQueryFilters().AsNoTracking().Where(a => a.IsDeleted)
+            : _db.Admissions.AsNoTracking();
+        var q = baseQ
             .Include(a => a.Department)
             .Include(a => a.Course!).ThenInclude(c => c.Department)
             .Include(a => a.AcademicSession)
@@ -2012,8 +2062,10 @@ public class AdmissionService
         }
 
         var total = await q.CountAsync();
-        var items = await q
-            .OrderByDescending(a => a.Id)
+        var ordered = filter.RecycleBin
+            ? q.OrderByDescending(a => a.DeletedAt ?? a.UpdatedAt ?? a.CreatedAt).ThenByDescending(a => a.Id)
+            : q.OrderByDescending(a => a.Id);
+        var items = await ordered
             .Skip((Math.Max(1, filter.Page) - 1) * pageSize)
             .Take(pageSize)
             .ToListAsync();
@@ -2055,9 +2107,42 @@ public class AdmissionService
         if (a.Status == AdmissionStatus.Enrolled || a.StudentId != null)
             return new AdmissionServiceResult(false, "Enrolled applications linked to a student record cannot be deleted.");
         a.IsDeleted = true;
+        a.DeletedAt = DateTime.UtcNow;
         await _db.SaveChangesAsync();
-        await _audit.LogAsync("Delete", "Admission", $"{a.ApplicationNo} ({a.ApplicantName}) soft-deleted", userName);
+        await _audit.LogAsync("Delete", "Admission", $"{a.ApplicationNo} ({a.ApplicantName}) moved to Recycle Bin", userName);
         return new AdmissionServiceResult(true);
+    }
+
+    public async Task<AdmissionServiceResult> RestoreFromRecycleBinAsync(int id, string userId, string userName)
+    {
+        var a = await _db.Admissions.IgnoreQueryFilters().FirstOrDefaultAsync(x => x.Id == id);
+        if (a == null || !a.IsDeleted) return new AdmissionServiceResult(false, "Application was not found in the Recycle Bin.");
+        var prevStatus = a.Status;
+        a.IsDeleted = false;
+        a.DeletedAt = null;
+        if (a.Status == AdmissionStatus.Rejected)
+        {
+            a.Status = AdmissionStatus.UnderReview;
+            a.RejectionReason = null;
+            if (a.MeritLifecycleStatus == MeritEntryStatus.Rejected)
+                a.MeritLifecycleStatus = MeritEntryStatus.UnderVerification;
+        }
+        a.UpdatedAt = DateTime.UtcNow;
+        _db.AdmissionStatusHistories.Add(new AdmissionStatusHistory
+        {
+            AdmissionId = a.Id,
+            FromStatus = prevStatus,
+            ToStatus = a.Status,
+            Action = "Restored",
+            Notes = "Restored from Admin Recycle Bin.",
+            ChangedByUserId = userId,
+            ChangedByName = userName,
+            ChangedByRole = Roles.Admin,
+            ChangedAt = DateTime.UtcNow
+        });
+        await _db.SaveChangesAsync();
+        await _audit.LogAsync("Restore", "Admission", $"{a.ApplicationNo} ({a.ApplicantName}) restored from Recycle Bin", userName);
+        return new AdmissionServiceResult(true, null, a);
     }
 
     public async Task<Student360Vm?> BuildStudent360Async(int studentId, string areaName, bool canEdit, int? forcedDepartmentId = null)

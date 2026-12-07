@@ -7,5 +7,7 @@ public sealed class BulkBarVm
     public string Controller { get; set; } = "";
     public string Action { get; set; } = "BulkDelete";
     public string Noun { get; set; } = "records";
+    public bool IsRecycleBin { get; set; }
+    public bool ShowPermanentDelete { get; set; }
     public Dictionary<string, string> Hidden { get; set; } = new();
 }

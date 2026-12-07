@@ -1,73 +1,92 @@
 (function () {
   const $ = (s) => document.querySelector(s);
   const sb = $('#sidebar'), bd = $('#backdrop');
-  if (localStorage.getItem('sidebar-pinned') === 'true' && window.innerWidth >= 992) {
-    document.body.classList.add('sidebar-pinned');
-  }
-  $('#sidebarToggle')?.addEventListener('click', () => {
+
+  $('#sidebarToggle')?.addEventListener('click', (e) => {
+    e.preventDefault();
     if (window.innerWidth >= 992) {
-      document.body.classList.toggle('sidebar-pinned');
-      const isPinned = document.body.classList.contains('sidebar-pinned');
-      localStorage.setItem('sidebar-pinned', isPinned ? 'true' : 'false');
+      const nextPinned = !document.body.classList.contains('sidebar-pinned');
+      document.body.classList.remove('sidebar-hover-init', 'sidebar-no-anim');
+      document.body.classList.toggle('sidebar-pinned', nextPinned);
+      if (!nextPinned) {
+        sb?.classList.remove('hover-expanded');
+        try { sessionStorage.removeItem('sidebar-keep-hover'); } catch (_) {}
+      }
+      try { localStorage.setItem('sidebar-pinned', nextPinned ? '1' : '0'); } catch (_) {}
     } else {
+      sb?.classList.remove('hover-expanded');
       sb?.classList.toggle('open');
       bd?.classList.toggle('show');
     }
   });
   bd?.addEventListener('click', () => { sb?.classList.remove('open'); bd?.classList.remove('show'); });
 
-  // ── Hover-Expand Sidebar Persistence & Anti-Flicker Tracking ──
-  let hoverTimeout = null;
+  // Desktop hover sidebar: stay open while hovering or across clicks inside sidebar, close cleanly when leaving
   if (sb) {
-    sb.addEventListener('mouseenter', () => {
-      if (hoverTimeout) {
-        clearTimeout(hoverTimeout);
-        hoverTimeout = null;
-      }
-      if (window.innerWidth >= 992) {
-        document.documentElement.classList.add('sidebar-hovering');
-        sb.classList.add('hover-expanded');
-        sessionStorage.setItem('sidebar-hovering', 'true');
-      }
-    });
-
-    sb.addEventListener('mouseleave', () => {
-      // 350ms buffer: mouse moving to click or scroll won't close sidebar
-      hoverTimeout = setTimeout(() => {
-        document.documentElement.classList.remove('sidebar-hovering');
+    let isUnloading = false;
+    window.addEventListener('beforeunload', () => { isUnloading = true; });
+    window.addEventListener('pageshow', (e) => {
+      isUnloading = false;
+      document.body.classList.remove('sidebar-hover-init', 'sidebar-no-anim');
+      if (e.persisted && !document.body.classList.contains('sidebar-pinned') && !sb.matches(':hover')) {
         sb.classList.remove('hover-expanded');
-        sessionStorage.removeItem('sidebar-hovering');
-      }, 350);
-    });
-
-    // When clicking any tab/link in sidebar, ensure it remains expanded across page load
-    sb.addEventListener('click', (e) => {
-      const link = e.target.closest('a');
-      if (link && link.getAttribute('href') && !link.getAttribute('href').startsWith('#')) {
-        sessionStorage.setItem('sidebar-hovering', 'true');
+        try { sessionStorage.removeItem('sidebar-keep-hover'); } catch (_) {}
       }
     });
-  }
 
-  // On page load, verify if mouse moved away from sidebar
-  window.addEventListener('mousemove', function checkInitialMouse(e) {
-    window.removeEventListener('mousemove', checkInitialMouse);
-    if (!sb || window.innerWidth < 992) return;
-    const rect = sb.getBoundingClientRect();
-    const isInside = (e.clientX >= rect.left && e.clientX <= rect.right &&
-                      e.clientY >= rect.top && e.clientY <= rect.bottom);
-    if (!isInside) {
-      document.documentElement.classList.remove('sidebar-hovering');
+    const clearHover = () => {
       sb.classList.remove('hover-expanded');
-      sessionStorage.removeItem('sidebar-hovering');
-    }
-  });
+      document.body.classList.remove('sidebar-hover-init');
+      try { sessionStorage.removeItem('sidebar-keep-hover'); } catch (_) {}
+    };
 
-  window.addEventListener('beforeunload', () => {
-    if (sb && (sb.matches(':hover') || document.documentElement.classList.contains('sidebar-hovering'))) {
-      sessionStorage.setItem('sidebar-hovering', 'true');
-    }
-  });
+    sb.addEventListener('mouseenter', () => {
+      if (window.innerWidth >= 992 && !document.body.classList.contains('sidebar-pinned')) {
+        sb.classList.add('hover-expanded');
+      }
+    });
+    sb.addEventListener('mousedown', (e) => {
+      if (window.innerWidth >= 992) {
+        if (!document.body.classList.contains('sidebar-pinned')) {
+          sb.classList.add('hover-expanded');
+        }
+        if (e.target.closest('a[href]')) {
+          try { sessionStorage.setItem('sidebar-keep-hover', '1'); } catch (_) {}
+        }
+      }
+    });
+    sb.addEventListener('click', (e) => {
+      if (window.innerWidth >= 992 && e.target.closest('a[href]')) {
+        try { sessionStorage.setItem('sidebar-keep-hover', '1'); } catch (_) {}
+      }
+    });
+    sb.addEventListener('mouseleave', () => {
+      if (window.innerWidth >= 992 && !isUnloading && !document.body.classList.contains('sidebar-pinned')) {
+        clearHover();
+      }
+    });
+    document.addEventListener('pointerdown', (e) => {
+      if (window.innerWidth < 992 || document.body.classList.contains('sidebar-pinned')) return;
+      if (sb.classList.contains('hover-expanded') && !sb.contains(e.target)) {
+        clearHover();
+      }
+    });
+    window.addEventListener('blur', () => {
+      if (window.innerWidth >= 992 && !isUnloading && !document.body.classList.contains('sidebar-pinned')) {
+        clearHover();
+      }
+    });
+    document.addEventListener('mousemove', (e) => {
+      if (window.innerWidth < 992) return;
+      if (!sb.classList.contains('hover-expanded') || document.body.classList.contains('sidebar-pinned')) return;
+      const r = sb.getBoundingClientRect();
+      if (!sb.contains(e.target) && (e.clientX > r.right + 2 || e.clientX < r.left || e.clientY < r.top || e.clientY > r.bottom)) {
+        clearHover();
+      }
+    }, { passive: true });
+  }
+  try { sessionStorage.removeItem('sidebar-hovering'); } catch (_) {}
+  document.documentElement.classList.remove('sidebar-hovering');
 
   const themeBtn = $('#themeToggle');
   function normalizeTheme(v) {
@@ -81,7 +100,7 @@
     const m = document.cookie.match(new RegExp('(^|; )' + name + '=([^;]+)'));
     return m ? decodeURIComponent(m[2]) : null;
   }
-  const applyTheme = (t) => {
+  const applyTheme = (t, persistServer) => {
     t = normalizeTheme(t) || 'white';
     const bs = t === 'black' ? 'dark' : 'light';
 
@@ -115,15 +134,17 @@
     document.cookie = "pub_theme=" + cVal;
     document.cookie = "gdc_theme=" + cVal;
 
-    try {
-      if (window.fetch) {
-        fetch('/Admin/Settings/SetTheme?theme=' + encodeURIComponent(t), {
-          method: 'POST',
-          headers: { 'X-Requested-With': 'XMLHttpRequest' },
-          credentials: 'same-origin'
-        }).catch(function () {});
-      }
-    } catch (_) {}
+    if (persistServer) {
+      try {
+        if (window.fetch) {
+          fetch('/Admin/Settings/SetTheme?theme=' + encodeURIComponent(t), {
+            method: 'POST',
+            headers: { 'X-Requested-With': 'XMLHttpRequest' },
+            credentials: 'same-origin'
+          }).catch(function () {});
+        }
+      } catch (_) {}
+    }
 
     if (themeBtn) {
       themeBtn.innerHTML = t === 'black' ? '<i class="bi bi-sun-fill text-warning"></i>' : '<i class="bi bi-moon-stars-fill"></i>';
@@ -137,13 +158,13 @@
     || normalizeTheme(getCookie('theme'))
     || 'white';
 
-  applyTheme(initialTheme);
+  applyTheme(initialTheme, false);
 
   window.addEventListener('storage', (e) => {
     if (e.key === 'theme' || e.key === 'theme-v3') {
-      const normalized = normalizeTheme(e.newValue);
+      const normalized = normalizeTheme(localStorage.getItem('theme'));
       if (normalized) {
-        applyTheme(normalized);
+        applyTheme(normalized, false);
       }
     }
   });
@@ -155,7 +176,7 @@
       localStorage.getItem('theme')
     ) || 'white';
     const next = cur === 'black' ? 'white' : 'black';
-    applyTheme(next);
+    applyTheme(next, true);
     window.dispatchEvent(new Event('themechange'));
   });
 
@@ -167,7 +188,14 @@
       const f = e.target; const msg = f.dataset?.confirm;
       if (msg && !f.dataset.confirmed) { e.preventDefault(); pending = f; $('#confirmText').textContent = msg; modal.show(); }
     });
-    $('#confirmOk').addEventListener('click', () => { if (pending) { pending.dataset.confirmed = '1'; modal.hide(); pending.submit(); } });
+    $('#confirmOk').addEventListener('click', () => {
+      if (pending) {
+        pending.dataset.confirmed = '1';
+        modal.hide();
+        try { window.__cmsSaveScroll && window.__cmsSaveScroll(); } catch (_) {}
+        pending.submit();
+      }
+    });
   }
 
   // Auto-submit filter selects
@@ -450,28 +478,40 @@
     const curNorm = normPath(location.pathname);
     try {
       let restoreY = null;
-      const raw = sessionStorage.getItem(KEY);
-      if (raw) {
-        sessionStorage.removeItem(KEY);
-        const saved = JSON.parse(raw);
-        if (saved && typeof saved.y === 'number' && saved.y > 0 && (saved.path === location.pathname || saved.base === curNorm)) {
-          restoreY = saved.y;
-        }
-      }
-      if (restoreY === null) {
-        const mapRaw = sessionStorage.getItem(MAP_KEY);
-        if (mapRaw) {
-          const map = JSON.parse(mapRaw);
-          if (map && typeof map[curNorm] === 'number' && map[curNorm] > 0) {
-            restoreY = map[curNorm];
+      const hashTarget = location.hash ? document.querySelector(location.hash) : null;
+      if (hashTarget) {
+        if ('scrollRestoration' in history) history.scrollRestoration = 'manual';
+        const scrollToHash = () => hashTarget.scrollIntoView({ block: 'start', behavior: 'instant' });
+        scrollToHash();
+        requestAnimationFrame(scrollToHash);
+        setTimeout(scrollToHash, 80);
+      } else {
+        const raw = sessionStorage.getItem(KEY);
+        if (raw) {
+          sessionStorage.removeItem(KEY);
+          const saved = JSON.parse(raw);
+          if (saved && typeof saved.y === 'number' && saved.y > 0 && (saved.path === location.pathname || saved.base === curNorm)) {
+            restoreY = saved.y;
           }
         }
-      }
-      if (restoreY !== null && restoreY > 0) {
-        if ('scrollRestoration' in history) history.scrollRestoration = 'manual';
-        window.scrollTo(0, restoreY);
-        requestAnimationFrame(() => window.scrollTo({ top: restoreY, behavior: 'instant' }));
-        setTimeout(() => window.scrollTo({ top: restoreY, behavior: 'instant' }), 45);
+        if (restoreY === null) {
+          const mapRaw = sessionStorage.getItem(MAP_KEY);
+          if (mapRaw) {
+            const map = JSON.parse(mapRaw);
+            if (map && typeof map[curNorm] === 'number' && map[curNorm] > 0) {
+              restoreY = map[curNorm];
+            }
+          }
+        }
+        if (restoreY !== null && restoreY > 0) {
+          if ('scrollRestoration' in history) history.scrollRestoration = 'manual';
+          const applyRestore = () => window.scrollTo({ top: restoreY, behavior: 'instant' });
+          applyRestore();
+          requestAnimationFrame(applyRestore);
+          setTimeout(applyRestore, 60);
+          setTimeout(applyRestore, 160);
+          window.addEventListener('load', applyRestore, { once: true });
+        }
       }
     } catch (_) {}
     const saveScroll = () => {
@@ -483,6 +523,7 @@
         sessionStorage.setItem(MAP_KEY, JSON.stringify(map));
       } catch (_) {}
     };
+    window.__cmsSaveScroll = saveScroll;
     window.addEventListener('beforeunload', saveScroll);
     document.addEventListener('submit', saveScroll, true);
     document.addEventListener('change', (e) => { if (e.target && e.target.matches && e.target.matches('select,input')) saveScroll(); }, true);
@@ -491,15 +532,17 @@
       if (!a) return;
       if (a.closest('#sidebar')) {
         try {
-          sessionStorage.removeItem(KEY);
           const targetHref = a.getAttribute('href');
           if (targetHref) {
             const targetNorm = normPath(targetHref.split('?')[0]);
-            const mapRaw = sessionStorage.getItem(MAP_KEY);
-            if (mapRaw) {
-              const map = JSON.parse(mapRaw);
-              delete map[targetNorm];
-              sessionStorage.setItem(MAP_KEY, JSON.stringify(map));
+            if (targetNorm !== curNorm) {
+              sessionStorage.removeItem(KEY);
+              const mapRaw = sessionStorage.getItem(MAP_KEY);
+              if (mapRaw) {
+                const map = JSON.parse(mapRaw);
+                delete map[targetNorm];
+                sessionStorage.setItem(MAP_KEY, JSON.stringify(map));
+              }
             }
           }
         } catch (_) {}
@@ -571,13 +614,29 @@
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'a' && items().length) { e.preventDefault(); items().forEach(i => set(i, true)); refresh(); }
     });
     document.getElementById('bulk-clear').addEventListener('click', () => { items().forEach(i => set(i, false)); refresh(); });
-    document.getElementById('bulk-delete').addEventListener('click', () => {
+    function submitBulk(actionUrl, confirmMsg) {
       const sel = items().filter(isSel); if (!sel.length) return;
       const box = document.getElementById('bulk-ids'); box.innerHTML = '';
       sel.forEach(i => { const h = document.createElement('input'); h.type = 'hidden'; h.name = 'ids'; h.value = i.dataset.bulkId; box.appendChild(h); });
-      form.dataset.confirm = 'Delete ' + sel.length + ' selected ' + (form.dataset.noun || 'records') + '? You can restore deleted records from Recently Deleted where available.';
+      if (actionUrl) form.setAttribute('action', actionUrl);
+      form.dataset.confirm = confirmMsg;
       delete form.dataset.confirmed;
       form.requestSubmit();
+    }
+    const bulkDeleteBtn = document.getElementById('bulk-delete');
+    if (bulkDeleteBtn) {
+      bulkDeleteBtn.addEventListener('click', () => {
+        const sel = items().filter(isSel);
+        submitBulk(null, 'Delete ' + sel.length + ' selected ' + (form.dataset.noun || 'records') + '?');
+      });
+    }
+    bar.querySelectorAll('[data-bulk-action]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const sel = items().filter(isSel); if (!sel.length) return;
+        const tpl = btn.dataset.bulkConfirm || 'Apply action to {count} selected {noun}?';
+        const msg = tpl.replace('{count}', String(sel.length)).replace('{noun}', form.dataset.noun || 'records');
+        submitBulk(btn.dataset.bulkAction, msg);
+      });
     });
     refresh();
   })();

@@ -90,6 +90,13 @@ public class AdmissionDashboardController : Controller
             appsQ = appsQ.Where(a => a.Status == st);
 
         var apps = await appsQ.OrderByDescending(a => a.AppliedOn).ThenByDescending(a => a.Id).ToListAsync();
+        var rejectedCount = await _db.Admissions.IgnoreQueryFilters().AsNoTracking()
+            .Where(a => (a.Status == AdmissionStatus.Rejected || a.VerificationStatus == ApplicationVerificationStatus.Rejected)
+                && (!filter.SessionCycleId.HasValue || a.AdmissionSessionCycleId == filter.SessionCycleId)
+                && (!filter.DepartmentId.HasValue || a.DepartmentId == filter.DepartmentId || (a.Course != null && a.Course.DepartmentId == filter.DepartmentId))
+                && (!filter.CourseId.HasValue || a.CourseId == filter.CourseId)
+                && (!filter.CategoryId.HasValue || a.AdmissionCategoryId == filter.CategoryId))
+            .CountAsync();
         var programStats = await _seats.GetSeatSummariesAsync(filter.SessionCycleId, filter.DepartmentId, filter.CourseId);
 
         var categories = await _db.AdmissionCategories.AsNoTracking().OrderBy(c => c.DisplayOrder).ToListAsync();
@@ -138,7 +145,7 @@ public class AdmissionDashboardController : Controller
             WalkInApplications = apps.Count(a => a.IsWalkIn),
             VerifiedApplications = apps.Count(a => a.VerificationStatus == ApplicationVerificationStatus.Verified),
             PendingVerification = apps.Count(a => a.VerificationStatus is ApplicationVerificationStatus.Pending or ApplicationVerificationStatus.UnderVerification),
-            RejectedApplications = apps.Count(a => a.Status == AdmissionStatus.Rejected || a.VerificationStatus == ApplicationVerificationStatus.Rejected),
+            RejectedApplications = rejectedCount,
             SelectedApplicants = apps.Count(a => a.MeritLifecycleStatus == MeritEntryStatus.Selected || a.MeritLifecycleStatus == MeritEntryStatus.OfferAccepted),
             WaitingListApplicants = apps.Count(a => a.MeritLifecycleStatus == MeritEntryStatus.Waiting),
             EnrolledStudents = apps.Count(a => a.Status == AdmissionStatus.Enrolled),

@@ -86,7 +86,10 @@
                                         }
                                         else if (Model.Controller == "Notices" && f.Name == "DepartmentId")
                                         {
-                                            <option value="">-- @(Model.Area == "Teacher" ? "All My Departments" : "All Departments") --</option>
+                                            if (Model.Area != "HOD")
+                                            {
+                                                <option value="">-- @(Model.Area == "Teacher" ? "All Classes I Teach" : "All Departments") --</option>
+                                            }
                                         }
                                         else if (Model.Controller == "Notices" && f.Name == "SemesterId")
                                         {
@@ -117,6 +120,13 @@
                                     break;
                                 case "textarea":
                                     <textarea class="form-control @invalid" rows="5" id="f_@f.Name" name="@f.Name">@f.Value</textarea>
+                                    break;
+                                case "password":
+                                    <div class="input-group">
+                                        <input class="form-control @invalid" type="password" id="f_@f.Name" name="@f.Name" value="" autocomplete="new-password" placeholder="@(Model.Id == 0 ? "Optional (min 8 chars, e.g. Teach@2026)" : "Leave blank to keep current password")" />
+                                        <button type="button" class="btn btn-outline-secondary" title="Show/Hide Password" onclick="var inp=document.getElementById('f_@f.Name'); var ic=this.querySelector('i'); if(inp.type==='password'){inp.type='text';ic.className='bi bi-eye-slash';}else{inp.type='password';ic.className='bi bi-eye';}"><i class="bi bi-eye"></i></button>
+                                    </div>
+                                    <div class="form-text">@(Model.Id == 0 ? "Optional: set a direct login password (min 8 chars, uppercase, lowercase & digit) or leave blank for auto-generation." : "Leave blank to keep existing password, or enter a new password to update login credentials.")</div>
                                     break;
                                 case "file":
                                     <input class="form-control @invalid" type="file" id="f_@f.Name" name="@f.Name" />

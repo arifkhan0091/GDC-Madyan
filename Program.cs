@@ -1,7 +1,6 @@
 using CollegeMS.Data;
 using CollegeMS.Models;
 using CollegeMS.Services;
-using CollegeMS.Services.AI;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Http.Features;
 using Microsoft.EntityFrameworkCore;
@@ -94,20 +93,14 @@ builder.Services.AddScoped<AdmissionNotificationService>();
 builder.Services.AddScoped<AdmissionSeatService>();
 builder.Services.AddScoped<MeritListService>();
 builder.Services.AddScoped<AdmissionService>();
+builder.Services.AddScoped<RecycleBinService>();
+builder.Services.AddHostedService<RecycleBinCleanupService>();
 builder.Services.AddScoped<TeacherScheduleService>();
 builder.Services.AddScoped<EmailService>();
 builder.Services.AddScoped<WhatsAppService>();
 builder.Services.AddScoped<PromotionService>();
 builder.Services.AddSingleton<SiteService>();
 builder.Services.AddSingleton<ReportService>();
-
-// AI Assistant Services
-builder.Services.Configure<OpenAiSettings>(builder.Configuration.GetSection(OpenAiSettings.SectionName));
-builder.Services.AddScoped<IAiLanguageService, AiLanguageService>();
-builder.Services.AddScoped<IAiUsageService, AiUsageService>();
-builder.Services.AddScoped<IAiKnowledgeService, AiKnowledgeService>();
-builder.Services.AddScoped<IAiToolService, AiToolService>();
-builder.Services.AddScoped<IAiAssistantService, AiAssistantService>();
 
 var app = builder.Build();
 
@@ -304,7 +297,33 @@ using (var scope = app.Services.CreateScope())
                 DROP INDEX IF EXISTS ""IX_Admissions_StudentId"";
                 CREATE INDEX IF NOT EXISTS ""IX_Admissions_StudentId"" ON ""Admissions"" (""StudentId"");
                 ALTER TABLE ""Students"" ADD COLUMN IF NOT EXISTS ""IsLegacyStudent"" boolean NOT NULL DEFAULT false;
-                UPDATE ""Students"" SET ""IsLegacyStudent"" = true WHERE ""AdmissionTrackingId"" IS NULL AND NOT EXISTS (SELECT 1 FROM ""Admissions"" a WHERE a.""StudentId"" = ""Students"".""Id"");");
+                ALTER TABLE ""Departments"" ADD COLUMN IF NOT EXISTS ""IsAdmissionOpen"" boolean NOT NULL DEFAULT true;
+                UPDATE ""Students"" SET ""IsLegacyStudent"" = true WHERE ""AdmissionTrackingId"" IS NULL AND NOT EXISTS (SELECT 1 FROM ""Admissions"" a WHERE a.""StudentId"" = ""Students"".""Id"");
+                DO $$
+                DECLARE tbl record;
+                BEGIN
+                    FOR tbl IN
+                        SELECT c.table_schema, c.table_name
+                        FROM information_schema.columns c
+                        WHERE c.table_schema = 'public'
+                          AND c.column_name = 'IsDeleted'
+                          AND NOT EXISTS (
+                              SELECT 1 FROM information_schema.columns c2
+                              WHERE c2.table_schema = c.table_schema
+                                AND c2.table_name = c.table_name
+                                AND c2.column_name = 'DeletedAt'
+                          )
+                    LOOP
+                        EXECUTE format('ALTER TABLE %I.%I ADD COLUMN IF NOT EXISTS ""DeletedAt"" timestamp with time zone NULL', tbl.table_schema, tbl.table_name);
+                    END LOOP;
+                    FOR tbl IN
+                        SELECT c.table_schema, c.table_name
+                        FROM information_schema.columns c
+                        WHERE c.table_schema = 'public' AND c.column_name = 'DeletedAt'
+                    LOOP
+                        EXECUTE format('UPDATE %I.%I SET ""DeletedAt"" = COALESCE(""UpdatedAt"", ""CreatedAt"", NOW()) WHERE ""IsDeleted"" = true AND ""DeletedAt"" IS NULL', tbl.table_schema, tbl.table_name);
+                    END LOOP;
+                END $$;");
         }
         catch { }
         await SeedData.InitializeAsync(scope.ServiceProvider);

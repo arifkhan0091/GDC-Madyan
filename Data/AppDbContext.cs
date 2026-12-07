@@ -63,12 +63,6 @@ public class AppDbContext : IdentityDbContext<ApplicationUser>
     public DbSet<SemesterPromotionStudent> SemesterPromotionStudents => Set<SemesterPromotionStudent>();
     public DbSet<StudentPromotionHistory> StudentPromotionHistories => Set<StudentPromotionHistory>();
     public DbSet<StudentStatusHistory> StudentStatusHistories => Set<StudentStatusHistory>();
-    public DbSet<AiConversation> AiConversations => Set<AiConversation>();
-    public DbSet<AiMessage> AiMessages => Set<AiMessage>();
-    public DbSet<AiUsageLog> AiUsageLogs => Set<AiUsageLog>();
-    public DbSet<AiKnowledgeDocument> AiKnowledgeDocuments => Set<AiKnowledgeDocument>();
-    public DbSet<AiKnowledgeChunk> AiKnowledgeChunks => Set<AiKnowledgeChunk>();
-    public DbSet<AiUserPreference> AiUserPreferences => Set<AiUserPreference>();
 
     protected override void ConfigureConventions(ModelConfigurationBuilder cb)
     {
@@ -180,14 +174,6 @@ public class AppDbContext : IdentityDbContext<ApplicationUser>
         b.Entity<Notification>().HasIndex(x => x.UserId);
         b.Entity<AuditLog>().HasIndex(x => x.At);
 
-        b.Entity<AiConversation>().HasIndex(x => x.UserId);
-        b.Entity<AiConversation>().HasIndex(x => x.TrackingId);
-        b.Entity<AiMessage>().HasIndex(x => x.ConversationId);
-        b.Entity<AiUsageLog>().HasIndex(x => x.CreatedAt);
-        b.Entity<AiKnowledgeDocument>().HasIndex(x => x.Category);
-        b.Entity<AiKnowledgeChunk>().HasIndex(x => x.DocumentId);
-        b.Entity<AiUserPreference>().HasIndex(x => x.UserId).IsUnique();
-
         // Avoid cascade-delete cycles: restrict everything by default, soft-delete is used instead
         foreach (var fk in b.Model.GetEntityTypes().SelectMany(t => t.GetForeignKeys()).Where(f => f.DeleteBehavior == DeleteBehavior.Cascade && !f.DeclaringEntityType.ClrType.Namespace!.StartsWith("Microsoft")))
             fk.DeleteBehavior = DeleteBehavior.Restrict;
@@ -197,8 +183,20 @@ public class AppDbContext : IdentityDbContext<ApplicationUser>
     {
         foreach (var e in ChangeTracker.Entries<BaseEntity>())
         {
-            if (e.State == EntityState.Modified) e.Entity.UpdatedAt = DateTime.UtcNow;
-            else if (e.State == EntityState.Added) e.Entity.CreatedAt = DateTime.UtcNow;
+            if (e.State == EntityState.Modified)
+            {
+                e.Entity.UpdatedAt = DateTime.UtcNow;
+                if (e.Entity.IsDeleted && e.Entity.DeletedAt == null)
+                    e.Entity.DeletedAt = DateTime.UtcNow;
+                else if (!e.Entity.IsDeleted && e.Entity.DeletedAt != null)
+                    e.Entity.DeletedAt = null;
+            }
+            else if (e.State == EntityState.Added)
+            {
+                e.Entity.CreatedAt = DateTime.UtcNow;
+                if (e.Entity.IsDeleted && e.Entity.DeletedAt == null)
+                    e.Entity.DeletedAt = DateTime.UtcNow;
+            }
         }
         return base.SaveChangesAsync(ct);
     }

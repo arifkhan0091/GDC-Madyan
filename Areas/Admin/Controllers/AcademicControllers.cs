@@ -32,6 +32,7 @@ public class DepartmentsController : CrudController<Department>
         var d = await Db.Departments.FindAsync(id);
         if (d == null) return NotFound();
         d.IsActive = !d.IsActive;
+        if (!d.IsActive) d.IsAdmissionOpen = false;
         await Db.SaveChangesAsync();
         Svc<SiteService>().Invalidate();
         await Audit.LogAsync("ToggleActive", "Department", $"{d.Code} ({d.Name}) IsActive={d.IsActive}");
@@ -208,6 +209,7 @@ public class CoursesController : CrudController<Course>
         c.IsActive = !c.IsActive;
         c.ShowOnHomepage = c.IsActive && !c.IsArchived;
         if (!c.IsActive) c.IsAdmissionOpen = false;
+        await SyncSessionProgramAdmissionAsync(c);
         await Db.SaveChangesAsync();
         Svc<SiteService>().Invalidate();
         await Audit.LogAsync("ToggleActive", "Course", $"{c.Code} ({c.Name}) IsActive={c.IsActive}");
@@ -228,6 +230,7 @@ public class CoursesController : CrudController<Course>
             return RedirectToAction(nameof(Index));
         }
         c.IsAdmissionOpen = !c.IsAdmissionOpen;
+        await SyncSessionProgramAdmissionAsync(c);
         await Db.SaveChangesAsync();
         Svc<SiteService>().Invalidate();
         await Audit.LogAsync("ToggleAdmissionOpen", "Course", $"{c.Code} ({c.Name}) IsAdmissionOpen={c.IsAdmissionOpen}");
@@ -254,6 +257,7 @@ public class CoursesController : CrudController<Course>
             c.IsActive = true;
             c.ShowOnHomepage = true;
         }
+        await SyncSessionProgramAdmissionAsync(c);
         await Db.SaveChangesAsync();
         Svc<SiteService>().Invalidate();
         await Audit.LogAsync("ToggleArchive", "Course", $"{c.Code} ({c.Name}) IsArchived={c.IsArchived}");
@@ -309,7 +313,9 @@ public class CoursesController : CrudController<Course>
             var defaultSeats = int.TryParse(Svc<SiteService>().Get("AdmissionDefaultTotalSeats", "30"), out var ds) ? ds : 30;
             foreach (var cyc in openCycles)
             {
-                if (!await Db.AdmissionSessionPrograms.AnyAsync(p => p.AdmissionSessionCycleId == cyc.Id && p.CourseId == e.Id))
+                var existingProg = await Db.AdmissionSessionPrograms
+                    .FirstOrDefaultAsync(p => p.AdmissionSessionCycleId == cyc.Id && p.CourseId == e.Id);
+                if (existingProg == null)
                 {
                     Db.AdmissionSessionPrograms.Add(new AdmissionSessionProgram
                     {
@@ -334,9 +340,37 @@ public class CoursesController : CrudController<Course>
                     }
                 }
             }
-            await Db.SaveChangesAsync();
         }
+        await SyncSessionProgramAdmissionAsync(e);
+        await Db.SaveChangesAsync();
         Svc<SiteService>().Invalidate();
+    }
+
+    /// <summary>Keeps session intake flags and parent department open state synchronized with Course.IsAdmissionOpen.</summary>
+    private async Task SyncSessionProgramAdmissionAsync(Course c)
+    {
+        bool openState = c.IsAdmissionOpen && c.IsActive && !c.IsArchived;
+        var cycleProgs = await Db.AdmissionSessionPrograms
+            .Include(p => p.AdmissionSessionCycle)
+            .Where(p => p.CourseId == c.Id && p.AdmissionSessionCycle != null && p.AdmissionSessionCycle.Status != AdmissionSessionStatus.Closed)
+            .ToListAsync();
+        foreach (var cp in cycleProgs)
+            cp.IsEnabled = openState;
+
+        var dept = await Db.Departments.FindAsync(c.DepartmentId);
+        if (dept != null && dept.IsActive)
+        {
+            if (openState)
+            {
+                dept.IsAdmissionOpen = true;
+            }
+            else
+            {
+                bool anyOtherOpen = await Db.Courses.AnyAsync(x => x.DepartmentId == c.DepartmentId && x.Id != c.Id && x.IsActive && !x.IsArchived && x.IsAdmissionOpen);
+                if (!anyOtherOpen)
+                    dept.IsAdmissionOpen = false;
+            }
+        }
     }
 
     protected override async Task<string?> ValidateAsync(Course e, bool isNew)
@@ -508,6 +542,7 @@ public class StudentsController : CrudController<Student>
 {
     protected override string Title => "Students";
     protected override bool CanChangeStudentStatus => true;
+    protected override bool ShowRecycleBinRetention => true;
     protected override string DefaultSort => "RollNo";
     protected override string[]? ExcludeFilters => new[] { "CourseId", "SectionId" };
     protected override string[]? ListProps => new[] { "RollNo", "RegistrationNo", "FullName", "FatherName", "Gender", "DepartmentId", "CourseId", "SemesterId", "AcademicSessionId", "Status" };
@@ -655,7 +690,7 @@ public class StudentsController : CrudController<Student>
         {
             TempData["Error"] = "No login account for this student.";
             if (!string.IsNullOrWhiteSpace(returnUrl) && Url.IsLocalUrl(returnUrl)) return Redirect(returnUrl);
-            return RedirectToAction(nameof(Index));
+            return BackToIndexWithState();
         }
         var token = await um.GeneratePasswordResetTokenAsync(u);
         var resetRes = await um.ResetPasswordAsync(u, token, AccountProvisioner.DefaultPassword);
@@ -685,7 +720,7 @@ public class StudentsController : CrudController<Student>
         {
             TempData["Error"] = "No linked portal account found for this student.";
             if (!string.IsNullOrWhiteSpace(returnUrl) && Url.IsLocalUrl(returnUrl)) return Redirect(returnUrl);
-            return RedirectToAction(nameof(Index));
+            return BackToIndexWithState();
         }
 
         u.IsActive = !u.IsActive;
@@ -719,14 +754,28 @@ public class StudentsController : CrudController<Student>
     {
         var um = Svc<UserManager<ApplicationUser>>();
         foreach (var st in deleted.Where(x => x.UserId != null))
-        { var u = await um.FindByIdAsync(st.UserId!); if (u != null) { u.IsActive = false; await um.UpdateAsync(u); } }
+        {
+            var u = await um.FindByIdAsync(st.UserId!);
+            if (u != null) { u.IsActive = false; await um.UpdateAsync(u); await um.UpdateSecurityStampAsync(u); }
+        }
     }
+    protected override async Task AfterRestoreAsync(Student e)
+    {
+        if (e.UserId != null)
+        {
+            var um = Svc<UserManager<ApplicationUser>>();
+            var u = await um.FindByIdAsync(e.UserId);
+            if (u != null) { u.IsActive = e.Status == PersonStatus.Active; await um.UpdateAsync(u); }
+        }
+    }
+    protected override Task<(bool handled, string? error)> PermanentDeleteEntityAsync(Student e)
+        => Svc<RecycleBinService>().PermanentlyDeleteStudentAsync(e.Id);
     [HttpPost, ValidateAntiForgeryToken]
     public override async Task<IActionResult> Delete(int id)
     {
         var s = await Db.Students.FindAsync(id);
         var r = await base.Delete(id);
-        if (s?.UserId != null) { var um = Svc<UserManager<ApplicationUser>>(); var u = await um.FindByIdAsync(s.UserId); if (u != null) { u.IsActive = false; await um.UpdateAsync(u); } }
+        if (s?.UserId != null) { var um = Svc<UserManager<ApplicationUser>>(); var u = await um.FindByIdAsync(s.UserId); if (u != null) { u.IsActive = false; await um.UpdateAsync(u); await um.UpdateSecurityStampAsync(u); } }
         return r;
     }
 }
@@ -735,6 +784,7 @@ public class StudentsController : CrudController<Student>
 public class TeachersController : CrudController<Teacher>
 {
     protected override string Title => "Teachers";
+    protected override bool ShowRecycleBinRetention => true;
     protected override string SearchPlaceholder => "Search by teacher ID, name, email, phone, or department...";
     protected override string[]? ExcludeFilters => new[] { "Status" };
     protected override string[]? ListProps => new[] { "TeacherCode", "FullName", "Email", "Phone", "Designation", "Qualification", "DepartmentId", "Status" };
@@ -805,25 +855,41 @@ public class TeachersController : CrudController<Teacher>
     {
         var dept = await Db.Departments.AsNoTracking().FirstOrDefaultAsync(d => d.Id == e.DepartmentId);
         if (dept == null || !dept.IsActive) return "Cannot assign teacher to a missing or inactive department.";
-        if (await Db.Teachers.AnyAsync(t => t.Email == e.Email && t.Id != e.Id))
-            return "A teacher with this email already exists.";
-        if (!string.IsNullOrWhiteSpace(e.TeacherCode) && await Db.Teachers.AnyAsync(t => t.TeacherCode == e.TeacherCode && t.Id != e.Id))
+        var dupEmail = await Db.Teachers.IgnoreQueryFilters().AsNoTracking().FirstOrDefaultAsync(t => t.Email == e.Email && t.Id != e.Id);
+        if (dupEmail != null)
+            return dupEmail.IsDeleted
+                ? "A deleted teacher with this email is currently in the Recycle Bin. Please restore or permanently delete that record first."
+                : "A teacher with this email already exists.";
+        if (!string.IsNullOrWhiteSpace(e.TeacherCode) && await Db.Teachers.IgnoreQueryFilters().AnyAsync(t => t.TeacherCode == e.TeacherCode && t.Id != e.Id))
             return "A teacher with this Teacher ID already exists.";
+        if (!string.IsNullOrWhiteSpace(e.InitialPassword))
+        {
+            var pwd = e.InitialPassword.Trim();
+            if (pwd.Length < 8 || !pwd.Any(char.IsUpper) || !pwd.Any(char.IsLower) || !pwd.Any(char.IsDigit))
+                return "Portal Login Password must be at least 8 characters and include uppercase, lowercase, and a digit (e.g. Teach@2026).";
+        }
         return null;
     }
 
     protected override async Task AfterSaveAsync(Teacher e, bool isNew)
     {
         var um = Svc<UserManager<ApplicationUser>>();
+        var customPwd = string.IsNullOrWhiteSpace(e.InitialPassword) ? null : e.InitialPassword.Trim();
         if (e.UserId == null)
         {
-            var (u, err) = await Svc<AccountProvisioner>().CreateAsync(e.Email, e.Email, e.FullName, Roles.Teacher);
+            var (u, err) = await Svc<AccountProvisioner>().CreateAsync(e.Email, e.Email, e.FullName, Roles.Teacher, customPwd);
             if (u != null)
             {
                 u.IsActive = e.Status == PersonStatus.Active;
                 await um.UpdateAsync(u);
+                if (customPwd != null)
+                {
+                    await um.RemovePasswordAsync(u);
+                    await um.AddPasswordAsync(u, customPwd);
+                }
                 e.UserId = u.Id;
                 await Db.SaveChangesAsync();
+                TempData["Info"] = $"Teacher login credentials — Username: {u.UserName} | Password: {customPwd ?? AccountProvisioner.DefaultPassword}";
             }
             else TempData["Error"] = "Teacher saved but login account could not be created: " + err;
         }
@@ -846,11 +912,20 @@ public class TeachersController : CrudController<Teacher>
                         var setEmailRes = await um.SetEmailAsync(u, cleanEmail);
                         if (!setEmailRes.Succeeded)
                         {
-                            TempData["Error"] = "Student details updated, but email could not be synchronized with Identity: " + string.Join("; ", setEmailRes.Errors.Select(x => x.Description));
+                            TempData["Error"] = "Teacher details updated, but email could not be synchronized with Identity: " + string.Join("; ", setEmailRes.Errors.Select(x => x.Description));
                         }
                     }
                 }
                 await um.UpdateAsync(u);
+                if (customPwd != null)
+                {
+                    var token = await um.GeneratePasswordResetTokenAsync(u);
+                    var pwdRes = await um.ResetPasswordAsync(u, token, customPwd);
+                    if (pwdRes.Succeeded)
+                        TempData["Info"] = $"Updated login credentials — Username: {u.UserName} | New Password: {customPwd}";
+                    else
+                        TempData["Error"] = "Teacher updated, but password reset failed: " + string.Join("; ", pwdRes.Errors.Select(x => x.Description));
+                }
                 await um.UpdateSecurityStampAsync(u);
             }
         }
@@ -937,30 +1012,75 @@ public class TeachersController : CrudController<Teacher>
         }
         return RedirectToAction(nameof(Details), new { id });
     }
+    private async Task DeactivateTeacherForRecycleBinAsync(Teacher t)
+    {
+        var headedDepts = await Db.Departments.Where(d => d.HodTeacherId == t.Id).ToListAsync();
+        if (headedDepts.Count > 0)
+        {
+            foreach (var d in headedDepts) d.HodTeacherId = null;
+            await Db.SaveChangesAsync();
+        }
+        if (!string.IsNullOrWhiteSpace(t.UserId))
+        {
+            var um = Svc<UserManager<ApplicationUser>>();
+            var u = await um.FindByIdAsync(t.UserId);
+            if (u != null)
+            {
+                u.IsActive = false;
+                if (await um.IsInRoleAsync(u, Roles.HOD))
+                {
+                    await um.RemoveFromRoleAsync(u, Roles.HOD);
+                    if (!await um.IsInRoleAsync(u, Roles.Teacher)) await um.AddToRoleAsync(u, Roles.Teacher);
+                }
+                await um.UpdateAsync(u);
+                await um.UpdateSecurityStampAsync(u);
+            }
+        }
+    }
     protected override async Task AfterBulkDeleteAsync(List<Teacher> deleted)
     {
-        var um = Svc<UserManager<ApplicationUser>>();
-        foreach (var t in deleted) await TeacherCleanup.RemoveAccountAsync(Db, um, t.Id);
+        foreach (var t in deleted) await DeactivateTeacherForRecycleBinAsync(t);
     }
+    protected override async Task AfterRestoreAsync(Teacher e)
+    {
+        if (!string.IsNullOrWhiteSpace(e.UserId))
+        {
+            var um = Svc<UserManager<ApplicationUser>>();
+            var u = await um.FindByIdAsync(e.UserId);
+            if (u != null)
+            {
+                u.IsActive = e.Status == PersonStatus.Active;
+                await um.UpdateAsync(u);
+            }
+        }
+    }
+    protected override Task<(bool handled, string? error)> PermanentDeleteEntityAsync(Teacher e)
+        => Svc<RecycleBinService>().PermanentlyDeleteTeacherAsync(e.Id);
     [HttpPost, ValidateAntiForgeryToken]
     public override async Task<IActionResult> Delete(int id)
     {
+        var t = await Db.Teachers.FindAsync(id);
         var r = await base.Delete(id);
-        // Deleted teacher must also disappear from Users & Roles (login account removed)
-        await TeacherCleanup.RemoveAccountAsync(Db, Svc<UserManager<ApplicationUser>>(), id);
+        if (t != null) await DeactivateTeacherForRecycleBinAsync(t);
         return r;
     }
     [HttpPost, ValidateAntiForgeryToken]
-    public async Task<IActionResult> ResetPassword(int id)
+    public async Task<IActionResult> ResetPassword(int id, string? returnUrl = null)
     {
         var s = await Db.Teachers.FindAsync(id);
         var um = Svc<UserManager<ApplicationUser>>();
         var u = s?.UserId == null ? null : await um.FindByIdAsync(s.UserId);
-        if (u == null) { TempData["Error"] = "No login account for this teacher."; return RedirectToAction(nameof(Index)); }
+        if (u == null)
+        {
+            TempData["Error"] = "No login account for this teacher.";
+            if (!string.IsNullOrWhiteSpace(returnUrl) && Url.IsLocalUrl(returnUrl)) return Redirect(returnUrl);
+            return BackToIndexWithState();
+        }
         await um.ResetPasswordAsync(u, await um.GeneratePasswordResetTokenAsync(u), AccountProvisioner.DefaultPassword);
         await Audit.LogAsync("ResetPassword", "Teacher", $"Reset password for {u.UserName}");
         TempData["Success"] = $"Password reset to the default ({AccountProvisioner.DefaultPassword}).";
-        return RedirectToAction(nameof(Index));
+        if (!string.IsNullOrWhiteSpace(returnUrl) && Url.IsLocalUrl(returnUrl)) return Redirect(returnUrl);
+        return BackToIndexWithState();
     }
 }
 
@@ -970,6 +1090,193 @@ public class EnrollmentsController : CrudController<Enrollment>
 {
     protected override string Title => "Enrollments";
     protected override List<RowAction> ToolbarActions => new() { new("Auto-enroll all students", "AutoEnroll", "bi-magic", "btn-outline-primary", true, "Enroll every active student into the subjects of their program and semester?") };
+
+    public override async Task<IActionResult> Index(string? q, string? sort, string? dir, int page = 1, string? export = null, bool deleted = false)
+    {
+        if (deleted || export is "xlsx" or "pdf")
+            return await base.Index(q, sort, dir, page, export, deleted);
+
+        int? deptId = int.TryParse(Request.Query["DepartmentId"].ToString(), out var dId) ? dId : null;
+        int? courseId = int.TryParse(Request.Query["CourseId"].ToString(), out var cId) ? cId : null;
+        int? semId = int.TryParse(Request.Query["SemesterId"].ToString(), out var sId) ? sId : null;
+        int? sesId = int.TryParse(Request.Query["AcademicSessionId"].ToString(), out var asId) ? asId : null;
+        int? subjId = int.TryParse(Request.Query["SubjectId"].ToString(), out var sbId) ? sbId : null;
+        int? studentId = int.TryParse(Request.Query["StudentId"].ToString(), out var stId) ? stId : null;
+        int loadedPages = int.TryParse(Request.Query["loadedPages"].ToString(), out var lp) ? Math.Max(1, lp) : 1;
+
+        var recycleCount = await Db.Enrollments.IgnoreQueryFilters().CountAsync(e => e.IsDeleted);
+        var orphanCount = await Db.Enrollments.IgnoreQueryFilters()
+            .CountAsync(e => !e.IsDeleted && (e.Student == null || e.Student.IsDeleted || e.Subject == null || e.Subject.IsDeleted));
+
+        var enQ = Db.Enrollments.AsNoTracking()
+            .Where(e => e.Student != null && !e.Student.IsDeleted && e.Subject != null && !e.Subject.IsDeleted);
+
+        if (deptId.HasValue) enQ = enQ.Where(e => e.Student!.DepartmentId == deptId.Value);
+        if (courseId.HasValue) enQ = enQ.Where(e => e.Student!.CourseId == courseId.Value);
+        if (semId.HasValue) enQ = enQ.Where(e => (e.Subject!.SemesterId ?? e.Student!.SemesterId) == semId.Value);
+        if (sesId.HasValue) enQ = enQ.Where(e => e.AcademicSessionId == sesId.Value);
+        if (subjId.HasValue) enQ = enQ.Where(e => e.SubjectId == subjId.Value);
+        if (studentId.HasValue) enQ = enQ.Where(e => e.StudentId == studentId.Value);
+        if (!string.IsNullOrWhiteSpace(q))
+        {
+            var term = q.Trim();
+            enQ = enQ.Where(e =>
+                EF.Functions.ILike(e.Student!.FullName, $"%{term}%") ||
+                (e.Student.RollNo != null && EF.Functions.ILike(e.Student.RollNo, $"%{term}%")) ||
+                (e.Student.RegistrationNo != null && EF.Functions.ILike(e.Student.RegistrationNo, $"%{term}%")) ||
+                EF.Functions.ILike(e.Subject!.Code, $"%{term}%") ||
+                EF.Functions.ILike(e.Subject.Name, $"%{term}%"));
+        }
+
+        var totalEnrollments = await enQ.CountAsync();
+        var stuIdQuery = enQ.Select(e => e.StudentId).Distinct();
+        var totalStudents = await stuIdQuery.CountAsync();
+
+        const int pageSize = 20;
+        var pages = Math.Max(1, (int)Math.Ceiling(totalStudents / (double)pageSize));
+        page = Math.Clamp(page, 1, pages);
+        loadedPages = Math.Clamp(loadedPages, 1, pages);
+        var effectiveLoaded = page == 1 && loadedPages > 1 ? loadedPages : 1;
+
+        var studentPageQ = Db.Students.AsNoTracking()
+            .Include(s => s.Department)
+            .Include(s => s.Course)
+            .Include(s => s.Semester)
+            .Include(s => s.AcademicSession)
+            .Where(s => stuIdQuery.Contains(s.Id))
+            .OrderBy(s => s.FullName.Contains("(mig)") ? 2 : (s.FullName.Contains("(SR)") || s.RollNo == null || s.RollNo == "" ? 1 : 0))
+            .ThenBy(s => s.RollNo)
+            .ThenBy(s => s.FullName);
+
+        var pagedStudents = effectiveLoaded > 1
+            ? await studentPageQ.Take(effectiveLoaded * pageSize).ToListAsync()
+            : await studentPageQ.Skip((page - 1) * pageSize).Take(pageSize).ToListAsync();
+
+        var pageStudentIds = pagedStudents.Select(s => s.Id).ToHashSet();
+        var enrollmentsForPage = pageStudentIds.Count == 0
+            ? new List<Enrollment>()
+            : await enQ.Include(e => e.Subject!).ThenInclude(sb => sb.Semester)
+                .Include(e => e.AcademicSession)
+                .Where(e => pageStudentIds.Contains(e.StudentId))
+                .OrderBy(e => e.Subject!.Semester != null ? e.Subject.Semester.Number : 99)
+                .ThenBy(e => e.Subject!.Code)
+                .ToListAsync();
+
+        var byStudent = enrollmentsForPage.GroupBy(e => e.StudentId).ToDictionary(g => g.Key, g => g.ToList());
+        var groups = pagedStudents.Select(s => new StudentEnrollmentGroupVm
+        {
+            StudentId = s.Id,
+            FullName = s.FullName,
+            FatherName = s.FatherName,
+            RollNo = s.RollNo,
+            RegistrationNo = s.RegistrationNo,
+            Status = s.Status,
+            DepartmentName = s.Department?.Name ?? "-",
+            CourseName = s.Course?.Name ?? "-",
+            SemesterName = s.Semester?.Name ?? "-",
+            SessionName = s.AcademicSession?.Name ?? "-",
+            Subjects = byStudent.TryGetValue(s.Id, out var list)
+                ? list.Select(e => new EnrollmentItemVm
+                {
+                    Id = e.Id,
+                    SubjectId = e.SubjectId,
+                    SubjectCode = e.Subject?.Code ?? "-",
+                    SubjectName = e.Subject?.Name ?? "-",
+                    SemesterNumber = e.Subject?.Semester?.Number,
+                    SemesterName = e.Subject?.Semester?.Name ?? "General",
+                    SessionName = e.AcademicSession?.Name ?? "-",
+                    EnrolledOn = e.EnrolledOn
+                }).ToList()
+                : new List<EnrollmentItemVm>()
+        }).ToList();
+
+        var vm = new EnrollmentGroupedIndexVm
+        {
+            Q = q,
+            DepartmentId = deptId,
+            CourseId = courseId,
+            SemesterId = semId,
+            AcademicSessionId = sesId,
+            SubjectId = subjId,
+            StudentId = studentId,
+            Page = page,
+            Pages = pages,
+            LoadedPages = effectiveLoaded,
+            PageSize = pageSize,
+            TotalStudents = totalStudents,
+            TotalEnrollments = totalEnrollments,
+            OrphanCount = orphanCount,
+            RecycleBinCount = recycleCount,
+            Groups = groups,
+            Departments = await Db.Departments.AsNoTracking().Where(d => d.IsActive).OrderBy(d => d.Name).ToListAsync(),
+            Courses = await Db.Courses.AsNoTracking().Where(c => c.IsActive && !c.IsArchived).OrderBy(c => c.Name).ToListAsync(),
+            Semesters = await Db.Semesters.AsNoTracking().OrderBy(s => s.Number).ToListAsync(),
+            Sessions = await Db.AcademicSessions.AsNoTracking().OrderByDescending(s => s.IsCurrent).ThenByDescending(s => s.StartDate).ToListAsync(),
+            Subjects = await Db.Subjects.AsNoTracking().OrderBy(s => s.Code).ToListAsync()
+        };
+
+        return View("~/Areas/Admin/Views/Enrollments/Index.cshtml", vm);
+    }
+
+    protected override async Task<string?> ValidateAsync(Enrollment e, bool isNew)
+    {
+        var dup = await Db.Enrollments.AnyAsync(x => x.StudentId == e.StudentId && x.SubjectId == e.SubjectId && x.AcademicSessionId == e.AcademicSessionId && x.Id != e.Id);
+        if (dup) return "This student is already enrolled in the selected subject for this academic session.";
+        return null;
+    }
+
+    [HttpPost, ValidateAntiForgeryToken]
+    public async Task<IActionResult> EnrollStudentSubjects(int studentId, string? returnUrl = null)
+    {
+        var s = await Db.Students.FirstOrDefaultAsync(x => x.Id == studentId);
+        if (s == null) return NotFound();
+        var sessionId = s.AcademicSessionId ?? (await Db.AcademicSessions.FirstOrDefaultAsync(x => x.IsCurrent))?.Id;
+        var subjects = await Db.Subjects.Where(x => x.CourseId == s.CourseId && (x.SemesterId == null || x.SemesterId == s.SemesterId)).ToListAsync();
+        var existing = await Db.Enrollments.Where(e => e.StudentId == studentId && e.AcademicSessionId == sessionId).Select(e => e.SubjectId).ToHashSetAsync();
+        int n = 0;
+        foreach (var sub in subjects)
+        {
+            if (!existing.Contains(sub.Id))
+            {
+                Db.Enrollments.Add(new Enrollment { StudentId = s.Id, SubjectId = sub.Id, AcademicSessionId = sessionId });
+                n++;
+            }
+        }
+        if (n > 0)
+        {
+            await Db.SaveChangesAsync();
+            await Audit.LogAsync("EnrollStudentSubjects", "Enrollment", $"{n} semester subject(s) enrolled for {s.FullName}");
+            TempData["Success"] = $"Enrolled {s.FullName} into {n} missing subject(s).";
+        }
+        else
+        {
+            TempData["Info"] = $"{s.FullName} is already enrolled in all subjects for their current program & semester.";
+        }
+        if (!string.IsNullOrWhiteSpace(returnUrl) && Url.IsLocalUrl(returnUrl)) return LocalRedirect(returnUrl);
+        return BackToIndexWithState();
+    }
+
+    [HttpPost, ValidateAntiForgeryToken]
+    public async Task<IActionResult> CleanOrphans(string? returnUrl = null)
+    {
+        var orphans = await Db.Enrollments.IgnoreQueryFilters()
+            .Where(e => !e.IsDeleted && (e.Student == null || e.Student.IsDeleted || e.Subject == null || e.Subject.IsDeleted))
+            .ToListAsync();
+        if (orphans.Count > 0)
+        {
+            var now = DateTime.UtcNow;
+            foreach (var o in orphans) { o.IsDeleted = true; o.DeletedAt = now; }
+            await Db.SaveChangesAsync();
+            await Audit.LogAsync("CleanOrphanEnrollments", "Enrollment", $"Moved {orphans.Count} orphaned enrollment(s) to Recycle Bin");
+            TempData["Success"] = $"Moved {orphans.Count} orphaned enrollment record(s) (deleted/missing student or subject) to Recycle Bin.";
+        }
+        else
+        {
+            TempData["Info"] = "No orphaned enrollment records found.";
+        }
+        if (!string.IsNullOrWhiteSpace(returnUrl) && Url.IsLocalUrl(returnUrl)) return LocalRedirect(returnUrl);
+        return BackToIndexWithState();
+    }
 
     [HttpPost, ValidateAntiForgeryToken]
     public async Task<IActionResult> AutoEnroll()
@@ -985,7 +1292,7 @@ public class EnrollmentsController : CrudController<Enrollment>
         await Db.SaveChangesAsync();
         await Audit.LogAsync("AutoEnroll", "Enrollment", $"{n} enrollments created");
         TempData["Success"] = $"{n} new enrollments created.";
-        return RedirectToAction(nameof(Index));
+        return BackToIndexWithState();
     }
 }
 
@@ -1848,7 +2155,13 @@ public abstract class ScopedNoticesBase : CrudController<Notice>
         {
             e.CreatedByUserId = uid;
             var u = uid == null ? null : await Db.Users.AsNoTracking().FirstOrDefaultAsync(x => x.Id == uid);
-            var role = User.FindFirst(System.Security.Claims.ClaimTypes.Role)?.Value ?? AreaName;
+            var role = AreaName switch
+            {
+                "Admin" => Roles.Admin,
+                "HOD" => Roles.HOD,
+                "Teacher" => Roles.Teacher,
+                _ => User.FindFirst(System.Security.Claims.ClaimTypes.Role)?.Value ?? AreaName
+            };
             var name = !string.IsNullOrWhiteSpace(u?.FullName) ? u.FullName : (User.Identity?.Name ?? "System");
             e.CreatedByName = $"{name} ({role})";
         }
@@ -1875,7 +2188,7 @@ public static class NoticeNotificationHelper
         if (!string.IsNullOrWhiteSpace(currentActorUserId))
             notified.Add(currentActorUserId);
 
-        if (e.Audience == Audience.Students && (!string.IsNullOrWhiteSpace(e.CreatedByUserId) || e.DepartmentId.HasValue || e.SemesterId.HasValue))
+        if (e.Audience == Audience.Students)
         {
             var studentUserIds = await new NoticeAudienceService(db).StudentUserIdsForNoticeAsync(e);
             foreach (var uid in studentUserIds.Where(u => !string.IsNullOrWhiteSpace(u) && notified.Add(u)))
@@ -1883,14 +2196,27 @@ public static class NoticeNotificationHelper
             await db.SaveChangesAsync();
             return;
         }
+
+        // If Audience is Everyone, scope student delivery cleanly (Admin=all/dept, HOD=own dept, Teacher=taught students)
+        if (e.Audience == Audience.Everyone)
+        {
+            var studentUserIds = await new NoticeAudienceService(db).StudentUserIdsForNoticeAsync(e);
+            foreach (var uid in studentUserIds.Where(u => !string.IsNullOrWhiteSpace(u) && notified.Add(u)))
+                db.Notifications.Add(new Notification { UserId = uid, Category = "Notices", Title = "Notice: " + e.Title, Message = e.Body.Truncate(200), Url = "/Student/Notices" });
+        }
+
+        var isDeptScoped = e.DepartmentId.HasValue;
+        var isTeacherScoped = (e.CreatedByName ?? "").EndsWith("(Teacher)", StringComparison.OrdinalIgnoreCase);
+
         var roles = e.Audience switch
         {
-            Audience.Students => new[] { Roles.Student },
             Audience.Teachers => new[] { Roles.Teacher },
             Audience.HOD => new[] { Roles.HOD },
             Audience.TeachersAndHOD => new[] { Roles.Teacher, Roles.HOD },
             Audience.Staff => new[] { Roles.Admin, Roles.Accountant },
-            _ => new[] { Roles.Student, Roles.Teacher, Roles.HOD, Roles.Accountant, Roles.Admin }
+            _ => (isDeptScoped || isTeacherScoped)
+                ? new[] { Roles.Teacher, Roles.HOD }
+                : new[] { Roles.Teacher, Roles.HOD, Roles.Accountant, Roles.Admin }
         };
         foreach (var r in roles)
         {
@@ -1902,12 +2228,32 @@ public static class NoticeNotificationHelper
                 Roles.Accountant => "/Accountant/Notices",
                 _ => "/Teacher/Notices"
             };
-            var roleIds = await db.Roles.AsNoTracking().Where(x => x.Name == r).Select(x => x.Id).ToListAsync();
-            var userIds = await db.UserRoles.AsNoTracking()
-                .Where(ur => roleIds.Contains(ur.RoleId))
-                .Join(db.Users.AsNoTracking().Where(u => u.IsActive && u.IsApproved), ur => ur.UserId, u => u.Id, (ur, u) => u.Id)
-                .Distinct()
-                .ToListAsync();
+            List<string> userIds;
+            if (isDeptScoped && r == Roles.Teacher)
+            {
+                userIds = await db.Teachers.AsNoTracking()
+                    .Where(t => t.Status == PersonStatus.Active && t.UserId != null && t.DepartmentId == e.DepartmentId!.Value)
+                    .Select(t => t.UserId!)
+                    .Distinct()
+                    .ToListAsync();
+            }
+            else if (isDeptScoped && r == Roles.HOD)
+            {
+                userIds = await db.Departments.AsNoTracking()
+                    .Where(d => d.Id == e.DepartmentId!.Value && d.HodTeacher != null && d.HodTeacher.UserId != null)
+                    .Select(d => d.HodTeacher!.UserId!)
+                    .Distinct()
+                    .ToListAsync();
+            }
+            else
+            {
+                var roleIds = await db.Roles.AsNoTracking().Where(x => x.Name == r).Select(x => x.Id).ToListAsync();
+                userIds = await db.UserRoles.AsNoTracking()
+                    .Where(ur => roleIds.Contains(ur.RoleId))
+                    .Join(db.Users.AsNoTracking().Where(u => u.IsActive && u.IsApproved), ur => ur.UserId, u => u.Id, (ur, u) => u.Id)
+                    .Distinct()
+                    .ToListAsync();
+            }
             foreach (var uid in userIds.Where(u => !string.IsNullOrWhiteSpace(u) && notified.Add(u)))
             {
                 db.Notifications.Add(new Notification { UserId = uid, Category = "Notices", Title = "Notice: " + e.Title, Message = e.Body.Truncate(200), Url = url });
