@@ -30,10 +30,11 @@ public static class SeedData
         }
 
         var userName = cfg["SeedAdmin:UserName"] ?? "admin";
-        if (await userMgr.FindByNameAsync(userName) == null)
+        var seedPassword = cfg["SeedAdmin:Password"];
+        if (!string.IsNullOrWhiteSpace(seedPassword) && await userMgr.FindByNameAsync(userName) == null)
         {
             var u = new ApplicationUser { UserName = userName, Email = cfg["SeedAdmin:Email"] ?? "admin@gdcmadyan.edu.pk", FullName = "College Administrator", EmailConfirmed = true };
-            var res = await userMgr.CreateAsync(u, cfg["SeedAdmin:Password"] ?? "Admin@12345");
+            var res = await userMgr.CreateAsync(u, seedPassword);
             if (res.Succeeded) await userMgr.AddToRoleAsync(u, Roles.Admin);
         }
 
